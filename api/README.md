@@ -34,7 +34,7 @@ The launcher starts Uvicorn with reload at `http://127.0.0.1:8080`. Stop it with
 
 ## Review flow
 
-The [review API contract](../docs/contracts/reviews.md) defines review creation, pinned reads, tools and results. Creation requires a UUID `Idempotency-Key`. FastAPI issues a short-lived client credential once per review. The browser connects directly to ElevenLabs over WebSocket and submits results to FastAPI through Next.js when the call ends.
+The [review API contract](app/routes/reviews/AGENTS.md) defines review creation, pinned reads, tools and results. Creation requires a UUID `Idempotency-Key`. FastAPI issues a short-lived client credential once per review. The browser connects directly to ElevenLabs over WebSocket and submits results to FastAPI through Next.js when the call ends.
 
 `GET /reviews` returns the signed-in user's unexpired reviews in `data.reviews`, newest first.
 
@@ -57,7 +57,7 @@ Review state, pinned commits, code references and submitted results survive API 
 
 ## Authentication and requests
 
-FastAPI owns GitHub OAuth and database-backed opaque sessions. See the [GitHub sign-in contract](../docs/contracts/github-sign-in.md) for the browser callback, cookie and BFF contract. Mutations require an exact allowed `Origin`, `X-Requested-With: codertr-web` and JSON when there is a body. Cookie authentication and review ownership are checked separately.
+FastAPI owns GitHub OAuth and database-backed opaque sessions. See the [GitHub sign-in contract](app/routes/auth/AGENTS.md) for the browser callback, cookie and BFF contract. Mutations require an exact allowed `Origin`, `X-Requested-With: codertr-web` and JSON when there is a body. Cookie authentication and review ownership are checked separately.
 
 The session cookie is HttpOnly and SameSite=Strict. HTTPS uses `__Host-session_id`; explicit local HTTP uses `session_id`. A separate five-minute SameSite=Lax cookie binds the OAuth callback to the initiating browser. Session TTL defaults to eight hours and ends at or before the GitHub access token's expiry. Sessions store the GitHub token with Fernet encryption and store only a hash of the opaque browser session ID.
 

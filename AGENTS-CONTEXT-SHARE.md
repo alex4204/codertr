@@ -1,6 +1,6 @@
 # Shared project context
 
-The current state of CodeRTR, shared between the API and web agents. Keep it to what is true now. History belongs in git commits, and contracts belong in `docs/contracts/`.
+The current state of CodeRTR, shared between the API and web agents. Keep it to what is true now. History belongs in git commits, and API contracts live in the `AGENTS.md` beside the routes that implement them.
 
 CodeRTR is a hands-free review tool for public GitHub repositories, branches and pull requests. FastAPI owns auth, access control, GitHub reads and review storage. Next.js owns the browser experience, including audio and the review tools.
 
@@ -9,8 +9,8 @@ CodeRTR is a hands-free review tool for public GitHub repositories, branches and
 1. Read this file.
 2. Run `git log --oneline -20` to see what changed recently, and `git show <commit>` for detail.
 3. Read the contract for the area you are touching:
-   - [GitHub sign-in contract](docs/contracts/github-sign-in.md)
-   - [Review API contract and Realtime tools](docs/contracts/reviews.md)
+   - [GitHub sign-in contract](api/app/routes/auth/AGENTS.md)
+   - [Review API contract and Realtime tools](api/app/routes/reviews/AGENTS.md)
 
 ## Local workspace
 
@@ -59,6 +59,6 @@ These come from the 2026-11-29 audit and have not been fixed yet.
 
 - Commit finished work with a message that says what changed and why. That replaces dated change notes here.
 - Edit this file only when status, next work, a known issue or the local setup changes. Replace outdated text instead of adding to it.
-- Change a contract file in the same commit as the code that changes the contract.
+- Change a contract `AGENTS.md` in the same commit as the code that changes the contract.
 - Keep verification results in commit messages or CI, not here.
 - Never record secrets, private configuration or transcripts.

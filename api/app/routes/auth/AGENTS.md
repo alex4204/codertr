@@ -1,8 +1,8 @@
-# GitHub sign-in contract
+# GitHub sign-in contract (`/auth`)
 
 CodeRTR signs in through a **GitHub App** with OAuth user authorization and expiring user access tokens. FastAPI owns the code exchange, session issuance, token storage and authorization. Next.js owns browser navigation and forwards cookies to FastAPI.
 
-Change this file only when the contract changes, and in the same commit as the code.
+These endpoints are the contract with the web app. Change this file only when the contract changes, and in the same commit as the code.
 
 ## Endpoints
 

@@ -1,4 +1,4 @@
-# Review API contract
+# Review API contract (`/reviews`)
 
 FastAPI implements this contract for repo, branch and pull request reviews. Next.js calls it through its server-side API client. Change this file only when the contract changes, and in the same commit as the code.
 
@@ -52,7 +52,7 @@ FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
                 start_line: number, end_line: number, html_url: string }
 ```
 
-The database currently never stores `ending`, `processing` or `expired`; see known issues in the [shared context](../../AGENTS-CONTEXT-SHARE.md#known-issues).
+The database currently never stores `ending`, `processing` or `expired`; see known issues in the [shared context](../../../../AGENTS-CONTEXT-SHARE.md#known-issues).
 
 ## Endpoints
 
