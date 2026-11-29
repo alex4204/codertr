@@ -1,0 +1,59 @@
+# Coding standards
+
+Read these before any API change, together with [PROJECT-CONTEXT.md](PROJECT-CONTEXT.md) and the repository's [AGENTS.md](../AGENTS.md). These are reusable Python/FastAPI practices; app-specific decisions belong in project context. Current user instructions and root guidelines take precedence.
+
+Prefer straightforward, cohesive modules and explicit dependencies. Do not copy an existing pattern that conflicts with these rules; explain the mismatch and follow the applicable instructions.
+
+## Structure and dependency management
+
+- Use Python 3.12+ and the installable `app/` package. Use absolute package imports; never modify `sys.path`.
+- Keep every `__init__.py` limited to a single `#` comment. Do not add docstrings, imports, re-exports, or initialisation logic to these files.
+- Construct services once per application and pass dependencies through their constructors. Expose service instances through lifespan and inject them into handlers with typed `Depends` parameters. Keep access to lifespan state in dependency functions. Reserve `app.state` for global application configuration/status. Lifespan owns the shared HTTP client's cleanup. Tests can pass a mock transport into `create_app` and should enter `TestClient` as a context manager to run lifespan.
+- Every route collection has a matching subfolder: `routes/<name>/<name>.py`, with Pydantic request/response DTOs alongside it in `routes/<name>/<name>_dto.py`.
+- Use a module-level `APIRouter` and decorate module-level endpoint functions, as in the health router.
+- `routes/router.py` is the exception: keep this router aggregator directly in `routes/`, without its own subfolder.
+- Every service has a matching subfolder: `services/<name>/<name>.py`. Name the primary business service class in PascalCase with a `Service` suffix, such as `AuthService` or `ReviewService`. Put service-specific supporting modules in that folder as needed.
+- Put external provider clients and their payload models in `app/integrations/<provider>/`. The same convention applies whether a client uses HTTP directly or a provider SDK.
+- Services must not contain HTTP routers or depend on FastAPI's `HTTPException`; routes translate known service failures into HTTP responses.
+- Add integration clients, persistence modules, and migrations only when needed. Do not build generic repository/service base classes or empty layers.
+- Tests live under `tests/`, grouped by behaviour or feature as the project grows.
+
+## Python fundamentals
+
+- Use descriptive `snake_case` names, `PascalCase` classes, explicit imports, and type annotations on function boundaries.
+- Prefer small functions, composition, standard-library tools, and explicit dependencies.
+- Use Pydantic for external data validation and settings. Keep internal data structures simple.
+- Never use mutable default arguments. Use context managers for owned resources.
+- Annotate functions decorated with `@asynccontextmanager` as `AsyncGenerator[YieldType, None]` using `collections.abc`.
+- Catch specific exceptions at appropriate boundaries; do not silently swallow failures or expose internal exception details to clients.
+- Write docstrings for public interfaces whose purpose or constraints are not obvious; avoid comments that restate code.
+
+Explain complex regular expressions in a nearby comment covering purpose, matching rules and important edge cases. Prefer plain string operations where clearer.
+
+## FastAPI fundamentals
+
+- Declare explicit response models and HTTP status codes where appropriate.
+- Keep routers thin: validate HTTP input, inject dependencies, call application logic, and translate known failures into HTTP responses.
+- Use `Depends` with `Annotated` for shared request dependencies when needed.
+- Use `async def` for awaitable I/O; never run blocking network or database calls on the event loop. Plain `def` is appropriate for synchronous handlers.
+- Manage shared clients through FastAPI lifespan when introduced, and close them on shutdown.
+- Use explicit timeouts on outbound requests. Add bounded retries only where the operation can safely be retried.
+- Verify webhook signatures before processing payloads and make ingestion idempotent when webhooks are added.
+
+## Tooling and verification
+
+- `pyproject.toml` is the dependency and tool configuration source. Commit `uv.lock`; use `uv sync --locked` for reproducible installs.
+- Run commands from `api/`: `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy app`, and `uv run pytest`.
+- Tests must not require live credentials or network access. Use the application factory with mock transports and constructor-injected services; do not introduce production dependency overrides.
+- Update `.env.example` and `README.md` whenever setup changes.
+
+Run checks from `api/` for code changes:
+
+```powershell
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy app
+uv run pytest
+```
+
+Use `py -3.13 -m uv` on this Windows machine if `uv` is unavailable on PATH. For documentation-only changes, verify formatting, links and preservation of the applicable rules; runtime tests are unnecessary. Report checks that could not run. Integration tests use a disposable PostgreSQL database when TEST_DATABASE_URL is supplied, never live external email or voice services.

@@ -1,0 +1,51 @@
+# API project context
+
+Read [CODING-STANDARDS.md](CODING-STANDARDS.md) and the root [AGENTS.md](../AGENTS.md) as well. This file records API-specific structure, contracts and operational decisions; keep it current when they change. Read [shared context](../AGENTS-CONTEXT-SHARE.md) for cross-project state and handoff notes.
+
+## Product and scope
+
+FastAPI owns access control, business logic and provider integrations for CodeRTR, a hands-free review tool for public GitHub repos, branches and PRs. Next.js owns the browser experience. Follow the [shared context](../AGENTS-CONTEXT-SHARE.md) for the shared API contract.
+
+## Application composition
+
+- `main.py` constructs the provider clients, review and auth services, and background cleanup. Keep business logic in the services. Lifespan closes owned clients and the database.
+- `create_app` logs construction errors and serves the unhealthy fallback with HTTP 503 and `app_unhealthy`. Request-level failures do not affect app health.
+- Keep provider clients and payload models in `app/integrations/`. GitHub OAuth and repository access use the shared HTTP client. Standalone Realtime uses the ElevenLabs SDK.
+- Register module-level route collections directly in `app/routes/router.py` and apply collection-wide guards at inclusion. Auth and review endpoints declare typed service dependencies from `app/dependencies.py`, which expose the instances supplied by lifespan. Review business rules, temporary records and prompt/tool definitions live in `app/services/reviews/`.
+
+## Response, configuration and authentication contracts
+
+- All application JSON endpoints use `SuccessResponse[T]` or `ErrorResponse` from `app/utils/responses.py`: `{success, data, error}`. Errors retain meaningful HTTP status codes and use `{code, message}`; never expose exception details. Global handlers cover HTTP, validation, and unexpected errors. Swagger/OpenAPI and protocol-level responses (such as CORS preflight) keep their native formats.
+- Successful `data` must be a Pydantic object DTO; wrap collections in named fields (for example `SearchResponse.matches`), never return a bare list. Success always has `error: null`; failure always has `data: null`.
+- Raise `ApiException` at HTTP boundaries for expected application failures, using stable semantic codes such as `review_not_found` or `github_unavailable`. Do not use codes such as `http_404` or parse message text. Keep response models and documented errors accurate in OpenAPI.
+- Use validated environment settings with unprefixed names (APP_NAME, CORS_ORIGINS, ELEVENLABS_API_KEY, etc.) from this project's own `.env`. Do not add an application-wide environment prefix. Never embed credentials. Keep CORS origins explicit.
+- Authentication uses opaque DB session cookies through app/auth.py, SQLAlchemy/asyncpg and Alembic in the auth schema. Never reintroduce JWT/JWKS or treat a cookie value as a user ID. Service credentials remain server-side.
+
+## Development environment
+
+- Use port 8080 for the backend development server; port 3000 is reserved for the frontend.
+
+## Reviews and route protection
+
+- Require the signed-in user for every review route. Lookups and idempotency keys are scoped to that user. Pass the signed-in session's GitHub user access token into provider reads after ownership checks. Keep GitHub and ElevenLabs credentials on the backend.
+- The auth guard and handlers that declare `CurrentIdentity` share the same session dependency. FastAPI caches its result for that request.
+- `GET /reviews` lists the signed-in user's resolved, unexpired reviews from PostgreSQL in descending creation order, using `data.reviews` and the same `Review` shape as the detail route.
+- Browser mutations require an exact configured Origin, `X-Requested-With: codertr-web`, and JSON when a body exists. Reject cross-site Fetch Metadata. Next.js validates its incoming browser actions before forwarding them. Health stays public.
+- Use only public GitHub repositories and pinned commits. Treat repo and search content as untrusted data. Serve bounded files, diffs and tool context. Validate code references against the displayed revision and line range.
+- FastAPI issues one short-lived Realtime credential per review. The browser owns audio and direct provider WebSocket shutdown, then submits transcript and optional summary through the authenticated end route. Never expose a credential beyond the start response or log credentials, transcripts or prompts. Use `Cache-Control: no-store` on review responses.
+- PostgreSQL stores review sessions in `reviews.sessions` and rate-limit entries in `reviews.creation_attempts`. Both are linked to `auth.users`. Row locks protect lifecycle and writes, while short transaction-level advisory locks coordinate capacity and creation limits across workers. Provider calls run outside these transactions.
+- Review metadata, code references and submitted results survive API restarts and expire under the configured TTL. Transcript autosave remains deferred. Realtime credentials and raw audio are never stored.
+
+## Current authentication and database state
+
+- FastAPI owns GitHub App OAuth and opaque DB sessions. SQLAlchemy/asyncpg and Alembic manage the `auth` and `reviews` schemas. `0001_auth_sessions` was rewritten for a fresh local database. `0002_review_sessions` still references the local user UUID. Migrations are explicit.
+- The application cookie is HttpOnly, SameSite=Strict, Path=/, without Domain. HTTPS uses Secure `__Host-session_id`; explicit plain HTTP development uses `session_id`. The temporary OAuth cookie uses SameSite=Lax for GitHub's top-level callback and expires after five minutes.
+- The database stores hashed browser session IDs, encrypted GitHub access tokens, and short-lived OAuth attempts containing hashed state and nonce plus an encrypted PKCE verifier. Matching attempts are claimed atomically. Sessions expire at or before the GitHub access token and reauthentication issues a new session. The API cleans expired records in the background.
+- OAuth start is rate limited to 60 requests per minute per address seen by FastAPI. Behind Next.js that may be a shared address. Callback requests use the BFF's fixed JSON POST and require matching state and the browser nonce.
+- Backend `.env` and `.env.example` use matching sections. Preserve local values and never print credentials or copy them into documentation.
+
+## Plans and handoffs
+
+- [GitHub sign-in contract](../AGENTS-CONTEXT-SHARE.md#github-sign-in-contract): authoritative endpoints, browser callback, cookies and CSRF handling.
+- [API README](README.md) covers runtime commands and provider setup. The [shared context](../AGENTS-CONTEXT-SHARE.md) defines the implemented reviews contract and remaining acceptance work.
+- Update this file when API decisions change and automatically update root shared context after meaningful work. Preserve other agents' contributions; distinguish implemented behavior, user-reported acceptance and unverified live integrations.

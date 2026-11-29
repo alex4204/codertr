@@ -1,0 +1,577 @@
+import asyncio
+import base64
+import json
+from datetime import UTC, datetime
+from time import time
+from uuid import UUID, uuid4
+
+import httpx
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+
+from app.config import Settings
+from app.database import Database
+from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
+from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
+from app.main import create_app
+from app.services.auth.auth import AuthService, Identity
+from app.services.auth.auth_errors import AuthError
+from app.services.reviews.reviews import ReviewService
+from app.services.reviews.reviews_models import BranchRequest, ReviewError
+from app.services.reviews.reviews_store import ReviewStore
+
+HEAD = "a" * 40
+BASE = "b" * 40
+BEFORE = "c" * 40
+ROOT = "d" * 40
+FOLDER = "e" * 40
+BLOB = "f" * 40
+BINARY = "1" * 40
+OWNER_A = UUID(int=1)
+OWNER_B = UUID(int=2)
+ORIGIN = {"Origin": "http://localhost:3000", "X-Requested-With": "codertr-web"}
+REPO = {"mode": "repo", "repo_url": "https://github.com/demo/project"}
+PULL = {"mode": "pull_request", "pull_request_url": "https://github.com/demo/project/pull/42"}
+
+
+def repo(full_name="demo/project", private=False, pk=1):
+    return {
+        "id": pk,
+        "full_name": full_name,
+        "visibility": "private" if private else "public",
+        "private": private,
+        "default_branch": "main",
+    }
+
+
+class Provider:
+    def __init__(self):
+        self.requests = []
+        self.rate_limited = False
+        self.private_fork = False
+        self.issue_status = 200
+        self.text = b"first\nsecond\nthird\n"
+        self.branch_refs = []
+
+    def handle(self, request):
+        self.requests.append(request)
+        path = request.url.path
+        if request.url.host == "api.elevenlabs.io":
+            assert request.method == "POST"
+            assert path == "/v1/convai/realtime/client_secrets"
+            assert request.headers["xi-api-key"] == "eleven-key"
+            if self.issue_status != 200:
+                return httpx.Response(self.issue_status, json={"error": "provider details"})
+            return httpx.Response(
+                200, json={"value": "example-ephemeral", "expires_at": int(time()) + 60}
+            )
+        assert request.url.host == "api.github.com"
+        assert request.method == "GET"
+        assert request.headers["Authorization"] in {"Bearer ghu_one", "Bearer ghu_two"}
+        data = self.github(request)
+        return data if isinstance(data, httpx.Response) else httpx.Response(200, json=data)
+
+    def github(self, request):
+        path = request.url.path
+        if path == "/repos/demo/project":
+            return repo()
+        if path == "/repos/contributor/project":
+            return repo("contributor/project", self.private_fork, 2)
+        if path == "/repos/demo/private":
+            return repo("demo/private", True, 3)
+        if "/branches/" in path:
+            self.branch_refs.append(request.url.raw_path)
+            return {"commit": {"sha": BASE if path.endswith("/main") else HEAD}}
+        if path.endswith("/pulls/42"):
+            return {
+                "head": {"repo": repo("contributor/project", self.private_fork, 2), "sha": HEAD},
+                "base": {"repo": repo(), "sha": BASE},
+            }
+        if "/compare/" in path:
+            assert path.endswith(f"{BASE}...contributor:{HEAD}") or path.endswith(
+                f"{BASE}...{HEAD}"
+            )
+            return {
+                "merge_base_commit": {"sha": BEFORE},
+                "files": [
+                    {
+                        "filename": "src/new.py",
+                        "previous_filename": "src/old.py",
+                        "status": "renamed",
+                        "additions": 1,
+                        "deletions": 1,
+                        "patch": "@@ -1 +1 @@\n-old\n+new",
+                    },
+                    {
+                        "filename": "binary.bin",
+                        "status": "modified",
+                        "additions": 0,
+                        "deletions": 0,
+                    },
+                ],
+            }
+        if "/git/commits/" in path:
+            assert path.endswith((HEAD, BASE, BEFORE))
+            return {"tree": {"sha": ROOT}}
+        if path.endswith(f"/git/trees/{ROOT}"):
+            return {
+                "tree": [
+                    {"path": "src", "mode": "040000", "type": "tree", "sha": FOLDER},
+                    {
+                        "path": "binary.bin",
+                        "mode": "100644",
+                        "type": "blob",
+                        "sha": BINARY,
+                        "size": 3,
+                    },
+                    {"path": "link", "mode": "120000", "type": "blob", "sha": BLOB, "size": 5},
+                ],
+                "truncated": True,
+            }
+        if path.endswith(f"/git/trees/{FOLDER}"):
+            return {
+                "tree": [
+                    {
+                        "path": name,
+                        "mode": "100644",
+                        "type": "blob",
+                        "sha": BLOB,
+                        "size": len(self.text),
+                    }
+                    for name in ["new.py", "old.py"]
+                ],
+                "truncated": False,
+            }
+        if "/git/blobs/" in path:
+            raw = b"\x00\x01\x02" if path.endswith(BINARY) else self.text
+            return {
+                "size": len(raw),
+                "encoding": "base64",
+                "content": base64.b64encode(raw).decode(),
+            }
+        if path == "/search/code":
+            if self.rate_limited:
+                return httpx.Response(403, headers={"Retry-After": "17"})
+            assert request.url.params["q"].endswith(" repo:demo/project")
+            return {
+                "items": [
+                    {
+                        "path": "src/new.py",
+                        "sha": BLOB,
+                        "repository": repo(),
+                        "text_matches": [{"fragment": "second"}],
+                    },
+                    {"path": "hidden.py", "sha": BLOB, "repository": repo("else/private", True)},
+                ]
+            }
+        pytest.fail(f"Unexpected fixture route {path}")
+
+
+@pytest.fixture
+def provider():
+    return Provider()
+
+
+@pytest.fixture
+def settings(review_database):
+    return Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(review_database),
+        elevenlabs_api_key=SecretStr("eleven-key"),
+        concurrent_reviews=1,
+    )
+
+
+@pytest.fixture
+def stub_identity(monkeypatch):
+    async def authenticate(self, token):
+        if token not in {"one", "two"}:
+            raise AuthError("unauthenticated", "Authentication is required")
+        return Identity(
+            OWNER_A if token == "one" else OWNER_B,
+            token,
+            datetime.now(UTC),
+            SecretStr(f"ghu_{token}"),
+        )
+
+    monkeypatch.setattr(AuthService, "authenticate", authenticate)
+
+
+@pytest.fixture
+def client(stub_identity, provider, settings):
+    with TestClient(
+        create_app(settings, transport=httpx.MockTransport(provider.handle)),
+        base_url="https://localhost",
+    ) as browser:
+        browser.cookies.set("__Host-session_id", "one")
+        yield browser
+
+
+def create(client, body=None, key=None):
+    return client.post(
+        "/reviews",
+        headers=ORIGIN | {"Idempotency-Key": str(key or uuid4())},
+        json=REPO if body is None else body,
+    )
+
+
+def review_id(response):
+    assert response.status_code == 201, response.text
+    return response.json()["data"]["review"]["id"]
+
+
+def test_lists_only_signed_in_users_reviews_newest_first(client, provider):
+    assert client.get("/reviews").json()["data"] == {"reviews": []}
+    first = create(client)
+    second = create(client, body=PULL)
+    assert first.status_code == second.status_code == 201
+    client.cookies.set("__Host-session_id", "two")
+    other = create(client)
+    assert other.status_code == 201
+    assert client.get("/reviews").json()["data"]["reviews"] == [other.json()["data"]["review"]]
+    client.cookies.set("__Host-session_id", "one")
+
+    count = len(provider.requests)
+    response = client.get("/reviews")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["data"]["reviews"] == [
+        second.json()["data"]["review"],
+        first.json()["data"]["review"],
+    ]
+    assert len(provider.requests) == count
+
+
+def test_repo_review_lifecycle_and_idempotent_results(client, provider):
+    key = uuid4()
+    rid = review_id(create(client, key=key))
+    assert review_id(create(client, key=key)) == rid
+    assert create(client, body=PULL, key=key).json()["error"]["code"] == "idempotency_conflict"
+    assert client.get(f"/reviews/{rid}/results").json()["data"]["final"] is False
+    start = client.post(f"/reviews/{rid}/start", headers=ORIGIN)
+    assert start.status_code == 200, start.text
+    assert start.headers["cache-control"] == "no-store"
+    connection = start.json()["data"]["realtime"]
+    assert connection["client_secret"] == "example-ephemeral"
+    assert connection["model"] == "eleven_realtime_v1_mini"
+    request = next(req for req in provider.requests if req.url.host == "api.elevenlabs.io")
+    assert {tool["name"] for tool in json.loads(request.content)["session"]["tools"]} == {
+        "list_files",
+        "read_file",
+        "search_code",
+        "show_code",
+        "end_review",
+        "submit_review_summary",
+    }
+    assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 409
+    assert (
+        client.post(f"/reviews/{rid}/connected", headers=ORIGIN).json()["data"]["review"]["state"]
+        == "active"
+    )
+    another = review_id(create(client))
+    assert client.post(f"/reviews/{another}/start", headers=ORIGIN).status_code == 429
+    payload = {
+        "outcome": "completed",
+        "transcript": [{"role": "user", "message": "Show the config.", "time_in_call_seconds": 2}],
+        "summary": {
+            "overview": "Covered config.",
+            "topics": [],
+            "suggestions": [],
+            "open_questions": [],
+        },
+    }
+    assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
+    payload["outcome"] = "interrupted"
+    payload["transcript"] = []
+    assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
+    results = client.get(f"/reviews/{rid}/results").json()["data"]
+    assert results["state"] == "completed"
+    assert results["summary_status"] == "available" and results["final"]
+    assert len(results["transcript"]) == 1
+    assert client.post(f"/reviews/{another}/start", headers=ORIGIN).status_code == 200
+
+
+def test_pull_review_uses_pinned_fork_head_and_before_references(client, provider):
+    response = create(client, body=PULL)
+    rid = review_id(response)
+    target = response.json()["data"]["review"]["target"]
+    assert target["pull_request_number"] == 42
+    assert target["head"] == {"repo_full_name": "contributor/project", "commit_sha": HEAD}
+    assert target["merge_base"]["commit_sha"] == BEFORE
+    root = client.get(f"/reviews/{rid}/tree").json()["data"]
+    assert root["truncated"]
+    assert {entry["path"] for entry in root["entries"]} == {"src", "binary.bin"}
+    folder = client.get(f"/reviews/{rid}/tree", params={"path": "src"}).json()["data"]
+    assert {entry["path"] for entry in folder["entries"]} == {"src/new.py", "src/old.py"}
+    changes = client.get(f"/reviews/{rid}/changes").json()["data"]
+    assert changes["changes"][0]["previous_path"] == "src/old.py"
+    diff = client.get(f"/reviews/{rid}/diff", params={"path": "binary.bin"}).json()["data"]
+    assert diff["patch_status"] == "unavailable" and diff["patch"] is None
+    file = client.get(f"/reviews/{rid}/file", params={"path": "src/new.py"}).json()["data"]["file"]
+    assert file["html_url"] == f"https://github.com/contributor/project/blob/{HEAD}/src/new.py"
+    ref = {"path": "src/new.py", "side": "before", "start_line": 1, "end_line": 2}
+    first = client.post(f"/reviews/{rid}/references", headers=ORIGIN, json=ref)
+    assert first.status_code == 200, first.text
+    reference = first.json()["data"]["reference"]
+    assert (
+        reference["html_url"] == f"https://github.com/demo/project/blob/{BEFORE}/src/old.py#L1-L2"
+    )
+    assert (
+        client.post(f"/reviews/{rid}/references", headers=ORIGIN, json=ref).json() == first.json()
+    )
+    assert (
+        client.post(
+            f"/reviews/{rid}/references", headers=ORIGIN, json=ref | {"end_line": 4}
+        ).status_code
+        == 422
+    )
+    assert client.get(f"/reviews/{rid}/results").json()["data"]["files_discussed"] == [reference]
+    assert (
+        sum(request.url.path.endswith(f"/git/blobs/{BLOB}") for request in provider.requests) == 2
+    )
+    provider.private_fork = True
+    assert client.get(f"/reviews/{rid}/changes").status_code == 404
+    assert client.get(f"/reviews/{rid}/diff", params={"path": "src/new.py"}).status_code == 404
+
+
+def test_owner_and_origin_guards_run_on_review_routes(client, provider):
+    rid = review_id(create(client))
+    client.cookies.set("__Host-session_id", "two")
+    count = len(provider.requests)
+    response = client.get(f"/reviews/{rid}/file", params={"path": "src/new.py"})
+    assert response.status_code == 404 and response.json()["error"]["code"] == "review_not_found"
+    assert len(provider.requests) == count
+    client.cookies.set("__Host-session_id", "one")
+    assert client.post(f"/reviews/{rid}/start").status_code == 403
+    client.cookies.clear()
+    response = client.get("/reviews/readiness")
+    assert response.status_code == 401 and response.headers["cache-control"] == "no-store"
+
+
+def test_rejects_invalid_urls_and_private_repositories(client, provider):
+    for url in [
+        "https://github.com.evil.example/demo/project",
+        "https://github.com@else.example/demo/project",
+        "https://github.com/demo/project/tree/main",
+    ]:
+        response = create(client, body=REPO | {"repo_url": url})
+        assert (
+            response.status_code == 422 and response.json()["error"]["code"] == "invalid_repo_url"
+        )
+    assert not provider.requests
+
+
+@pytest.mark.parametrize("body", [REPO | {"repo_url": "https://github.com/demo/private"}, PULL])
+def test_private_repository_or_fork_is_rejected_without_code_read(client, provider, body):
+    provider.private_fork = True
+    assert create(client, body=body).status_code == 404
+    assert all("/git/" not in request.url.path for request in provider.requests)
+
+
+def test_search_limits_binary_and_path_validation(client, provider):
+    rid = review_id(create(client))
+    assert (
+        client.get(f"/reviews/{rid}/file", params={"path": "../README"}).json()["error"]["code"]
+        == "invalid_path"
+    )
+    assert (
+        client.get(f"/reviews/{rid}/file", params={"path": "binary.bin"}).json()["error"]["code"]
+        == "binary_file"
+    )
+    results = client.get(f"/reviews/{rid}/search", params={"q": "repo:else/private"}).json()["data"]
+    assert [item["path"] for item in results["matches"]] == ["src/new.py"]
+    provider.rate_limited = True
+    response = client.get(f"/reviews/{rid}/search", params={"q": "second"})
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "17"
+    assert response.json()["error"]["code"] == "github_rate_limited"
+
+
+def test_large_file_truncation_and_request_size_limit(client, provider):
+    provider.text = b"line\n" * (MAX_TEXT_BYTES // 5 + 7)
+    rid = review_id(create(client))
+    data = client.get(f"/reviews/{rid}/file", params={"path": "src/new.py"}).json()["data"]["file"]
+    assert data["truncated"] and data["size"] == len(provider.text)
+    assert len(data["content"].encode()) <= MAX_TEXT_BYTES
+    response = client.post(f"/reviews/{rid}/end", headers=ORIGIN, json={"extra": "a" * 1024 * 1024})
+    assert response.status_code == 413 and response.headers["cache-control"] == "no-store"
+
+
+def test_failed_issuance_does_not_retry_or_free_an_ambiguous_slot(client, provider):
+    rid = review_id(create(client))
+    provider.issue_status = 503
+    response = client.post(f"/reviews/{rid}/start", headers=ORIGIN)
+    assert response.status_code == 502 and response.json()["error"]["code"] == "connection_failed"
+    assert "provider details" not in response.text
+    assert client.get(f"/reviews/{rid}/results").json()["data"]["state"] == "failed"
+    assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 409
+    second = review_id(create(client))
+    assert client.post(f"/reviews/{second}/start", headers=ORIGIN).status_code == 429
+    assert sum(request.url.host == "api.elevenlabs.io" for request in provider.requests) == 1
+
+
+def test_slash_branch_and_overlapping_create_share_one_resolution(
+    settings, provider, review_database
+):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(provider.handle)) as client:
+            from elevenlabs import AsyncElevenLabs
+
+            first_db, second_db = Database(settings), Database(settings)
+
+            def reviews(database):
+                return ReviewService(
+                    GitHub(client),
+                    ElevenLabsRealtime(
+                        settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=client)
+                    ),
+                    ReviewStore(database),
+                    settings,
+                )
+
+            service, other = reviews(first_db), reviews(second_db)
+            request = BranchRequest(
+                mode="branch", repo_url=REPO["repo_url"], head_branch="feature/review"
+            )
+            key = uuid4()
+            owner = OWNER_A
+            token = SecretStr("ghu_one")
+            try:
+                first, second = await asyncio.gather(
+                    service.create(owner, key, request, token=token),
+                    other.create(owner, key, request, token=token),
+                )
+                assert first.id == second.id
+                assert first.target.head.commit_sha == HEAD
+                assert first.target.merge_base.commit_sha == BEFORE
+                assert (
+                    provider.branch_refs.count(b"/repos/demo/project/branches/feature%2Freview")
+                    == 1
+                )
+                starts = await asyncio.gather(
+                    service.start(first.id, owner),
+                    other.start(first.id, owner),
+                    return_exceptions=True,
+                )
+                failures = [result for result in starts if isinstance(result, ReviewError)]
+                assert len(failures) == 1 and failures[0].code == "session_already_started"
+                assert sum(req.url.host == "api.elevenlabs.io" for req in provider.requests) == 1
+                with psycopg.connect(review_database) as connection:
+                    connection.execute(
+                        "UPDATE reviews.sessions "
+                        "SET finalisation_until = now() - interval '1 second' WHERE id = %s",
+                        (first.id,),
+                    )
+                listed = await other.list_for_owner(owner)
+                assert [(review.id, review.state) for review in listed] == [
+                    (first.id, "interrupted")
+                ]
+                interrupted = await other.results(first.id, owner)
+                assert interrupted.state == "interrupted" and interrupted.final
+            finally:
+                await first_db.close()
+                await second_db.close()
+
+    asyncio.run(run())
+
+
+def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
+    settings = settings.model_copy(update={"creations_per_owner_per_minute": 1})
+
+    def app():
+        return TestClient(
+            create_app(settings, transport=httpx.MockTransport(provider.handle)),
+            base_url="https://localhost",
+        )
+
+    key = uuid4()
+    payload = {
+        "outcome": "completed",
+        "transcript": [
+            {"role": "user", "message": "Review this patch.", "time_in_call_seconds": 2}
+        ],
+        "summary": {
+            "overview": "Covered the patch.",
+            "topics": [],
+            "suggestions": [],
+            "open_questions": [],
+        },
+    }
+    with app() as first:
+        first.cookies.set("__Host-session_id", "one")
+        rid = review_id(create(first, body=PULL, key=key))
+        assert first.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 200
+        ref = first.post(
+            f"/reviews/{rid}/references",
+            headers=ORIGIN,
+            json={"path": "src/new.py", "side": "head", "start_line": 1, "end_line": 1},
+        )
+        assert ref.status_code == 200
+    with app() as second:
+        second.cookies.set("__Host-session_id", "one")
+        assert review_id(create(second, body=PULL, key=key)) == rid
+        assert create(second).json()["error"]["code"] == "rate_limited"
+        assert second.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 409
+        assert second.post(f"/reviews/{rid}/connected", headers=ORIGIN).status_code == 200
+        assert second.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
+    with app() as third:
+        third.cookies.set("__Host-session_id", "two")
+        assert third.get(f"/reviews/{rid}/results").status_code == 404
+        third.cookies.set("__Host-session_id", "one")
+        result = third.get(f"/reviews/{rid}/results").json()["data"]
+        assert result["final"] and result["state"] == "completed"
+        assert result["transcript"] == payload["transcript"]
+        assert result["summary"] == payload["summary"]
+        assert result["files_discussed"] == [ref.json()["data"]["reference"]]
+        assert third.get(f"/reviews/{rid}/changes").status_code == 200
+    with psycopg.connect(review_database) as connection:
+        stored = connection.execute(
+            "SELECT to_jsonb(s)::text FROM reviews.sessions AS s WHERE id = %s", (rid,)
+        ).fetchone()
+        assert stored is not None and "example-ephemeral" not in stored[0]
+
+
+def test_expired_review_and_creation_attempt_are_cleaned(client, settings, review_database):
+    rid = review_id(create(client))
+    with psycopg.connect(review_database) as connection:
+        connection.execute(
+            "UPDATE reviews.sessions SET expires_at = now() - interval '1 second' WHERE id = %s",
+            (rid,),
+        )
+        connection.execute(
+            "UPDATE reviews.creation_attempts "
+            "SET created_at = now() - interval '1 minute' WHERE id = %s",
+            (rid,),
+        )
+    assert client.get(f"/reviews/{rid}/results").status_code == 410
+    assert client.get("/reviews").json()["data"] == {"reviews": []}
+
+    async def cleanup():
+        database = Database(settings)
+        try:
+            await ReviewStore(database).cleanup(datetime.now(UTC))
+        finally:
+            await database.close()
+
+    asyncio.run(cleanup())
+    assert client.get(f"/reviews/{rid}/results").status_code == 404
+    with psycopg.connect(review_database) as connection:
+        assert connection.execute("SELECT count(*) FROM reviews.creation_attempts").fetchone() == (
+            0,
+        )
+
+
+def test_review_requires_configured_database(stub_identity, provider):
+    settings = Settings(_env_file=None, environment="test")
+    with TestClient(
+        create_app(settings, transport=httpx.MockTransport(provider.handle)),
+        base_url="https://localhost",
+    ) as browser:
+        browser.cookies.set("__Host-session_id", "one")
+        response = create(browser)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "review_storage_unavailable"
+    assert not provider.requests

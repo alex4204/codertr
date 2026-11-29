@@ -1,0 +1,206 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { createReviewAction } from "@/app/(site)/reviews/actions";
+import { createReviewFormSchema, type Review } from "@/lib/types/reviews";
+import { describeTarget } from "@/lib/utils/reviews/describe-review";
+import { listReviews } from "@/services/reviews/reviews";
+
+// redirect() ends a server action by throwing; the tests see where it was
+// going.
+vi.mock("next/navigation", () => ({
+    redirect: (url: string) => {
+        throw new Error(`redirect:${url}`);
+    },
+}));
+
+const idempotencyKey = "123e4567-e89b-42d3-a456-426614174000";
+const reviewId = "7d1f3c52-8a4e-4b9a-9f0e-2c6d5b8a1e33";
+const sha = "a".repeat(40);
+
+const respondWith = (response: Response) => {
+    const fetch = vi.fn(() => Promise.resolve(response));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+};
+
+const envelope = (data: unknown, status = 200) =>
+    Response.json({ success: true, data, error: null }, { status });
+
+const failed = (code: string, message: string, status: number) =>
+    Response.json(
+        { success: false, data: null, error: { code, message } },
+        { status },
+    );
+
+const form = (fields: Record<string, string>) => {
+    const data = new FormData();
+    Object.entries(fields).forEach(([name, value]) => data.set(name, value));
+    return data;
+};
+
+const lastRequest = (fetch: ReturnType<typeof respondWith>) =>
+    fetch.mock.calls.at(-1) as unknown as [URL, RequestInit];
+
+const review = (target: Partial<Review["target"]>): Review => ({
+    id: reviewId,
+    repo: {
+        owner: "acme",
+        name: "api",
+        full_name: "acme/api",
+        description: null,
+        language: "TypeScript",
+        default_branch: "main",
+        commit_sha: sha,
+        html_url: "https://github.com/acme/api",
+    },
+    target: {
+        mode: "repo",
+        head: { repo_full_name: "acme/api", commit_sha: sha },
+        ...target,
+    },
+    state: "ready",
+    created_at: "2026-11-25T10:00:00Z",
+    expires_at: "2026-11-25T12:00:00Z",
+    started_at: null,
+    ended_at: null,
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe("createReviewFormSchema", () => {
+    test("accepts each mode with its own fields", () => {
+        expect(
+            createReviewFormSchema.safeParse({
+                mode: "repo",
+                idempotency_key: idempotencyKey,
+                repo_url: " https://github.com/acme/api ",
+            }).data,
+        ).toEqual({
+            mode: "repo",
+            idempotency_key: idempotencyKey,
+            repo_url: "https://github.com/acme/api",
+        });
+        expect(
+            createReviewFormSchema.safeParse({
+                mode: "pull_request",
+                idempotency_key: idempotencyKey,
+                pull_request_url: "https://github.com/acme/api/pull/42",
+            }).success,
+        ).toBe(true);
+    });
+
+    test("leaves an empty base branch out, so the API uses the default", () => {
+        const parsed = createReviewFormSchema.safeParse({
+            mode: "branch",
+            idempotency_key: idempotencyKey,
+            repo_url: "https://github.com/acme/api",
+            head_branch: "feature/login",
+            base_branch: "  ",
+        });
+        expect(parsed.data).toMatchObject({ head_branch: "feature/login" });
+        expect(parsed.data).not.toHaveProperty("base_branch", "  ");
+        expect(
+            parsed.data && "base_branch" in parsed.data
+                ? parsed.data.base_branch
+                : undefined,
+        ).toBeUndefined();
+    });
+
+    test("rejects a missing field or an unknown mode", () => {
+        expect(
+            createReviewFormSchema.safeParse({
+                mode: "branch",
+                idempotency_key: idempotencyKey,
+                repo_url: "https://github.com/acme/api",
+                head_branch: "",
+            }).success,
+        ).toBe(false);
+        expect(
+            createReviewFormSchema.safeParse({
+                mode: "commit",
+                idempotency_key: idempotencyKey,
+            }).success,
+        ).toBe(false);
+    });
+});
+
+describe("createReviewAction", () => {
+    test("creates the review with its idempotency key and opens it", async () => {
+        const fetch = respondWith(envelope({ review: review({}) }, 201));
+        await expect(
+            createReviewAction(
+                null,
+                form({
+                    mode: "repo",
+                    idempotency_key: idempotencyKey,
+                    repo_url: "https://github.com/acme/api",
+                }),
+            ),
+        ).rejects.toThrow(`redirect:/reviews/${reviewId}`);
+        const [url, init] = lastRequest(fetch);
+        expect(url.pathname).toBe("/reviews");
+        expect(init.method).toBe("POST");
+        expect(JSON.parse(String(init.body))).toEqual({
+            mode: "repo",
+            repo_url: "https://github.com/acme/api",
+        });
+        expect(new Headers(init.headers).get("Idempotency-Key")).toBe(
+            idempotencyKey,
+        );
+    });
+
+    test("shows the API's message when the target can't be reviewed", async () => {
+        respondWith(
+            failed("repo_not_found", "That repository wasn't found", 404),
+        );
+        await expect(
+            createReviewAction(
+                null,
+                form({
+                    mode: "repo",
+                    idempotency_key: idempotencyKey,
+                    repo_url: "https://github.com/acme/private",
+                }),
+            ),
+        ).resolves.toEqual({ message: "That repository wasn't found" });
+    });
+
+    test("never calls the API for an invalid form", async () => {
+        const fetch = respondWith(envelope({}));
+        const state = await createReviewAction(
+            null,
+            form({ mode: "pull_request", idempotency_key: idempotencyKey }),
+        );
+        expect(state?.message).toBeTruthy();
+        expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe("listReviews", () => {
+    test("reads the signed-in user's reviews without caching", async () => {
+        const fetch = respondWith(envelope({ reviews: [] }));
+        await expect(listReviews()).resolves.toMatchObject({
+            success: true,
+            data: { reviews: [] },
+        });
+        const [url, init] = lastRequest(fetch);
+        expect(url.pathname).toBe("/reviews");
+        expect(init.cache).toBe("no-store");
+    });
+});
+
+describe("describeTarget", () => {
+    test("names the pull request, or the pinned commit", () => {
+        expect(
+            describeTarget(
+                review({ mode: "pull_request", pull_request_number: 42 }),
+            ),
+        ).toBe("Pull request #42");
+        expect(describeTarget(review({ mode: "branch" }))).toBe(
+            "Branch at aaaaaaa",
+        );
+        expect(describeTarget(review({}))).toBe("Whole repo at aaaaaaa");
+    });
+});

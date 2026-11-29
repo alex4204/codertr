@@ -1,0 +1,41 @@
+from pydantic import BaseModel, Field
+
+from app.integrations.github.github_models import File, SearchMatch
+from app.services.reviews.reviews_models import FileReference, Review
+
+
+class ReadinessResponse(BaseModel):
+    available: bool
+    code: str | None
+
+
+class ReviewResponse(BaseModel):
+    review: Review
+
+
+class ReviewsResponse(BaseModel):
+    reviews: list[Review]
+
+
+class RealtimeConnection(BaseModel):
+    client_secret: str = Field(repr=False)
+    expires_at: int
+    model: str
+    websocket_url: str
+
+
+class StartResponse(ReviewResponse):
+    realtime: RealtimeConnection
+    max_duration_seconds: int
+
+
+class FileResponse(BaseModel):
+    file: File
+
+
+class SearchResponse(BaseModel):
+    matches: list[SearchMatch]
+
+
+class ReferenceResponse(BaseModel):
+    reference: FileReference

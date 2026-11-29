@@ -1,0 +1,58 @@
+import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
+
+import { Badge } from "@/components/ui/badge/badge";
+import { Card } from "@/components/ui/card/card";
+import { CardDescription } from "@/components/ui/card/card-description";
+import { CardHeader } from "@/components/ui/card/card-header";
+import { CardTitle } from "@/components/ui/card/card-title";
+import type { Review } from "@/lib/types/reviews";
+import {
+    describeTarget,
+    formatReviewDate,
+    reviewStateLabels,
+} from "@/lib/utils/reviews/describe-review";
+import { reviewModes } from "@/lib/utils/reviews/review-modes";
+
+// What a review is of: the repository, the pinned target and its state. The
+// voice room builds on this page next.
+const ReviewOverview = ({ review }: { review: Review }) => (
+    <Card>
+        <CardHeader>
+            <CardDescription>
+                {reviewModes[review.target.mode].label}
+            </CardDescription>
+            <CardTitle>
+                <h2>
+                    <a
+                        href={review.repo.html_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                        {review.repo.full_name}
+                        <ArrowTopRightOnSquareIcon
+                            className="size-4"
+                            aria-hidden="true"
+                        />
+                        <span className="sr-only">(opens GitHub)</span>
+                    </a>
+                </h2>
+            </CardTitle>
+            {review.repo.description && (
+                <CardDescription>{review.repo.description}</CardDescription>
+            )}
+            <div className="flex flex-wrap items-center gap-2 pt-2 text-sm text-muted-foreground">
+                <Badge variant="secondary">
+                    {reviewStateLabels[review.state]}
+                </Badge>
+                <span>{describeTarget(review)}</span>
+                <span aria-hidden="true">·</span>
+                <time dateTime={review.created_at}>
+                    {formatReviewDate(review.created_at)}
+                </time>
+            </div>
+        </CardHeader>
+    </Card>
+);
+
+export { ReviewOverview };

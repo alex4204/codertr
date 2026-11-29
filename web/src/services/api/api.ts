@@ -1,0 +1,113 @@
+import "server-only";
+
+import { cookies, headers as requestHeaders } from "next/headers";
+import { NextResponse } from "next/server";
+
+import type { ApiResponse } from "@/lib/types/api";
+import { forwardedCookieNames } from "@/lib/utils/auth/session-cookie";
+
+// Where Next.js reaches FastAPI. Only the Next.js server calls it: the browser
+// talks to Next.js, which forwards the visitor's session cookie, so this is a
+// server-side address (no NEXT_PUBLIC_) and cookie domains don't apply to it.
+const baseUrl = process.env.API_BASE_URL || "http://127.0.0.1:8080";
+
+// FastAPI accepts browser mutations only from its allowlisted origin, with
+// this fixed marker header.
+const requestedWith = "codertr-web";
+
+const failure = (code: string, message: string): ApiResponse<never> => ({
+    success: false,
+    data: null,
+    error: { code, message },
+});
+
+// The headers FastAPI needs to treat this call as the visitor's own: their
+// session and sign-in attempt cookies (and nothing else from their cookie
+// jar), and for mutations the browser's Origin plus the marker. Server actions
+// only run after Next.js has checked that Origin against the host, so it is
+// forwarded as it came.
+const visitorHeaders = async (method: string) => {
+    const [store, incoming] = await Promise.all([cookies(), requestHeaders()]);
+    const forwarded = forwardedCookieNames
+        .map((name) => store.get(name))
+        .filter((cookie) => cookie !== undefined)
+        .map(({ name, value }) => `${name}=${value}`)
+        .join("; ");
+    const origin = incoming.get("origin");
+    const mutation = !["GET", "HEAD"].includes(method);
+    return [
+        ...(forwarded ? [["Cookie", forwarded]] : []),
+        ...(mutation && origin ? [["Origin", origin]] : []),
+        ...(mutation ? [["X-Requested-With", requestedWith]] : []),
+    ] as [string, string][];
+};
+
+// Copies cookies FastAPI sets (sign-in) or clears (sign-out) onto the
+// browser's response, with FastAPI's own attributes. Cookies can only be
+// written from server actions and route handlers, which is where those calls
+// happen.
+const relayCookies = async (response: Response) => {
+    const relayed = new NextResponse(null, { headers: response.headers })
+        .cookies;
+    const toRelay = relayed.getAll();
+    if (toRelay.length === 0) return;
+    const store = await cookies();
+    toRelay.forEach((cookie) => store.set(cookie));
+};
+
+// Thin fetch for FastAPI. It never throws: it always resolves to the
+// {success, data, error} envelope, with network failures and malformed
+// responses reported in that same shape. The caller decides how to show a
+// failure: an inline alert on a page, or a message from a server action. All
+// fetch options (method, cache, headers, signal) pass through; `query` builds
+// the search string and `json` sends a JSON body.
+const apiFetch = async <T>(
+    path: string,
+    {
+        query,
+        json,
+        ...init
+    }: RequestInit & { query?: URLSearchParams; json?: unknown } = {},
+): Promise<ApiResponse<T>> => {
+    const url = new URL(path, baseUrl);
+    if (query) url.search = query.toString();
+
+    // Headers accepts plain objects, arrays and Headers instances alike.
+    const method = (init.method ?? "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    headers.set("Accept", "application/json");
+    if (json !== undefined) headers.set("Content-Type", "application/json");
+    // An Origin the caller set (the GitHub callback, where the browser sent
+    // none) wins over the incoming one.
+    (await visitorHeaders(method))
+        .filter(([name]) => name !== "Origin" || !headers.has("Origin"))
+        .forEach(([name, value]) => headers.set(name, value));
+
+    const response = await fetch(url, {
+        signal: AbortSignal.timeout(15_000),
+        ...init,
+        headers,
+        body: json === undefined ? init.body : JSON.stringify(json),
+    }).catch(() => null);
+    if (!response)
+        return failure(
+            "network_error",
+            "We couldn't reach the service. Please try again.",
+        );
+
+    await relayCookies(response);
+    const body: ApiResponse<T> | null = await response.json().catch(() => null);
+    // A rate-limited (429) response says how long to wait in its Retry-After
+    // header, in seconds; it is added to the error so callers can count down.
+    const retryAfter = Number(response.headers.get("retry-after"));
+    return typeof body?.success === "boolean"
+        ? body.success || !(retryAfter > 0)
+            ? body
+            : { ...body, error: { ...body.error, retryAfter } }
+        : failure(
+              "invalid_response",
+              "The service returned an unexpected response. Please try again.",
+          );
+};
+
+export { apiFetch };

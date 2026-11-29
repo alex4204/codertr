@@ -1,0 +1,81 @@
+# Project context
+
+What's specific to this project: the Next.js frontend of CodeRTR, a hands-free code review tool for public GitHub repositories, branches and pull requests. These rules add to [`CODING-STANDARDS.md`](./CODING-STANDARDS.md), which applies everywhere. Repository-wide rules (the API envelope, scope, British English, the shared context file) are in the root [`../AGENTS.md`](../AGENTS.md).
+
+## Product and boundaries
+
+- A proof of concept: choose a public repo, branch or pull request, talk it through with a voice reviewer that reads the code and shows the lines it means, then see a summary. Read-only: it never writes to GitHub. Keep changes focused on that flow. See the [review API contract](../AGENTS-CONTEXT-SHARE.md#review-api-contract).
+- **FastAPI owns business logic** and every external integration (GitHub, ElevenLabs). Next.js owns the browser experience. Never duplicate an API rule in the frontend (URL and branch rules, limits, ownership, the review lifecycle); call the API and show what it says.
+- The browser never calls FastAPI directly. Next.js server code calls it and forwards the visitor's session cookie.
+
+## Stack
+
+Next.js 16 (App Router, Turbopack, Cache Components off), React 19, TypeScript strict, Tailwind 4, shadcn `aria-vega` (React Aria) components, **Heroicons** (`@heroicons/react/24/outline`; never Lucide or another icon set, and brand logos Heroicons lacks go in `src/components/icons/`), `next-themes`, Zod 4, Vitest with React Testing Library. Managed with pnpm; dev server on port 3000.
+
+## Layout
+
+These add to the layout in the coding standards.
+
+| Path                         | What belongs there                                                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/(site)/`            | Pages with the site shell. Its `layout.tsx` owns the navigation, skip link, content width and footer; pages never duplicate it.                                                           |
+| `src/app/(auth)/`            | Sign-in, standing alone (logo and form, no navigation). `actions.ts` holds the sign-in and sign-out actions.                                                                              |
+| `src/app/(site)/reviews/`    | The list (`(list)/`, the signed-in home at `/reviews`), setup (`new/`) and a review (`[id]/`), sharing one `actions.ts`. The `(list)` group keeps the list's chrome off the review pages. |
+| `src/proxy.ts`               | Optimistic sign-in redirect (cookie presence only). See Authentication.                                                                                                                   |
+| `src/components/auth/`       | GitHub sign-in card and account button.                                                                                                                                                   |
+| `src/components/icons/`      | Icons Heroicons doesn't have, such as brand logos, one per file. See its `AGENTS.md`.                                                                                                     |
+| `src/components/reviews/`    | Review list, new-review form, microphone check, overview, voice orb, transcript and the landing page's review-room preview.                                                               |
+| `src/components/navigation/` | The navigation bar and its tools (theme toggle).                                                                                                                                          |
+| `src/components/providers/`  | Theme provider and the React Aria router provider (so React Aria links navigate client-side).                                                                                             |
+| `src/services/api/api.ts`    | `apiFetch`, the one FastAPI client. See below.                                                                                                                                            |
+| `src/services/<feature>/`    | One file of endpoint functions per API feature (`auth`, `reviews`), plus that feature's server helpers (`auth/session.ts`).                                                               |
+| `src/lib/utils/<area>/`      | Helpers and static options for one area (`auth`, `reviews`).                                                                                                                              |
+| `tests/`                     | Vitest tests (`*.test.ts`), `setup.ts` (mocks `server-only` and `next/headers`) and `request-context.ts` (the fake request those mocks read).                                             |
+
+## The API client and services
+
+- `apiFetch<T>(path, { query, json, ...fetchOptions })` resolves the path against `API_BASE_URL` (server-only, default `http://127.0.0.1:8080`), applies a 15-second timeout, sets `Accept` (and `Content-Type` for `json` bodies) and passes every other fetch option through. Do not call `fetch` for FastAPI anywhere else.
+- It **never throws**: it always resolves to the `{ success, data, error }` envelope. Network failures (`network_error`) and malformed responses (`invalid_response`) come back in that shape with user-safe messages, and a `Retry-After` header is added to the error as `retryAfter` (seconds). Callers branch on `error.code`, never on the message. Pages show failures inline with `ErrorAlert`; actions return the message.
+- It owns the auth plumbing so callers never do: it forwards only the FastAPI session cookie, adds the incoming browser `Origin` and `X-Requested-With: codertr-web` to mutations, and relays cookies FastAPI sets or clears back to the browser. Never log, return or expose the cookie value.
+- Service functions have domain names (`listReviews`, `getReviewById`, `requestSignInCode`). Each names its endpoint, method, query or body and cache options, and returns the `apiFetch` result, with no other plumbing and no JSX, titles or view models. Only add operations backed by a real endpoint and a current consumer; never implement a detail lookup by fetching and searching a collection.
+- Successful data uses named fields (`data.reviews`, `data.review`), matching the API's envelope rules.
+
+## Authentication
+
+- FastAPI owns GitHub sign-in and HttpOnly cookie sessions; see the [GitHub sign-in contract](../AGENTS-CONTEXT-SHARE.md#github-sign-in-contract). `signInWithGithubAction` calls `POST /auth/github/start`, relays the five-minute attempt cookie and redirects only to `https://github.com`. `src/app/auth/github/callback/route.ts` (public in the proxy) posts GitHub's `state` with `code` or `error: "access_denied"` to FastAPI, with `APP_ORIGIN` as the Origin because GitHub's redirect carries none. It answers with a no-store, no-referrer page that meta-refreshes to `/reviews`, so the SameSite=Strict session cookie is sent on the first signed-in request; a redirect would keep the navigation cross-site. Failures go to `/login?error=<code>`, which only ever shows fixed messages from `lib/utils/auth/sign-in-errors.ts`. Never retry a callback: the state is single use.
+- `apiFetch` forwards only the session and attempt cookies. Show `github_login` where the user is named.
+- `src/proxy.ts` only checks that a session cookie exists, because it also runs for prefetches. Pages that need an account call `verifySession()` from `services/auth/session.ts`, which asks FastAPI and redirects a missing, expired or revoked session to `/login`; an outage falls through to the page's own error, never a redirect loop. Display-only reads (navigation, landing and login redirects) use `getUser()`. Both share one cached `GET /auth/session` per render.
+- Layouts are not re-run on client navigation, so a layout's session read is for display only, never an access check.
+- Mutations go through Server Actions, which get Next.js's built-in Origin check. A Route Handler that calls FastAPI must check `Origin` itself. Never widen `serverActions.allowedOrigins`.
+- The rate-limit countdown on sign-in comes from `Retry-After`, never hardcoded.
+
+## Reviews
+
+- Reviews belong to the signed-in user; FastAPI checks ownership on every call, so the frontend sends nothing but the session cookie. Creation sends a UUID `Idempotency-Key`, fixed per page load so a double submit reuses the same review.
+- Three modes, one form: whole repo (`repo_url`), branch (`repo_url`, `head_branch`, optional `base_branch`) and pull request (`pull_request_url`). The API pins every revision at creation and owns all URL and branch rules.
+- Starting a review issues a paid Realtime session: never call it automatically or retry it. On end, navigation, disconnect or failure, close the provider socket and release the microphone.
+- The microphone check is local only and must never start a cloud call; it always releases its tracks.
+- The browser reaches FastAPI during a call (agent tools, results polling) through Next.js Route Handlers that forward the session cookie and check `Origin` on anything that is not a GET. It never calls FastAPI directly.
+
+## Look
+
+Theme tokens are in `src/app/globals.css` (neutral base colour, CSS variables). Inter for text and Geist Mono for code. Light and dark themes via `next-themes`, class-based, stored in localStorage under `codertr-theme`; the toggle is in the navigation on mobile and desktop.
+
+## Components
+
+- The complete shadcn `aria-vega` collection is checked in, including unused components; keep that inventory. Adapt generated updates to these conventions (named exports, arrow functions, file layout, Heroicons) instead of overwriting local files. shadcn has no Heroicons option, so replace generated icon imports by hand.
+- Import `cn` from the `cn` package.
+- Keep `hooks/use-mobile.ts`: the sidebar uses it. It must use a subscribed media-query snapshot, not state set inside an effect.
+- `Button` and `LinkButton` own their cursor behaviour (pointer when enabled, default when disabled, including React Aria disabled states).
+
+## Tests
+
+`pnpm test` runs Vitest on `tests/**/*.test.ts` with `@/` resolving to `src/`. Mock `fetch` with `vi.stubGlobal`; arrange the visitor's cookies and headers through `tests/request-context.ts`. Never call the real API.
+
+## Environment
+
+`API_BASE_URL` in `.env.local` (see `.env.example`). Browse via `http://localhost:3000`, not `127.0.0.1`: FastAPI's `CORS_ORIGINS` must match the browser's origin exactly. No secrets live in the web project.
+
+## Copy
+
+British English ("summarise", "colour"). The product is CodeRTR (a working name); the voice is "the reviewer". Refer to people without guessing their pronouns.

@@ -1,0 +1,84 @@
+from time import time
+
+import httpx
+from elevenlabs import (
+    AsyncElevenLabs,
+    CreateClientSecretRequest,
+    ExpiresAfter,
+    OpenAiAudioConfigInput,
+    OpenAiAudioInputConfigInput,
+    OpenAiAudioInputFormat,
+    OpenAiAudioOutputConfigInput,
+    OpenAiAudioOutputFormat,
+    OpenAiSessionConfigInput,
+    OpenAiTurnDetection,
+)
+from elevenlabs.core.api_error import ApiError
+from elevenlabs.types.open_ai_session_config_input_tools_item import (
+    OpenAiSessionConfigInputToolsItem_Function,
+)
+from pydantic import BaseModel, Field, SecretStr
+
+from app.config import Settings
+from app.integrations.elevenlabs.elevenlabs_sdk_errors import NotConfiguredError, TokenRequestError
+
+REALTIME_WEBSOCKET_URL = "wss://api.elevenlabs.io/v1/convai/realtime"
+CLIENT_SECRET_TTL_SECONDS = 60
+
+
+class RealtimeCredential(BaseModel):
+    value: SecretStr = Field(min_length=1)
+    expires_at: int = Field(strict=True, gt=0)
+
+
+class ElevenLabsRealtime:
+    """Issue browser credentials for standalone Realtime sessions."""
+
+    def __init__(self, settings: Settings, client: AsyncElevenLabs) -> None:
+        self._settings = settings
+        self._client = client
+
+    @property
+    def ready(self) -> bool:
+        return bool(self._settings.elevenlabs_api_key)
+
+    async def create_client_secret(
+        self, instructions: str, tools: list[OpenAiSessionConfigInputToolsItem_Function]
+    ) -> RealtimeCredential:
+        settings = self._settings
+        if not self.ready:
+            raise NotConfiguredError("ElevenLabs Realtime is not configured")
+        request = CreateClientSecretRequest(
+            expires_after=ExpiresAfter(anchor="created_at", seconds=CLIENT_SECRET_TTL_SECONDS),
+            session=OpenAiSessionConfigInput(
+                type="realtime",
+                model=settings.elevenlabs_realtime_model,
+                instructions=instructions,
+                tools=list(tools),
+                output_modalities=["audio"],
+                max_duration_seconds=settings.review_max_duration_seconds,
+                audio=OpenAiAudioConfigInput(
+                    input=OpenAiAudioInputConfigInput(
+                        format=OpenAiAudioInputFormat(type="audio/pcm", rate=24000),
+                        turn_detection=OpenAiTurnDetection(
+                            type="semantic_vad", eagerness="low", interrupt_response=True
+                        ),
+                    ),
+                    output=OpenAiAudioOutputConfigInput(
+                        format=OpenAiAudioOutputFormat(type="audio/pcm"),
+                        voice=settings.elevenlabs_realtime_voice,
+                    ),
+                ),
+            ),
+        )
+        try:
+            response = await self._client.conversational_ai.realtime.create_client_secret(
+                request=request,
+                request_options={"max_retries": 0, "timeout_in_seconds": 10},
+            )
+            credential = RealtimeCredential.model_validate(response, from_attributes=True)
+        except (ApiError, httpx.HTTPError, ValueError):
+            raise TokenRequestError("ElevenLabs Realtime credential request failed") from None
+        if credential.expires_at <= time():
+            raise TokenRequestError("ElevenLabs returned an expired Realtime credential")
+        return credential

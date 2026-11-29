@@ -1,0 +1,403 @@
+import base64
+from collections import OrderedDict
+from pathlib import PurePosixPath
+from time import time
+from typing import Literal
+from urllib.parse import quote, urlsplit
+
+import httpx
+from pydantic import BaseModel, SecretStr, ValidationError
+
+from app.integrations.github.github_models import (
+    Branch,
+    ChangedFile,
+    Comparison,
+    Diff,
+    File,
+    GitBlob,
+    GitCommit,
+    GitComparison,
+    GitHubError,
+    GitSearch,
+    GitTree,
+    GitTreeEntry,
+    PublicRepository,
+    PullRequest,
+    Revision,
+    SearchMatch,
+    TreeEntry,
+    TreeListing,
+)
+
+API = "https://api.github.com"
+MAX_PROVIDER_BYTES = 10 * 1024 * 1024
+MAX_BLOB_BYTES = 1024 * 1024
+MAX_TEXT_BYTES = 256 * 1024
+MAX_PATCH_CHARS = 16000
+MAX_TREE_ENTRIES = 2000
+MAX_COMPARISON_FILES = 100
+MAX_CACHE_BYTES = 16 * 1024 * 1024
+MAX_CACHE_ENTRIES = 128
+
+
+def _name_part(value: str, punctuation: str) -> bool:
+    return (
+        bool(value)
+        and value not in {".", ".."}
+        and value.isascii()
+        and all(char.isalnum() or char in punctuation for char in value)
+    )
+
+
+def _full_name_valid(value: str) -> bool:
+    owner, separator, name = value.partition("/")
+    return bool(separator) and _name_part(owner, "-") and _name_part(name, "-_.")
+
+
+def parse_github_url(value: str, *, pull: bool = False) -> tuple[str, int | None]:
+    error = GitHubError(
+        "invalid_pull_request_url" if pull else "invalid_repo_url",
+        "Use a public GitHub pull request URL" if pull else "Use a GitHub repository root URL",
+        422,
+    )
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        raise error from None
+    if (
+        url.scheme != "https"
+        or url.netloc.lower() != "github.com"
+        or url.query
+        or url.fragment
+        or any(ord(char) < 33 for char in value)
+    ):
+        raise error
+    parts = url.path.removeprefix("/").removesuffix("/").split("/")
+    if pull and len(parts) == 4 and parts[2] == "pull":
+        number = parts[3]
+        full_name = "/".join(parts[:2])
+        if (
+            _full_name_valid(full_name)
+            and number.isascii()
+            and number.isdigit()
+            and len(number) <= 10
+            and int(number) > 0
+        ):
+            return full_name, int(number)
+    elif not pull and len(parts) == 2:
+        full_name = "/".join(parts).removesuffix(".git")
+        if _full_name_valid(full_name):
+            return full_name, None
+    raise error
+
+
+def path_parts(path: str, *, root: bool = False) -> list[str]:
+    if not path and root:
+        return []
+    parts = path.split("/")
+    if (
+        len(path) > 1024
+        or len(parts) > 32
+        or any(part in {"", ".", ".."} for part in parts)
+        or "\\" in path
+        or any(ord(char) < 32 or ord(char) == 127 for char in path)
+    ):
+        raise GitHubError("invalid_path", "Use a repository-relative path", 422)
+    return parts
+
+
+def blob_url(revision: Revision, path: str) -> str:
+    return f"https://github.com/{revision.repo_full_name}/blob/{revision.commit_sha}/{quote(path)}"
+
+
+class GitHub:
+    def __init__(self, client: httpx.AsyncClient) -> None:
+        self._client = client
+        self._cache: OrderedDict[str, bytes] = OrderedDict()
+        self._cache_bytes = 0
+
+    async def _get[T: BaseModel](
+        self,
+        path: str,
+        model: type[T],
+        *,
+        token: SecretStr,
+        missing: str = "github_unavailable",
+        params: dict[str, str | int] | None = None,
+        cache: bool = False,
+        search: bool = False,
+    ) -> T:
+        if cache and path in self._cache:
+            self._cache.move_to_end(path)
+            return model.model_validate_json(self._cache[path])
+        headers = {
+            "Authorization": f"Bearer {token.get_secret_value()}",
+            "Accept": "application/vnd.github.text-match+json"
+            if search
+            else "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        try:
+            async with self._client.stream(
+                "GET",
+                f"{API}{path}",
+                headers=headers,
+                params=params,
+                timeout=10,
+                follow_redirects=False,
+            ) as response:
+                self._check_response(response, missing)
+                content = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(content) + len(chunk) > MAX_PROVIDER_BYTES:
+                        raise GitHubError(
+                            "github_unavailable", "GitHub response exceeded the read limit", 502
+                        )
+                    content.extend(chunk)
+            raw = bytes(content)
+            result = model.model_validate_json(raw)
+        except (httpx.HTTPError, ValidationError):
+            raise GitHubError(
+                "github_unavailable", "GitHub could not return repository data", 502
+            ) from None
+        if cache:
+            self._remember(path, raw)
+        return result
+
+    def _remember(self, key: str, raw: bytes) -> None:
+        previous = self._cache.pop(key, b"")
+        self._cache_bytes -= len(previous)
+        self._cache[key] = raw
+        self._cache_bytes += len(raw)
+        while len(self._cache) > MAX_CACHE_ENTRIES or self._cache_bytes > MAX_CACHE_BYTES:
+            self._cache_bytes -= len(self._cache.popitem(last=False)[1])
+
+    @staticmethod
+    def _check_response(response: httpx.Response, missing: str) -> None:
+        status = response.status_code
+        if status == 429 or (
+            status == 403
+            and (
+                response.headers.get("x-ratelimit-remaining") == "0"
+                or "retry-after" in response.headers
+            )
+        ):
+            retry = response.headers.get("retry-after", "")
+            reset = response.headers.get("x-ratelimit-reset", "")
+            delay = int(retry) if retry.isascii() and retry.isdigit() and len(retry) < 10 else 60
+            if not retry and reset.isascii() and reset.isdigit() and len(reset) < 12:
+                delay = int(reset) - int(time()) + 1
+            raise GitHubError(
+                "github_rate_limited", "GitHub is rate limiting requests", 429, max(1, delay)
+            )
+        if status == 401:
+            raise GitHubError(
+                "github_reauthorization_required", "Sign in with GitHub again to continue", 401
+            )
+        if status in {404, 409, 422} and missing == "comparison_unavailable":
+            raise GitHubError(missing, "The selected revisions cannot be compared", 409)
+        if status == 404 and missing != "github_unavailable":
+            raise GitHubError(missing, "The requested public GitHub resource was not found", 404)
+        if not response.is_success:
+            raise GitHubError("github_unavailable", "GitHub could not return repository data", 502)
+
+    async def repository(self, full_name: str, *, token: SecretStr) -> PublicRepository:
+        if not _full_name_valid(full_name):
+            raise GitHubError("repo_not_found", "Public repository not found", 404)
+        repo = await self._get(
+            f"/repos/{full_name}", PublicRepository, token=token, missing="repo_not_found"
+        )
+        if (
+            repo.private
+            or repo.visibility not in {None, "public"}
+            or not _full_name_valid(repo.full_name)
+            or repo.full_name.casefold() != full_name.casefold()
+        ):
+            raise GitHubError("repo_not_found", "Public repository not found", 404)
+        return repo
+
+    async def branch(
+        self, repo: PublicRepository, branch_name: str, *, token: SecretStr
+    ) -> Revision:
+        branch = await self._get(
+            f"/repos/{repo.full_name}/branches/{quote(branch_name, safe='')}",
+            Branch,
+            token=token,
+            missing="ref_not_found",
+        )
+        return Revision(repo_full_name=repo.full_name, commit_sha=branch.commit.sha)
+
+    async def pull_request(
+        self, repo: PublicRepository, number: int, *, token: SecretStr
+    ) -> tuple[Revision, Revision]:
+        pull = await self._get(
+            f"/repos/{repo.full_name}/pulls/{number}",
+            PullRequest,
+            token=token,
+            missing="pull_request_not_found",
+        )
+        head_repo = pull.head.repo
+        if (
+            not pull.base.repo
+            or pull.base.repo.id != repo.id
+            or not head_repo
+            or head_repo.private
+            or head_repo.visibility not in {None, "public"}
+        ):
+            raise GitHubError("pull_request_not_found", "Public pull request not found", 404)
+        head = await self.repository(head_repo.full_name, token=token)
+        if head.id != head_repo.id:
+            raise GitHubError("pull_request_not_found", "Public pull request not found", 404)
+        return (
+            Revision(repo_full_name=repo.full_name, commit_sha=pull.base.sha),
+            Revision(repo_full_name=head.full_name, commit_sha=pull.head.sha),
+        )
+
+    async def compare(self, base: Revision, head: Revision, *, token: SecretStr) -> Comparison:
+        head_ref = head.commit_sha
+        if base.repo_full_name != head.repo_full_name:
+            head_ref = f"{head.repo_full_name.split('/')[0]}:{head_ref}"
+        data = await self._get(
+            f"/repos/{base.repo_full_name}/compare/{base.commit_sha}...{head_ref}",
+            GitComparison,
+            token=token,
+            missing="comparison_unavailable",
+            params={"per_page": 1},
+        )
+        files = []
+        for item in data.files[:MAX_COMPARISON_FILES]:
+            patch_status: Literal["available", "truncated", "unavailable"] = "unavailable"
+            if item.patch:
+                lines = item.patch.splitlines()
+                complete = (
+                    len(item.patch) <= MAX_PATCH_CHARS
+                    and sum(line.startswith("+") for line in lines) >= item.additions
+                    and sum(line.startswith("-") for line in lines) >= item.deletions
+                )
+                patch_status = "available" if complete else "truncated"
+            files.append(
+                Diff(
+                    change=ChangedFile(
+                        path=item.filename,
+                        previous_path=item.previous_filename,
+                        status=item.status,
+                        additions=item.additions,
+                        deletions=item.deletions,
+                    ),
+                    patch=item.patch[:MAX_PATCH_CHARS] if item.patch else None,
+                    patch_status=patch_status,
+                )
+            )
+        return Comparison(
+            merge_base_sha=data.merge_base_commit.sha,
+            files=files,
+            truncated=len(data.files) > MAX_COMPARISON_FILES,
+        )
+
+    async def _tree(self, full_name: str, tree_sha: str, *, token: SecretStr) -> GitTree:
+        return await self._get(
+            f"/repos/{full_name}/git/trees/{tree_sha}", GitTree, token=token, cache=True
+        )
+
+    async def _folder(self, revision: Revision, parts: list[str], *, token: SecretStr) -> GitTree:
+        name = revision.repo_full_name
+        await self.repository(name, token=token)
+        commit = await self._get(
+            f"/repos/{name}/git/commits/{revision.commit_sha}", GitCommit, token=token, cache=True
+        )
+        tree = await self._tree(name, commit.tree.sha, token=token)
+        for part in parts:
+            entry = self._entry(tree, part)
+            if entry.type != "tree":
+                raise GitHubError("path_not_found", "Folder not found at the pinned commit", 404)
+            tree = await self._tree(name, entry.sha, token=token)
+        return tree
+
+    @staticmethod
+    def _entry(tree: GitTree, part: str) -> GitTreeEntry:
+        for entry in tree.tree:
+            if entry.path == part:
+                return entry
+        if tree.truncated:
+            raise GitHubError(
+                "tree_incomplete", "GitHub returned an incomplete folder listing", 502
+            )
+        raise GitHubError("path_not_found", "Path not found at the pinned commit", 404)
+
+    async def tree(self, revision: Revision, path: str, *, token: SecretStr) -> TreeListing:
+        tree = await self._folder(revision, path_parts(path, root=True), token=token)
+        prefix = f"{path}/" if path else ""
+        entries = [
+            TreeEntry(
+                path=f"{prefix}{entry.path}",
+                type="dir" if entry.type == "tree" else "file",
+                size=entry.size,
+            )
+            for entry in tree.tree
+            if entry.type == "tree" or (entry.type == "blob" and entry.mode in {"100644", "100755"})
+        ]
+        return TreeListing(
+            entries=entries[:MAX_TREE_ENTRIES],
+            truncated=tree.truncated or len(entries) > MAX_TREE_ENTRIES,
+        )
+
+    async def file(self, revision: Revision, path: str, *, token: SecretStr) -> File:
+        parts = path_parts(path)
+        tree = await self._folder(revision, parts[:-1], token=token)
+        entry = self._entry(tree, parts[-1])
+        if entry.type != "blob" or entry.mode not in {"100644", "100755"}:
+            raise GitHubError("path_not_found", "Text file not found at the pinned commit", 404)
+        if entry.size is not None and entry.size > MAX_BLOB_BYTES:
+            raise GitHubError("file_too_large", "File exceeds the repository read limit", 422)
+        data = await self._get(
+            f"/repos/{revision.repo_full_name}/git/blobs/{entry.sha}",
+            GitBlob,
+            token=token,
+            cache=True,
+        )
+        try:
+            raw = base64.b64decode("".join(data.content.split()), validate=True)
+            if b"\x00" in raw:
+                raise ValueError("Binary file")
+            text = raw.decode("utf-8")
+        except ValueError:
+            raise GitHubError("binary_file", "Only UTF-8 text files can be shown", 422) from None
+        if len(raw) > MAX_BLOB_BYTES:
+            raise GitHubError("file_too_large", "File exceeds the repository read limit", 422)
+        truncated = len(raw) > MAX_TEXT_BYTES
+        if truncated:
+            text = raw[:MAX_TEXT_BYTES].decode("utf-8", errors="ignore").rpartition("\n")[0]
+        return File(
+            path=path,
+            size=len(raw),
+            language=PurePosixPath(path).suffix.removeprefix(".") or None,
+            content=text,
+            truncated=truncated,
+            html_url=blob_url(revision, path),
+        )
+
+    async def search(
+        self, revision: Revision, query: str, *, token: SecretStr
+    ) -> list[SearchMatch]:
+        repo = await self.repository(revision.repo_full_name, token=token)
+        # Treat the query as literal text. The repository qualifier always comes from the session.
+        phrase = query.replace('"', " ").replace("\\", " ").strip()
+        if not phrase:
+            return []
+        result = await self._get(
+            "/search/code",
+            GitSearch,
+            token=token,
+            params={"q": f'"{phrase}" repo:{repo.full_name}', "per_page": 20},
+            search=True,
+        )
+        return [
+            SearchMatch(
+                path=item.path,
+                fragments=[match.fragment[:500] for match in item.text_matches[:3]],
+                html_url=blob_url(revision, item.path),
+            )
+            for item in result.items[:20]
+            if not item.repository.private
+            and item.repository.full_name.casefold() == repo.full_name.casefold()
+        ]
