@@ -250,7 +250,11 @@ def test_claims_oauth_attempt_once_across_database_connections(settings, provide
         try:
             async with httpx.AsyncClient(transport=httpx.MockTransport(provider.handle)) as client:
                 services = [
-                    AuthService(transaction_factory(db), settings, GitHubOAuth(client, settings))
+                    AuthService(
+                        transaction=transaction_factory(db),
+                        settings=settings,
+                        oauth=GitHubOAuth(client=client, settings=settings),
+                    )
                     for db in databases
                 ]
                 url, nonce = await services[0].start("127.0.0.1", None)
@@ -320,8 +324,10 @@ def test_expiry_disabled_accounts_and_cleanup(browser, provider, settings, postg
         database = Database(settings)
         try:
             async with httpx.AsyncClient() as client:
-                oauth = GitHubOAuth(client, settings)
-                await AuthService(transaction_factory(database), settings, oauth).cleanup()
+                oauth = GitHubOAuth(client=client, settings=settings)
+                await AuthService(
+                    transaction=transaction_factory(database), settings=settings, oauth=oauth
+                ).cleanup()
         finally:
             await database.close()
 

@@ -26,8 +26,9 @@ class GitHubUser(BaseModel):
 
 
 class GitHubOAuth:
-    def __init__(self, client: httpx.AsyncClient, settings: Settings) -> None:
-        self._client, self._settings = client, settings
+    def __init__(self, *, client: httpx.AsyncClient, settings: Settings) -> None:
+        self._client = client
+        self._settings = settings
 
     def _configuration(self) -> tuple[str, str, SecretStr]:
         settings = self._settings

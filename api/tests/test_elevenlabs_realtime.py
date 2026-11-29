@@ -19,7 +19,8 @@ async def issue(handler, key="test-key"):
     settings = Settings(_env_file=None, elevenlabs_api_key=SecretStr(key) if key else None)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         realtime = ElevenLabsRealtime(
-            settings, AsyncElevenLabs(api_key=key or "unused", httpx_client=client)
+            settings=settings,
+            client=AsyncElevenLabs(api_key=key or "unused", httpx_client=client),
         )
         return await realtime.create_client_secret(
             "Review the pinned repository in English.",

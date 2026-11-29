@@ -51,9 +51,11 @@ def is_well_formed_token(value: str | None) -> TypeGuard[str]:
 
 class AuthService:
     def __init__(
-        self, transaction: TransactionFactory, settings: Settings, oauth: GitHubOAuth
+        self, *, transaction: TransactionFactory, settings: Settings, oauth: GitHubOAuth
     ) -> None:
-        self._transaction, self.settings, self._oauth = transaction, settings, oauth
+        self._transaction = transaction
+        self.settings = settings
+        self._oauth = oauth
         key = settings.github_token_encryption_key
         self._cipher = Fernet(key.get_secret_value()) if key else None
 

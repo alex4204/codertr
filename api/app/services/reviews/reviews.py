@@ -96,17 +96,16 @@ def line_count(content: str) -> int:
 class ReviewService:
     def __init__(
         self,
+        *,
         transaction: TransactionFactory,
         github: GitHub,
         voice: ElevenLabsRealtime,
         settings: Settings,
     ) -> None:
-        self._transaction, self._github, self._voice, self.settings = (
-            transaction,
-            github,
-            voice,
-            settings,
-        )
+        self._transaction = transaction
+        self._github = github
+        self._voice = voice
+        self.settings = settings
 
     @property
     def available(self) -> bool:

@@ -16,8 +16,10 @@ async def main() -> None:
     database = Database(settings)
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            oauth = GitHubOAuth(client, settings)
-            await AuthService(transaction_factory(database), settings, oauth).cleanup()
+            oauth = GitHubOAuth(client=client, settings=settings)
+            await AuthService(
+                transaction=transaction_factory(database), settings=settings, oauth=oauth
+            ).cleanup()
     finally:
         await database.close()
 

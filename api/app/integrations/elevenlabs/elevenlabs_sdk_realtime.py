@@ -34,7 +34,7 @@ class RealtimeCredential(BaseModel):
 class ElevenLabsRealtime:
     """Issue browser credentials for standalone Realtime sessions."""
 
-    def __init__(self, settings: Settings, client: AsyncElevenLabs) -> None:
+    def __init__(self, *, settings: Settings, client: AsyncElevenLabs) -> None:
         self._settings = settings
         self._client = client
 

@@ -63,13 +63,20 @@ def create_healthy_app(
     client = httpx.AsyncClient(timeout=10.0, transport=transport)
     database = Database(config)
     transaction = transaction_factory(database)
-    auth = AuthService(transaction, config, GitHubOAuth(client, config))
+    auth = AuthService(
+        transaction=transaction,
+        settings=config,
+        oauth=GitHubOAuth(client=client, settings=config),
+    )
     elevenlabs = AsyncElevenLabs(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
     reviews = ReviewService(
-        transaction, GitHub(client), ElevenLabsRealtime(config, elevenlabs), config
+        transaction=transaction,
+        github=GitHub(client),
+        voice=ElevenLabsRealtime(settings=config, client=elevenlabs),
+        settings=config,
     )
 
     async def cleanup_sessions() -> None:

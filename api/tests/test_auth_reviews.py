@@ -424,12 +424,13 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
 
             def reviews(database):
                 return ReviewService(
-                    transaction_factory(database),
-                    GitHub(client),
-                    ElevenLabsRealtime(
-                        settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=client)
+                    transaction=transaction_factory(database),
+                    github=GitHub(client),
+                    voice=ElevenLabsRealtime(
+                        settings=settings,
+                        client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
                     ),
-                    settings,
+                    settings=settings,
                 )
 
             service, other = reviews(first_db), reviews(second_db)
@@ -565,12 +566,13 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
                 from elevenlabs import AsyncElevenLabs
 
                 await ReviewService(
-                    transaction_factory(database),
-                    GitHub(http),
-                    ElevenLabsRealtime(
-                        settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=http)
+                    transaction=transaction_factory(database),
+                    github=GitHub(http),
+                    voice=ElevenLabsRealtime(
+                        settings=settings,
+                        client=AsyncElevenLabs(api_key="eleven-key", httpx_client=http),
                     ),
-                    settings,
+                    settings=settings,
                 ).cleanup()
         finally:
             await database.close()
