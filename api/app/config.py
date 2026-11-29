@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     app_name: str = Field(default="CodeRTR API", min_length=1)
     environment: Literal["development", "test", "production"] = "development"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    # Addresses allowed to report the visitor's IP in X-Forwarded-For, such as the Next.js server.
+    trusted_proxy_ips: list[str] = Field(default_factory=lambda: ["127.0.0.1"])
 
     database_url: SecretStr | None = None
     auth_cookie_secure: bool = True

@@ -18,7 +18,7 @@ from app.database import Database
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.main import create_app
 from app.services.auth.auth import AuthService, token_hash
-from app.services.auth.auth_errors import AuthError
+from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
 from tests.test_auth import HEADERS
 
@@ -257,14 +257,14 @@ def test_claims_oauth_attempt_once_across_database_connections(settings, provide
                     )
                     for db in databases
                 ]
-                url, nonce = await services[0].start("127.0.0.1", None)
+                url, nonce = await services[0].begin_sign_in("127.0.0.1", None)
                 state = parse_qs(urlsplit(url).query)["state"][0]
                 outcomes = await asyncio.gather(
-                    *(service.complete("one", state, nonce) for service in services),
+                    *(service.finish_sign_in("one", state, nonce) for service in services),
                     return_exceptions=True,
                 )
                 assert sum(isinstance(result, tuple) for result in outcomes) == 1
-                errors = [result for result in outcomes if isinstance(result, AuthError)]
+                errors = [result for result in outcomes if isinstance(result, AppError)]
                 assert [error.code for error in errors] == ["invalid_oauth_attempt"]
         finally:
             for database in databases:
@@ -327,7 +327,7 @@ def test_expiry_disabled_accounts_and_cleanup(browser, provider, settings, postg
                 oauth = GitHubOAuth(client=client, settings=settings)
                 await AuthService(
                     transaction=transaction_factory(database), settings=settings, oauth=oauth
-                ).cleanup()
+                ).clean_up_expired()
         finally:
             await database.close()
 
@@ -354,6 +354,30 @@ def test_starts_share_a_database_rate_limit(browser, postgres, monkeypatch):
         assert connection.execute("SELECT count(*) FROM auth.github_oauth_attempts").fetchone() == (
             2,
         )
+
+
+def test_rate_limit_keys_on_the_visitor_ip_reported_by_a_trusted_proxy(
+    settings, provider, monkeypatch
+):
+    monkeypatch.setattr("app.services.auth.auth.SIGN_IN_START_LIMIT", 1)
+    monkeypatch.setattr("app.services.auth.auth.SIGN_IN_WINDOW_SECONDS", 3600)
+
+    def start(client, ip):
+        return client.post(START, headers=HEADERS | {"X-Forwarded-For": ip}).status_code
+
+    # TestClient connects from "testclient", so trusting it stands in for the Next.js server.
+    trusted = settings.model_copy(update={"trusted_proxy_ips": ["testclient"]})
+    transport = httpx.MockTransport(provider.handle)
+    with TestClient(
+        create_app(trusted, transport=transport), base_url="https://localhost"
+    ) as client:
+        assert [start(client, "203.0.113.1"), start(client, "203.0.113.2")] == [200, 200]
+        assert start(client, "203.0.113.1") == 429
+    # An untrusted peer's header is ignored, so its forged addresses share its own bucket.
+    with TestClient(
+        create_app(settings, transport=transport), base_url="https://localhost"
+    ) as client:
+        assert [start(client, "198.51.100.1"), start(client, "198.51.100.2")] == [200, 429]
 
 
 def test_reviews_use_real_sessions_and_per_user_tokens(browser, provider):

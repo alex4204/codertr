@@ -7,7 +7,7 @@ import httpx
 from pydantic import BaseModel, Field, SecretStr
 
 from app.config import Settings
-from app.services.auth.auth_errors import AuthError
+from app.utils.errors import AppError
 
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 TOKEN_URL = "https://github.com/login/oauth/access_token"
@@ -36,7 +36,7 @@ class GitHubOAuth:
         callback = settings.github_oauth_callback_url
         secret = settings.github_oauth_client_secret
         if not client_id or not callback or not secret:
-            raise AuthError("auth_unavailable", "GitHub sign-in is not configured", 503)
+            raise AppError("auth_unavailable", "GitHub sign-in is not configured", 503)
         return client_id, callback, secret
 
     def authorization_url(self, state: str, verifier: str) -> str:
@@ -71,7 +71,7 @@ class GitHubOAuth:
             response.raise_for_status()
             return GitHubUserToken.model_validate_json(response.content)
         except (httpx.HTTPError, ValueError):
-            raise AuthError(
+            raise AppError(
                 "github_oauth_failed", "GitHub could not complete sign-in", 502
             ) from None
 
@@ -89,6 +89,6 @@ class GitHubOAuth:
             response.raise_for_status()
             return GitHubUser.model_validate_json(response.content)
         except (httpx.HTTPError, ValueError):
-            raise AuthError(
+            raise AppError(
                 "github_oauth_failed", "GitHub could not identify the user", 502
             ) from None

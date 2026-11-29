@@ -13,7 +13,7 @@ from app.routes.auth.auth_dto import (
     UserResponse,
 )
 from app.services.auth.auth import OAUTH_ATTEMPT_SECONDS, Identity
-from app.services.auth.auth_errors import AuthError
+from app.utils.errors import AppError
 from app.utils.responses import ErrorResponse, SuccessResponse, error_response
 
 router = APIRouter(
@@ -54,7 +54,7 @@ def _clear_attempt(response: Response, settings: Settings) -> None:
 async def github_start(
     service: AuthServiceDependency, request: Request, response: Response
 ) -> SuccessResponse[GitHubStartResponse]:
-    authorization_url, nonce = await service.start(
+    authorization_url, nonce = await service.begin_sign_in(
         request.client.host if request.client else "unknown",
         request.cookies.get(service.settings.auth_cookie_name),
     )
@@ -75,12 +75,12 @@ async def github_callback(
     service: AuthServiceDependency, body: GitHubCallback, request: Request, response: Response
 ) -> SuccessResponse[SessionResponse] | Response:
     try:
-        token, identity = await service.complete(
+        token, identity = await service.finish_sign_in(
             body.code,
             body.state,
             request.cookies.get(service.settings.github_oauth_cookie_name),
         )
-    except AuthError as exc:
+    except AppError as exc:
         failure = error_response(exc.status, exc.code, exc.message)
         if exc.code in {"github_oauth_denied", "github_oauth_failed"}:
             _clear_attempt(failure, service.settings)
@@ -103,7 +103,7 @@ async def github_callback(
 async def session(
     service: AuthServiceDependency, request: Request
 ) -> SuccessResponse[SessionResponse]:
-    identity = await service.authenticate(request.cookies.get(service.settings.auth_cookie_name))
+    identity = await service.get_identity(request.cookies.get(service.settings.auth_cookie_name))
     return SuccessResponse(data=_snapshot(identity))
 
 
@@ -111,7 +111,7 @@ async def session(
 async def logout(
     service: AuthServiceDependency, request: Request, response: Response
 ) -> SuccessResponse[LogoutResponse]:
-    await service.logout(request.cookies.get(service.settings.auth_cookie_name))
+    await service.sign_out(request.cookies.get(service.settings.auth_cookie_name))
     _clear_cookie(response, service.settings)
     return SuccessResponse(data=LogoutResponse())
 
@@ -124,6 +124,6 @@ async def logout(
 async def logout_all(
     service: AuthServiceDependency, identity: CurrentIdentity, response: Response
 ) -> SuccessResponse[LogoutResponse]:
-    await service.logout_all(identity.user_id)
+    await service.sign_out_everywhere(identity.user_id)
     _clear_cookie(response, service.settings)
     return SuccessResponse(data=LogoutResponse())

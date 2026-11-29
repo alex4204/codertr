@@ -1,3 +1,4 @@
+import asyncio
 import base64
 from collections import OrderedDict
 from pathlib import PurePosixPath
@@ -9,25 +10,29 @@ import httpx
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from app.integrations.github.github_models import (
-    Branch,
     ChangedFile,
     Comparison,
     Diff,
     File,
-    GitBlob,
-    GitCommit,
-    GitComparison,
-    GitHubError,
-    GitSearch,
-    GitTree,
-    GitTreeEntry,
-    PublicRepository,
-    PullRequest,
+    PinnedTarget,
+    Repo,
     Revision,
     SearchMatch,
     TreeEntry,
     TreeListing,
 )
+from app.integrations.github.github_payloads import (
+    Branch,
+    GitBlob,
+    GitCommit,
+    GitComparison,
+    GitSearch,
+    GitTree,
+    GitTreeEntry,
+    PublicRepository,
+    PullRequest,
+)
+from app.utils.errors import AppError
 
 API = "https://api.github.com"
 MAX_PROVIDER_BYTES = 10 * 1024 * 1024
@@ -55,7 +60,7 @@ def _full_name_valid(value: str) -> bool:
 
 
 def parse_github_url(value: str, *, pull: bool = False) -> tuple[str, int | None]:
-    error = GitHubError(
+    error = AppError(
         "invalid_pull_request_url" if pull else "invalid_repo_url",
         "Use a public GitHub pull request URL" if pull else "Use a GitHub repository root URL",
         422,
@@ -102,7 +107,7 @@ def path_parts(path: str, *, root: bool = False) -> list[str]:
         or "\\" in path
         or any(ord(char) < 32 or ord(char) == 127 for char in path)
     ):
-        raise GitHubError("invalid_path", "Use a repository-relative path", 422)
+        raise AppError("invalid_path", "Use a repository-relative path", 422)
     return parts
 
 
@@ -150,14 +155,14 @@ class GitHub:
                 content = bytearray()
                 async for chunk in response.aiter_bytes():
                     if len(content) + len(chunk) > MAX_PROVIDER_BYTES:
-                        raise GitHubError(
+                        raise AppError(
                             "github_unavailable", "GitHub response exceeded the read limit", 502
                         )
                     content.extend(chunk)
             raw = bytes(content)
             result = model.model_validate_json(raw)
         except (httpx.HTTPError, ValidationError):
-            raise GitHubError(
+            raise AppError(
                 "github_unavailable", "GitHub could not return repository data", 502
             ) from None
         if cache:
@@ -187,23 +192,26 @@ class GitHub:
             delay = int(retry) if retry.isascii() and retry.isdigit() and len(retry) < 10 else 60
             if not retry and reset.isascii() and reset.isdigit() and len(reset) < 12:
                 delay = int(reset) - int(time()) + 1
-            raise GitHubError(
-                "github_rate_limited", "GitHub is rate limiting requests", 429, max(1, delay)
+            raise AppError(
+                "github_rate_limited",
+                "GitHub is rate limiting requests",
+                429,
+                retry_after=max(1, delay),
             )
         if status == 401:
-            raise GitHubError(
+            raise AppError(
                 "github_reauthorization_required", "Sign in with GitHub again to continue", 401
             )
         if status in {404, 409, 422} and missing == "comparison_unavailable":
-            raise GitHubError(missing, "The selected revisions cannot be compared", 409)
+            raise AppError(missing, "The selected revisions cannot be compared", 409)
         if status == 404 and missing != "github_unavailable":
-            raise GitHubError(missing, "The requested public GitHub resource was not found", 404)
+            raise AppError(missing, "The requested public GitHub resource was not found", 404)
         if not response.is_success:
-            raise GitHubError("github_unavailable", "GitHub could not return repository data", 502)
+            raise AppError("github_unavailable", "GitHub could not return repository data", 502)
 
     async def repository(self, full_name: str, *, token: SecretStr) -> PublicRepository:
         if not _full_name_valid(full_name):
-            raise GitHubError("repo_not_found", "Public repository not found", 404)
+            raise AppError("repo_not_found", "Public repository not found", 404)
         repo = await self._get(
             f"/repos/{full_name}", PublicRepository, token=token, missing="repo_not_found"
         )
@@ -213,7 +221,7 @@ class GitHub:
             or not _full_name_valid(repo.full_name)
             or repo.full_name.casefold() != full_name.casefold()
         ):
-            raise GitHubError("repo_not_found", "Public repository not found", 404)
+            raise AppError("repo_not_found", "Public repository not found", 404)
         return repo
 
     async def branch(
@@ -244,13 +252,58 @@ class GitHub:
             or head_repo.private
             or head_repo.visibility not in {None, "public"}
         ):
-            raise GitHubError("pull_request_not_found", "Public pull request not found", 404)
+            raise AppError("pull_request_not_found", "Public pull request not found", 404)
         head = await self.repository(head_repo.full_name, token=token)
         if head.id != head_repo.id:
-            raise GitHubError("pull_request_not_found", "Public pull request not found", 404)
+            raise AppError("pull_request_not_found", "Public pull request not found", 404)
         return (
             Revision(repo_full_name=repo.full_name, commit_sha=pull.base.sha),
             Revision(repo_full_name=head.full_name, commit_sha=pull.head.sha),
+        )
+
+    async def pin(
+        self,
+        full_name: str,
+        *,
+        pull_number: int | None = None,
+        head_branch: str | None = None,
+        base_branch: str | None = None,
+        token: SecretStr,
+    ) -> PinnedTarget:
+        """Pin a pull request, a branch against its base, or the default branch."""
+        metadata = await self.repository(full_name, token=token)
+        base = None
+        if pull_number is not None:
+            base, head = await self.pull_request(metadata, pull_number, token=token)
+        elif head_branch is not None:
+            base, head = await asyncio.gather(
+                self.branch(metadata, base_branch or metadata.default_branch, token=token),
+                self.branch(metadata, head_branch, token=token),
+            )
+        else:
+            head = await self.branch(metadata, metadata.default_branch, token=token)
+        comparison = await self.compare(base, head, token=token) if base else None
+        owner, name = metadata.full_name.split("/")
+        return PinnedTarget(
+            repo=Repo(
+                owner=owner,
+                name=name,
+                full_name=metadata.full_name,
+                description=metadata.description,
+                language=metadata.language,
+                default_branch=metadata.default_branch,
+                commit_sha=head.commit_sha,
+                html_url=f"https://github.com/{metadata.full_name}",
+            ),
+            head=head,
+            base=base,
+            merge_base=Revision(
+                repo_full_name=metadata.full_name, commit_sha=comparison.merge_base_sha
+            )
+            if comparison
+            else None,
+            comparison=comparison,
+            pull_request_number=pull_number,
         )
 
     async def compare(self, base: Revision, head: Revision, *, token: SecretStr) -> Comparison:
@@ -309,7 +362,7 @@ class GitHub:
         for part in parts:
             entry = self._entry(tree, part)
             if entry.type != "tree":
-                raise GitHubError("path_not_found", "Folder not found at the pinned commit", 404)
+                raise AppError("path_not_found", "Folder not found at the pinned commit", 404)
             tree = await self._tree(name, entry.sha, token=token)
         return tree
 
@@ -319,10 +372,8 @@ class GitHub:
             if entry.path == part:
                 return entry
         if tree.truncated:
-            raise GitHubError(
-                "tree_incomplete", "GitHub returned an incomplete folder listing", 502
-            )
-        raise GitHubError("path_not_found", "Path not found at the pinned commit", 404)
+            raise AppError("tree_incomplete", "GitHub returned an incomplete folder listing", 502)
+        raise AppError("path_not_found", "Path not found at the pinned commit", 404)
 
     async def tree(self, revision: Revision, path: str, *, token: SecretStr) -> TreeListing:
         tree = await self._folder(revision, path_parts(path, root=True), token=token)
@@ -346,9 +397,9 @@ class GitHub:
         tree = await self._folder(revision, parts[:-1], token=token)
         entry = self._entry(tree, parts[-1])
         if entry.type != "blob" or entry.mode not in {"100644", "100755"}:
-            raise GitHubError("path_not_found", "Text file not found at the pinned commit", 404)
+            raise AppError("path_not_found", "Text file not found at the pinned commit", 404)
         if entry.size is not None and entry.size > MAX_BLOB_BYTES:
-            raise GitHubError("file_too_large", "File exceeds the repository read limit", 422)
+            raise AppError("file_too_large", "File exceeds the repository read limit", 422)
         data = await self._get(
             f"/repos/{revision.repo_full_name}/git/blobs/{entry.sha}",
             GitBlob,
@@ -361,9 +412,9 @@ class GitHub:
                 raise ValueError("Binary file")
             text = raw.decode("utf-8")
         except ValueError:
-            raise GitHubError("binary_file", "Only UTF-8 text files can be shown", 422) from None
+            raise AppError("binary_file", "Only UTF-8 text files can be shown", 422) from None
         if len(raw) > MAX_BLOB_BYTES:
-            raise GitHubError("file_too_large", "File exceeds the repository read limit", 422)
+            raise AppError("file_too_large", "File exceeds the repository read limit", 422)
         truncated = len(raw) > MAX_TEXT_BYTES
         if truncated:
             text = raw[:MAX_TEXT_BYTES].decode("utf-8", errors="ignore").rpartition("\n")[0]

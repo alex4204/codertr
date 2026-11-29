@@ -41,16 +41,17 @@ The stock shadcn components will be restyled later.
 5. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
 6. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.
 
+## Web handoffs from the API
+
+The API side of these is done. The web app still needs to change.
+
+- **Forward the visitor IP.** The sign-in start rate limit is now per visitor IP. `apiFetch` must send the browser's address in `X-Forwarded-For`; until it does, every visitor shares the Next.js server's bucket. FastAPI trusts the header only from `TRUSTED_PROXY_IPS` (default `127.0.0.1`).
+- **Review states.** `ending`, `processing` and `expired` were removed from the contract. Drop them from `reviewStateSchema`. Expired reviews return `session_expired` (410).
+- **Overlapping creation.** `POST /reviews` now returns `review_creating` (409, `Retry-After: 1`) at once while another request with the same `Idempotency-Key` is still creating the review. Retry with the same key.
+
 ## Known issues
 
-These come from the 2026-11-29 audit and have not been fixed yet.
-
-- **Shared rate limit.** The sign-in start rate limit keys on `request.client.host`, which is the Next.js server for every visitor, so all users share one bucket.
-- **Global review lock.** `ReviewRepository.lock_capacity_checks` serialises every review creation, start and cleanup across all users, and creation busy-waits on it.
 - **Cookie relay crash risk.** The web `apiFetch` relays `Set-Cookie` on every call, including Server Component reads, where Next.js forbids setting cookies.
-- **States that never happen.** `ending`, `processing` and `expired` are in the contract and the web types, but the database constraint never allows them.
-- **Error handling.** `AuthError`, `ReviewError`, `GitHubError` and `ApiException` overlap, and they use two handlers.
-- **Duplicate cleanup.** It runs in a loop inside every API worker and also in `cleanup_auth.py`.
 - **Hand-copied web types.** They mirror the Pydantic models instead of being generated from OpenAPI.
 - **No web CI.** Only `.github/workflows/api.yml` exists.
 

@@ -8,6 +8,7 @@ from elevenlabs import AsyncElevenLabs
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.config import Settings, get_settings
 from app.database import Database, StorageUnavailable
@@ -18,7 +19,9 @@ from app.integrations.github.github_oauth import GitHubOAuth
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
+from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
+from app.services.voice.voice import VoiceService
 from app.utils.requests import register_request_logging
 from app.utils.responses import register_exception_handlers
 from app.utils.transaction import transaction_factory
@@ -55,15 +58,13 @@ def create_unhealthy_app() -> FastAPI:
     return app
 
 
-async def clean_up_periodically(
-    database: Database, auth: AuthService, reviews: ReviewService
-) -> None:
+async def clean_up_periodically(services: AppServices, database: Database) -> None:
     """Delete expired sign-in and review data every 30 seconds while a database is configured."""
     while database.engine is not None:
         await asyncio.sleep(30)
         try:
-            await auth.cleanup()
-            await reviews.cleanup()
+            await services["auth_service"].clean_up_expired()
+            await services["review_service"].clean_up_expired()
         except StorageUnavailable:
             logger.warning("Cleanup skipped: storage unavailable")
 
@@ -75,28 +76,33 @@ def create_healthy_app(
     client = httpx.AsyncClient(timeout=10.0, transport=transport)
     database = Database(config)
     transaction = transaction_factory(database)
+    github = GitHub(client)
     elevenlabs = AsyncElevenLabs(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
-    auth = AuthService(
-        transaction=transaction,
-        settings=config,
-        oauth=GitHubOAuth(client=client, settings=config),
-    )
-    reviews = ReviewService(
-        transaction=transaction,
-        github=GitHub(client),
-        voice=ElevenLabsRealtime(settings=config, client=elevenlabs),
-        settings=config,
-    )
+    services: AppServices = {
+        "auth_service": AuthService(
+            transaction=transaction,
+            settings=config,
+            oauth=GitHubOAuth(client=client, settings=config),
+        ),
+        "review_service": ReviewService(transaction=transaction, github=github, settings=config),
+        "voice_service": VoiceService(
+            transaction=transaction,
+            github=github,
+            realtime=ElevenLabsRealtime(settings=config, client=elevenlabs),
+            settings=config,
+        ),
+        "code_service": CodeService(transaction=transaction, github=github),
+    }
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[AppServices, None]:
         async with client:
-            cleanup = asyncio.create_task(clean_up_periodically(database, auth, reviews))
+            cleanup = asyncio.create_task(clean_up_periodically(services, database))
             try:
-                yield {"auth_service": auth, "review_service": reviews}
+                yield services
             finally:
                 cleanup.cancel()
                 with suppress(asyncio.CancelledError):
@@ -114,5 +120,7 @@ def create_healthy_app(
         allow_headers=["Content-Type", "X-Requested-With", "Idempotency-Key"],
     )
     register_request_logging(app)
+    # Outermost, so the sign-in rate limit sees the visitor's IP rather than the proxy's.
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=config.trusted_proxy_ips)
     app.include_router(create_api_router(config))
     return app

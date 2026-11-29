@@ -24,7 +24,7 @@ LINE = {"type": "integer", "minimum": 1}
 CODE_PROPERTIES = {"path": PATH, "side": SIDE, "start_line": LINE, "end_line": LINE}
 
 
-def instructions(review: Review) -> str:
+def voice_instructions(review: Review) -> str:
     return (
         ROLE
         + "\nPinned target: "
@@ -53,7 +53,7 @@ def _tool(
     )
 
 
-def tools(review: Review) -> list[OpenAiSessionConfigInputToolsItem_Function]:
+def voice_tools(review: Review) -> list[OpenAiSessionConfigInputToolsItem_Function]:
     definitions = [
         _tool("list_files", "List the direct children of a folder.", {"path": PATH}, []),
         _tool(

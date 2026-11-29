@@ -38,7 +38,7 @@ def authenticated_feature_tests(request):
         with (
             patch.object(
                 AuthService,
-                "authenticate",
+                "get_identity",
                 return_value=Identity(
                     UUID(int=1), "test-user", datetime.now(UTC), SecretStr("test-token")
                 ),

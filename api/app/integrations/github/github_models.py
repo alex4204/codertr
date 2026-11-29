@@ -1,27 +1,11 @@
+"""What the GitHub client returns. These shapes are also part of the review API contract."""
+
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, StringConstraints
 
 CommitSha = Annotated[str, StringConstraints(pattern=r"^[a-fA-F0-9]{40}$")]
 Side = Literal["head", "before"]
-
-
-class GitHubError(RuntimeError):
-    def __init__(
-        self, code: str, message: str, status: int, retry_after: int | None = None
-    ) -> None:
-        super().__init__(message)
-        self.code, self.status, self.retry_after = code, status, retry_after
-
-
-class PublicRepository(BaseModel):
-    id: int
-    full_name: str
-    private: bool
-    visibility: str | None = None
-    description: str | None = None
-    language: str | None = None
-    default_branch: str
 
 
 class Revision(BaseModel):
@@ -91,74 +75,12 @@ class Comparison(BaseModel):
     truncated: bool
 
 
-class GitObject(BaseModel):
-    sha: CommitSha
+class PinnedTarget(BaseModel):
+    """A repository with the revisions and comparison a review is pinned to."""
 
-
-class GitCommit(BaseModel):
-    tree: GitObject
-
-
-class Branch(BaseModel):
-    commit: GitObject
-
-
-class PullSide(GitObject):
-    repo: PublicRepository | None
-
-
-class PullRequest(BaseModel):
-    base: PullSide
-    head: PullSide
-
-
-class GitTreeEntry(GitObject):
-    path: str
-    mode: str
-    type: str
-    size: int | None = None
-
-
-class GitTree(BaseModel):
-    tree: list[GitTreeEntry]
-    truncated: bool
-
-
-class GitBlob(BaseModel):
-    size: int = Field(ge=0)
-    encoding: Literal["base64"]
-    content: str
-
-
-class GitChangedFile(BaseModel):
-    filename: str
-    previous_filename: str | None = None
-    status: str
-    additions: int = Field(ge=0)
-    deletions: int = Field(ge=0)
-    patch: str | None = None
-
-
-class GitComparison(BaseModel):
-    merge_base_commit: GitObject
-    files: list[GitChangedFile]
-
-
-class SearchFragment(BaseModel):
-    fragment: str
-
-
-class SearchRepository(BaseModel):
-    full_name: str
-    private: bool
-
-
-class GitSearchItem(BaseModel):
-    path: str
-    sha: CommitSha
-    repository: SearchRepository
-    text_matches: list[SearchFragment] = Field(default_factory=list)
-
-
-class GitSearch(BaseModel):
-    items: list[GitSearchItem]
+    repo: Repo
+    head: Revision
+    base: Revision | None
+    merge_base: Revision | None
+    comparison: Comparison | None
+    pull_request_number: int | None

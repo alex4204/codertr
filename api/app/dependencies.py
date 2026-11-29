@@ -3,21 +3,35 @@ from typing import Annotated, TypedDict, cast
 from fastapi import Depends, Request
 
 from app.services.auth.auth import AuthService
+from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
+from app.services.voice.voice import VoiceService
 
 
 class AppServices(TypedDict):
     auth_service: AuthService
     review_service: ReviewService
+    voice_service: VoiceService
+    code_service: CodeService
 
 
-async def get_auth_service(request: Request) -> AuthService:
+def get_auth_service(request: Request) -> AuthService:
     return cast(AuthService, request.state.auth_service)
 
 
-async def get_review_service(request: Request) -> ReviewService:
+def get_review_service(request: Request) -> ReviewService:
     return cast(ReviewService, request.state.review_service)
+
+
+def get_voice_service(request: Request) -> VoiceService:
+    return cast(VoiceService, request.state.voice_service)
+
+
+def get_code_service(request: Request) -> CodeService:
+    return cast(CodeService, request.state.code_service)
 
 
 AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
 ReviewServiceDependency = Annotated[ReviewService, Depends(get_review_service)]
+VoiceServiceDependency = Annotated[VoiceService, Depends(get_voice_service)]
+CodeServiceDependency = Annotated[CodeService, Depends(get_code_service)]

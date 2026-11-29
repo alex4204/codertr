@@ -20,8 +20,7 @@ Review {
   id: uuid
   repo: Repo
   target: ReviewTarget
-  state: "ready" | "connecting" | "active" | "ending" | "processing"
-       | "completed" | "interrupted" | "failed" | "expired"
+  state: "ready" | "connecting" | "active" | "completed" | "interrupted" | "failed"
   created_at, expires_at: datetime
   started_at, ended_at: datetime | null
 }
@@ -51,8 +50,6 @@ Summary {
 FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
                 start_line: number, end_line: number, html_url: string }
 ```
-
-The database currently never stores `ending`, `processing` or `expired`; see known issues in the [shared context](../../../../AGENTS-CONTEXT-SHARE.md#known-issues).
 
 ## Endpoints
 
@@ -86,6 +83,7 @@ The database currently never stores `ending`, `processing` or `expired`; see kno
 - Repo mode pins the default branch.
 - Branch mode accepts exact branch names, including slashes, and defaults the base to the default branch.
 - PR mode resolves `/owner/repo/pull/{number}` and uses GitHub's base and head, including a public fork head.
+- Expired reviews return `session_expired` (410) rather than a state.
 - `repo_url` is the repository root with an optional `.git` suffix. Branches use separate fields so no URL suffix is silently ignored.
 
 `repo` is the target repository, and `repo.commit_sha` is the commit browsed by default. `review.target` holds `mode`, a `head` revision, `base` and `merge_base` revisions for comparisons and `pull_request_number` for PR mode. A revision has `repo_full_name` and `commit_sha`. The base records the target branch tip; the merge base is the before side of the diff. All revisions are pinned at creation and used for every read. Public visibility is checked for every repository served, including fork heads.
@@ -119,7 +117,7 @@ Search caveat: GitHub code search indexes default branches only and allows about
 
 - **Access and integrations:** `unauthenticated`, `rate_limited`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `storage_unavailable` (503, the database is unavailable).
 - **Targets:** `invalid_repo_url` and `invalid_pull_request_url` (422), `repo_not_found` (also for private repos, so existence is not leaked), `ref_not_found` and `pull_request_not_found` (404), `comparison_unavailable` (409).
-- **Reviews:** `review_not_found`, `session_expired`, `capacity_exceeded`, `idempotency_conflict`, `review_creating` (409; retry with the same key), `session_already_started`, `invalid_session_state`.
+- **Reviews:** `review_not_found`, `session_expired`, `capacity_exceeded`, `idempotency_conflict`, `review_creating` (409 with `Retry-After`, returned at once while another request with the same key is still creating the review; retry with the same key), `session_already_started`, `invalid_session_state`.
 - **Reads and payloads:** `invalid_path`, `path_not_found`, `binary_file`, `file_too_large`, `tree_incomplete`, `invalid_line_range`, `payload_too_large`.
 
 Missing summaries are a result status, not an error.

@@ -13,6 +13,8 @@ def main() -> None:
         reload_dirs=[str(Path(__file__).resolve().parent / "app")],
         host="127.0.0.1",
         port=8080,
+        # The app applies X-Forwarded-For itself, trusting only TRUSTED_PROXY_IPS.
+        proxy_headers=False,
     )
 
 

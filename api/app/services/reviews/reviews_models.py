@@ -13,17 +13,7 @@ from pydantic import (
 
 from app.integrations.github.github_models import CommitSha, Repo, Revision, Side
 
-ReviewState = Literal[
-    "ready",
-    "connecting",
-    "active",
-    "ending",
-    "processing",
-    "completed",
-    "interrupted",
-    "failed",
-    "expired",
-]
+ReviewState = Literal["ready", "connecting", "active", "completed", "interrupted", "failed"]
 ReviewMode = Literal["repo", "branch", "pull_request"]
 SummaryStatus = Literal["pending", "available", "unavailable"]
 
@@ -156,11 +146,3 @@ class ReviewResults(BaseModel):
     files_discussed: list[FileReference]
     final: bool
     expires_at: datetime
-
-
-class ReviewError(RuntimeError):
-    def __init__(
-        self, code: str, message: str, status: int, retry_after: int | None = None
-    ) -> None:
-        super().__init__(message)
-        self.code, self.status, self.retry_after = code, status, retry_after

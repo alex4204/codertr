@@ -17,9 +17,10 @@ from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealti
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
-from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews import ReviewService
-from app.services.reviews.reviews_models import BranchRequest, ReviewError
+from app.services.reviews.reviews_models import BranchRequest, Review
+from app.services.voice.voice import VoiceService
+from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
 
 HEAD = "a" * 40
@@ -189,7 +190,7 @@ def settings(review_database):
 def stub_identity(monkeypatch):
     async def authenticate(self, token):
         if token not in {"one", "two"}:
-            raise AuthError("unauthenticated", "Authentication is required")
+            raise AppError("unauthenticated", "Authentication is required", 401)
         return Identity(
             OWNER_A if token == "one" else OWNER_B,
             token,
@@ -197,7 +198,7 @@ def stub_identity(monkeypatch):
             SecretStr(f"ghu_{token}"),
         )
 
-    monkeypatch.setattr(AuthService, "authenticate", authenticate)
+    monkeypatch.setattr(AuthService, "get_identity", authenticate)
 
 
 @pytest.fixture
@@ -426,7 +427,14 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                 return ReviewService(
                     transaction=transaction_factory(database),
                     github=GitHub(client),
-                    voice=ElevenLabsRealtime(
+                    settings=settings,
+                )
+
+            def voice(database):
+                return VoiceService(
+                    transaction=transaction_factory(database),
+                    github=GitHub(client),
+                    realtime=ElevenLabsRealtime(
                         settings=settings,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
                     ),
@@ -441,10 +449,19 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
             owner = OWNER_A
             token = SecretStr("ghu_one")
             try:
-                first, second = await asyncio.gather(
-                    service.create(owner, key, request, token=token),
-                    other.create(owner, key, request, token=token),
+                created = await asyncio.gather(
+                    service.create_review(owner, key, request, token=token),
+                    other.create_review(owner, key, request, token=token),
+                    return_exceptions=True,
                 )
+                # An overlapping request returns review_creating at once instead of waiting.
+                assert all(
+                    isinstance(result, Review)
+                    or (isinstance(result, AppError) and result.code == "review_creating")
+                    for result in created
+                )
+                first = next(result for result in created if isinstance(result, Review))
+                second = await other.create_review(owner, key, request, token=token)
                 assert first.id == second.id
                 assert first.target.head.commit_sha == HEAD
                 assert first.target.merge_base.commit_sha == BEFORE
@@ -453,11 +470,11 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                     == 1
                 )
                 starts = await asyncio.gather(
-                    service.start(first.id, owner),
-                    other.start(first.id, owner),
+                    voice(first_db).start_call(first.id, owner),
+                    voice(second_db).start_call(first.id, owner),
                     return_exceptions=True,
                 )
-                failures = [result for result in starts if isinstance(result, ReviewError)]
+                failures = [result for result in starts if isinstance(result, AppError)]
                 assert len(failures) == 1 and failures[0].code == "session_already_started"
                 assert sum(req.url.host == "api.elevenlabs.io" for req in provider.requests) == 1
                 with psycopg.connect(review_database) as connection:
@@ -466,11 +483,11 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                         "SET finalisation_until = now() - interval '1 second' WHERE id = %s",
                         (first.id,),
                     )
-                listed = await other.list_for_owner(owner)
+                listed = await other.list_reviews(owner)
                 assert [(review.id, review.state) for review in listed] == [
                     (first.id, "interrupted")
                 ]
-                interrupted = await other.results(first.id, owner)
+                interrupted = await other.get_results(first.id, owner)
                 assert interrupted.state == "interrupted" and interrupted.final
             finally:
                 await first_db.close()
@@ -563,17 +580,11 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
         database = Database(settings)
         try:
             async with httpx.AsyncClient() as http:
-                from elevenlabs import AsyncElevenLabs
-
                 await ReviewService(
                     transaction=transaction_factory(database),
                     github=GitHub(http),
-                    voice=ElevenLabsRealtime(
-                        settings=settings,
-                        client=AsyncElevenLabs(api_key="eleven-key", httpx_client=http),
-                    ),
                     settings=settings,
-                ).cleanup()
+                ).clean_up_expired()
         finally:
             await database.close()
 

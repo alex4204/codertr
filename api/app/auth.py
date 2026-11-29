@@ -11,7 +11,7 @@ AUTH_SECURITY_SCHEME = "Auth"
 
 
 async def require_identity(request: Request, service: AuthServiceDependency) -> Identity:
-    return await service.authenticate(request.cookies.get(service.settings.auth_cookie_name))
+    return await service.get_identity(request.cookies.get(service.settings.auth_cookie_name))
 
 
 CurrentIdentity = Annotated[Identity, Depends(require_identity)]

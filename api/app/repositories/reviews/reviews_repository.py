@@ -13,11 +13,17 @@ class ReviewRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def lock_capacity_checks(self) -> None:
-        """Serialise capacity and rate checks across workers until the transaction ends."""
-        # Dedicated two-integer namespace, separate from auth's single-key locks.
-        # Hold it only during database work, never while calling a provider.
+    # Advisory locks in a dedicated two-integer namespace (8080, n), held until the
+    # transaction ends. Each makes one count-then-insert atomic across workers, so hold
+    # them only around that database work, never while calling a provider.
+
+    async def lock_creation_limits(self) -> None:
+        """Serialise review creations so the capacity and rate counts stay exact."""
         await self._session.execute(select(func.pg_advisory_xact_lock(8080, 1)))
+
+    async def lock_call_slots(self) -> None:
+        """Serialise call starts so concurrent calls never exceed the slot limit."""
+        await self._session.execute(select(func.pg_advisory_xact_lock(8080, 2)))
 
     async def interrupt_overdue_calls(self, owner: UUID | None = None) -> None:
         """Mark calls past their finalisation deadline as interrupted, for one owner or all."""

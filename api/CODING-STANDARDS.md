@@ -17,9 +17,10 @@ Prefer straightforward, cohesive modules and explicit dependencies. Do not copy 
 - Repositories never import from `services/` and make no business decisions. Each takes the transaction's session in its constructor, so methods take only the data they need. Name each method for what it does, such as `find_active_session`, `lock_owned` or `delete_expired`. Return mapped rows or plain values.
 - `app/utils/transaction.py` gives every repository one shared database transaction. Services receive a `TransactionFactory` and write `async with self._transaction() as tx:` around each piece of database work, then call `tx.auth` or `tx.reviews`. The block commits on exit and rolls back if it raises. Keep provider calls outside it, and pass `tx` to a helper rather than opening a second one.
 - Services may build mapped rows for inserts and update fields on rows a repository returns. They never import SQLAlchemy or `app/database.py`.
-- `Database` raises `StorageUnavailable` for any database failure. It passes through services untouched; `utils/responses.py` returns `503 storage_unavailable`.
-- Put external provider clients and their payload models in `app/integrations/<provider>/`. The same convention applies whether a client uses HTTP directly or a provider SDK.
-- Services must not contain HTTP routers or depend on FastAPI's `HTTPException`; routes translate known service failures into HTTP responses.
+- Raise `AppError(code, message, status)` from `app/utils/errors.py` for every expected failure, in services, integrations and guards alike, with `retry_after=` when clients should wait. One handler in `utils/responses.py` turns it into the error envelope. `Database` raises its subclass `StorageUnavailable` (503 `storage_unavailable`), which passes through services untouched.
+- Put external provider clients in `app/integrations/<provider>/`, whether they use HTTP directly or a provider SDK. Keep raw provider payloads in a `<provider>_payloads.py` that only the client reads, and the shapes the client returns in `<provider>_models.py`.
+- Services must not contain HTTP routers or depend on FastAPI's `HTTPException`.
+- Give each service one job, and name its methods for what they do (`create_review`, `start_call`, `read_diff`). Split a service when it grows unrelated groups of methods. Helpers that several services share go in a module beside them, such as `services/reviews/review_records.py`.
 - Add integration clients, persistence modules, and migrations only when needed. Do not build generic repository/service base classes or empty layers.
 - Tests live under `tests/`, grouped by behaviour or feature as the project grows.
 

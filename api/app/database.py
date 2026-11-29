@@ -12,14 +12,18 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import Settings
+from app.utils.errors import AppError
 
 
 class Base(DeclarativeBase):
     pass
 
 
-class StorageUnavailable(Exception):
-    """The database is unconfigured or unreachable. Handled once, in utils/responses.py."""
+class StorageUnavailable(AppError):
+    """The database is unconfigured or unreachable."""
+
+    def __init__(self) -> None:
+        super().__init__("storage_unavailable", "Storage is temporarily unavailable", 503)
 
 
 def asyncpg_url(settings: Settings) -> URL | None:
@@ -50,12 +54,12 @@ class Database:
     @asynccontextmanager
     async def transaction(self) -> AsyncGenerator[AsyncSession, None]:
         if self.engine is None:
-            raise StorageUnavailable("Database is not configured")
+            raise StorageUnavailable()
         try:
             async with self.sessions.begin() as session:
                 yield session
         except (SQLAlchemyError, OSError, TimeoutError):
-            raise StorageUnavailable("Database is temporarily unavailable") from None
+            raise StorageUnavailable() from None
 
     async def close(self) -> None:
         if self.engine is not None:

@@ -11,7 +11,7 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.repositories.auth.auth_map import GitHubOAuthAttempt, Session
-from app.services.auth.auth_errors import AuthError
+from app.utils.errors import AppError
 from app.utils.transaction import TransactionFactory
 
 OAUTH_ATTEMPT_SECONDS = 300
@@ -32,15 +32,15 @@ def token_hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def invalid_attempt() -> AuthError:
-    return AuthError("invalid_oauth_attempt", "GitHub sign-in is invalid or expired", 400)
+def invalid_attempt() -> AppError:
+    return AppError("invalid_oauth_attempt", "GitHub sign-in is invalid or expired", 400)
 
 
-def unauthenticated() -> AuthError:
-    return AuthError("unauthenticated", "Authentication is required")
+def unauthenticated() -> AppError:
+    return AppError("unauthenticated", "Authentication is required", 401)
 
 
-def decrypt(cipher: Fernet, ciphertext: bytes, error: AuthError) -> str:
+def decrypt(cipher: Fernet, ciphertext: bytes, error: AppError) -> str:
     try:
         return cipher.decrypt(ciphertext).decode()
     except InvalidToken:
@@ -65,12 +65,12 @@ class AuthService:
         key = settings.github_token_encryption_key
         self._cipher = Fernet(key.get_secret_value()) if key else None
 
-    async def start(self, ip: str, previous_token: str | None) -> tuple[str, str]:
+    async def begin_sign_in(self, ip: str, previous_token: str | None) -> tuple[str, str]:
         """Begin GitHub sign-in. Returns the GitHub URL and the nonce for the browser cookie."""
         cipher = self._require_cipher()
         state, verifier, nonce = (secrets.token_urlsafe(32) for _ in range(3))
         authorization_url = self._oauth.authorization_url(state, verifier)
-        await self._count_start(ip)
+        await self._check_sign_in_rate_limit(ip)
         async with self._transaction() as tx:
             tx.auth.add_oauth_attempt(
                 GitHubOAuthAttempt(
@@ -84,7 +84,7 @@ class AuthService:
             )
         return authorization_url, nonce
 
-    async def complete(
+    async def finish_sign_in(
         self, code: str | None, state: str, nonce: str | None
     ) -> tuple[str, Identity]:
         """Finish GitHub sign-in. Returns the new session token and its identity."""
@@ -96,7 +96,7 @@ class AuthService:
         if attempt is None:
             raise invalid_attempt()
         if code is None:
-            raise AuthError("github_oauth_denied", "GitHub sign-in was cancelled", 400)
+            raise AppError("github_oauth_denied", "GitHub sign-in was cancelled", 400)
         verifier = decrypt(cipher, attempt.pkce_verifier, invalid_attempt())
         requested_at = datetime.now(UTC)
         github_token = await self._oauth.exchange(code, verifier)
@@ -107,7 +107,7 @@ class AuthService:
             requested_at + timedelta(seconds=github_token.expires_in),
         )
         if expires_at <= now:
-            raise AuthError("github_oauth_failed", "GitHub returned an expired credential", 502)
+            raise AppError("github_oauth_failed", "GitHub returned an expired credential", 502)
         raw_token = secrets.token_urlsafe(32)
         async with self._transaction() as tx:
             user = await tx.auth.upsert_github_user(profile.id, profile.login)
@@ -128,7 +128,7 @@ class AuthService:
             )
         return raw_token, Identity(user.id, profile.login, expires_at, github_token.access_token)
 
-    async def authenticate(self, raw_token: str | None) -> Identity:
+    async def get_identity(self, raw_token: str | None) -> Identity:
         if not is_well_formed_token(raw_token):
             raise unauthenticated()
         async with self._transaction() as tx:
@@ -141,20 +141,21 @@ class AuthService:
         )
         return Identity(user.id, user.github_login, session.expires_at, SecretStr(github_token))
 
-    async def logout(self, raw_token: str | None) -> None:
+    async def sign_out(self, raw_token: str | None) -> None:
         if raw_token:
             async with self._transaction() as tx:
                 await tx.auth.delete_session(token_hash(raw_token))
 
-    async def logout_all(self, user_id: UUID) -> None:
+    async def sign_out_everywhere(self, user_id: UUID) -> None:
         async with self._transaction() as tx:
             await tx.auth.delete_user_sessions(user_id)
 
-    async def cleanup(self) -> None:
+    async def clean_up_expired(self) -> None:
+        """Delete expired sessions, sign-in attempts and rate counts."""
         async with self._transaction() as tx:
             await tx.auth.delete_expired()
 
-    async def _count_start(self, ip: str) -> None:
+    async def _check_sign_in_rate_limit(self, ip: str) -> None:
         """Count this start in the caller's per-minute window, committed even when refused."""
         window = int(datetime.now(UTC).timestamp()) // SIGN_IN_WINDOW_SECONDS
         window_ends = datetime.fromtimestamp((window + 1) * SIGN_IN_WINDOW_SECONDS, UTC)
@@ -163,9 +164,11 @@ class AuthService:
                 f"github-start:{token_hash(ip)}:{window}", window_ends
             )
         if count > SIGN_IN_START_LIMIT:
-            raise AuthError("rate_limited", "Too many sign-in requests; try again later", 429)
+            raise AppError(
+                "rate_limited", "Too many sign-in requests; try again later", 429, retry_after=60
+            )
 
     def _require_cipher(self) -> Fernet:
         if self._cipher is None:
-            raise AuthError("auth_unavailable", "GitHub sign-in is not configured", 503)
+            raise AppError("auth_unavailable", "GitHub sign-in is not configured", 503)
         return self._cipher

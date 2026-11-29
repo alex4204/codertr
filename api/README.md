@@ -61,14 +61,14 @@ FastAPI owns GitHub OAuth and database-backed opaque sessions. See the [GitHub s
 
 The session cookie is HttpOnly and SameSite=Strict. HTTPS uses `__Host-session_id`; explicit local HTTP uses `session_id`. A separate five-minute SameSite=Lax cookie binds the OAuth callback to the initiating browser. Session TTL defaults to eight hours and ends at or before the GitHub access token's expiry. Sessions store the GitHub token with Fernet encryption and store only a hash of the opaque browser session ID.
 
-The API periodically removes expired sessions, OAuth attempts and rate counters. `uv run python cleanup_auth.py` can run that cleanup on demand. Sign-in starts are limited to 60 per minute per address seen by FastAPI, which can be a shared bucket behind a proxy.
+The API removes expired sessions, OAuth attempts, rate counters and reviews in a background task every 30 seconds. Sign-in starts are limited to 60 per minute per visitor IP. Next.js reports that IP in `X-Forwarded-For`, which FastAPI trusts only from `TRUSTED_PROXY_IPS` (default `["127.0.0.1"]`).
 
 ## Structure and checks
 
 - `app/main.py` composes the app and owns resource lifetimes.
-- `app/routes/reviews/` defines HTTP routes and DTOs.
-- `app/services/reviews/` owns review rules, temporary state, and results.
-- `app/integrations/` contains GitHub and ElevenLabs clients.
+- `app/routes/` defines HTTP routes and DTOs.
+- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, listing and expiring reviews, and their results), `voice` (the call on a review) and `code` (browsing pinned code).
+- `app/repositories/` holds database access, and `app/integrations/` the GitHub and ElevenLabs clients.
 - `migrations/` owns the PostgreSQL `auth` and `reviews` schemas.
 - `tests/` covers API and integration behaviour through mocked providers.
 
@@ -77,7 +77,7 @@ Application JSON uses the `{success, data, error}` envelope. Clients branch on s
 ```powershell
 uv run ruff format --check .
 uv run ruff check .
-uv run mypy app dev.py cleanup_auth.py
+uv run mypy app
 uv run pytest
 ```
 
