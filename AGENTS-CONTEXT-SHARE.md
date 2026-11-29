@@ -46,11 +46,10 @@ The stock shadcn components will be restyled later.
 These come from the 2026-11-29 audit and have not been fixed yet.
 
 - **Shared rate limit.** The sign-in start rate limit keys on `request.client.host`, which is the Next.js server for every visitor, so all users share one bucket.
-- **Global review lock.** `lock_admission` serialises every review creation, start and cleanup across all users, and creation busy-waits on it.
-- **Reads take row locks.** `ReviewStore.owned()` always uses `SELECT … FOR UPDATE`, so result polls and tool reads block `/end`.
+- **Global review lock.** `ReviewRepository.lock_capacity_checks` serialises every review creation, start and cleanup across all users, and creation busy-waits on it.
 - **Cookie relay crash risk.** The web `apiFetch` relays `Set-Cookie` on every call, including Server Component reads, where Next.js forbids setting cookies.
 - **States that never happen.** `ending`, `processing` and `expired` are in the contract and the web types, but the database constraint never allows them.
-- **Error handling.** The database layer raises `AuthError` for review storage failures. Four overlapping error types use two handlers.
+- **Error handling.** `AuthError`, `ReviewError`, `GitHubError` and `ApiException` overlap, and they use two handlers.
 - **Duplicate cleanup.** It runs in a loop inside every API worker and also in `cleanup_auth.py`.
 - **Hand-copied web types.** They mirror the Pydantic models instead of being generated from OpenAPI.
 - **No web CI.** Only `.github/workflows/api.yml` exists.

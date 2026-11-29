@@ -122,7 +122,7 @@ async def connected(
     reviews: ReviewServiceDependency, review_id: UUID, identity: CurrentIdentity
 ) -> SuccessResponse[ReviewResponse]:
     return SuccessResponse(
-        data=ReviewResponse(review=await reviews.connected(review_id, identity.user_id))
+        data=ReviewResponse(review=await reviews.mark_connected(review_id, identity.user_id))
     )
 
 
@@ -211,7 +211,7 @@ async def reference(
 ) -> SuccessResponse[ReferenceResponse]:
     return SuccessResponse(
         data=ReferenceResponse(
-            reference=await reviews.reference(
+            reference=await reviews.add_reference(
                 review_id, identity.user_id, body, token=identity.github_token
             )
         )

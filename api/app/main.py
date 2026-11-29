@@ -16,13 +16,13 @@ from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealti
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.repositories.auth.auth_repository import AuthRepository
+from app.repositories.reviews.reviews_repository import ReviewRepository
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
 from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import ReviewError
-from app.services.reviews.reviews_store import ReviewStore
 from app.utils.requests import register_request_logging
 from app.utils.responses import register_exception_handlers
 
@@ -73,7 +73,7 @@ def create_healthy_app(
     reviews = ReviewService(
         GitHub(client),
         ElevenLabsRealtime(config, elevenlabs),
-        ReviewStore(database),
+        ReviewRepository(database),
         config,
     )
 

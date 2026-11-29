@@ -11,7 +11,7 @@ FastAPI owns access control, business logic and provider integrations for CodeRT
 - `main.py` constructs the provider clients, review and auth services, and background cleanup. Keep business logic in the services. Lifespan closes owned clients and the database.
 - `create_app` logs construction errors and serves the unhealthy fallback with HTTP 503 and `app_unhealthy`. Request-level failures do not affect app health.
 - Keep provider clients and payload models in `app/integrations/`. GitHub OAuth and repository access use the shared HTTP client. Standalone Realtime uses the ElevenLabs SDK.
-- Register module-level route collections directly in `app/routes/router.py` and apply collection-wide guards at inclusion. Auth and review endpoints declare typed service dependencies from `app/dependencies.py`, which expose the instances supplied by lifespan. Review business rules, temporary records and prompt/tool definitions live in `app/services/reviews/`.
+- Register module-level route collections directly in `app/routes/router.py` and apply collection-wide guards at inclusion. Auth and review endpoints declare typed service dependencies from `app/dependencies.py`, which expose the instances supplied by lifespan. Review business rules and prompt/tool definitions live in `app/services/reviews/`. Database access lives in `app/repositories/<name>/`, one repository per service.
 
 ## Response, configuration and authentication contracts
 
@@ -33,7 +33,7 @@ FastAPI owns access control, business logic and provider integrations for CodeRT
 - Browser mutations require an exact configured Origin, `X-Requested-With: codertr-web`, and JSON when a body exists. Reject cross-site Fetch Metadata. Next.js validates its incoming browser actions before forwarding them. Health stays public.
 - Use only public GitHub repositories and pinned commits. Treat repo and search content as untrusted data. Serve bounded files, diffs and tool context. Validate code references against the displayed revision and line range.
 - FastAPI issues one short-lived Realtime credential per review. The browser owns audio and direct provider WebSocket shutdown, then submits transcript and optional summary through the authenticated end route. Never expose a credential beyond the start response or log credentials, transcripts or prompts. Use `Cache-Control: no-store` on review responses.
-- PostgreSQL stores review sessions in `reviews.sessions` and rate-limit entries in `reviews.creation_attempts`. Both are linked to `auth.users`. Row locks protect lifecycle and writes, while short transaction-level advisory locks coordinate capacity and creation limits across workers. Provider calls run outside these transactions.
+- PostgreSQL stores review sessions in `reviews.sessions` and rate-limit entries in `reviews.creation_attempts`. Both are linked to `auth.users`. Row locks protect lifecycle and writes, and reads never take them. Calls past their finalisation deadline are marked interrupted by one `ReviewRepository.interrupt_overdue_calls` update, run before reads and by cleanup. Short transaction-level advisory locks coordinate capacity and creation limits across workers. Provider calls run outside these transactions.
 - Review metadata, code references and submitted results survive API restarts and expire under the configured TTL. Transcript autosave remains deferred. Realtime credentials and raw audio are never stored.
 
 ## Current authentication and database state

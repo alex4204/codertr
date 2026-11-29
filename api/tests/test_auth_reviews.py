@@ -16,11 +16,11 @@ from app.database import Database
 from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.main import create_app
+from app.repositories.reviews.reviews_repository import ReviewRepository
 from app.services.auth.auth import AuthService, Identity
 from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import BranchRequest, ReviewError
-from app.services.reviews.reviews_store import ReviewStore
 
 HEAD = "a" * 40
 BASE = "b" * 40
@@ -428,7 +428,7 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                     ElevenLabsRealtime(
                         settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=client)
                     ),
-                    ReviewStore(database),
+                    ReviewRepository(database),
                     settings,
                 )
 
@@ -534,6 +534,15 @@ def test_review_survives_app_restart(stub_identity, provider, settings, review_d
         assert stored is not None and "example-ephemeral" not in stored[0]
 
 
+def test_reads_do_not_wait_for_a_locked_review(client, review_database):
+    rid = review_id(create(client))
+    with psycopg.connect(review_database) as connection:
+        # Hold the row lock an /end or /start would take, for as long as this block runs.
+        connection.execute("SELECT 1 FROM reviews.sessions WHERE id = %s FOR UPDATE", (rid,))
+        assert client.get(f"/reviews/{rid}").status_code == 200
+        assert client.get(f"/reviews/{rid}/results").status_code == 200
+
+
 def test_expired_review_and_creation_attempt_are_cleaned(client, settings, review_database):
     rid = review_id(create(client))
     with psycopg.connect(review_database) as connection:
@@ -552,7 +561,17 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
     async def cleanup():
         database = Database(settings)
         try:
-            await ReviewStore(database).cleanup(datetime.now(UTC))
+            async with httpx.AsyncClient() as http:
+                from elevenlabs import AsyncElevenLabs
+
+                await ReviewService(
+                    GitHub(http),
+                    ElevenLabsRealtime(
+                        settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=http)
+                    ),
+                    ReviewRepository(database),
+                    settings,
+                ).cleanup()
         finally:
             await database.close()
 
