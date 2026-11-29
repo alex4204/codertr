@@ -4,7 +4,7 @@ Read [CODING-STANDARDS.md](CODING-STANDARDS.md) and the root [AGENTS.md](../AGEN
 
 ## Product and scope
 
-FastAPI owns access control, business logic and provider integrations for CodeRTR, a hands-free review tool for public GitHub repos, branches and PRs. Next.js owns the browser experience. Follow the [shared context](../AGENTS-CONTEXT-SHARE.md) for the shared API contract.
+FastAPI owns access control, business logic and provider integrations for CodeRTR, a hands-free review tool for public GitHub repos, branches and PRs. Next.js owns the browser experience. Follow the [contracts](../docs/contracts/) for the shared API.
 
 ## Application composition
 
@@ -46,6 +46,6 @@ FastAPI owns access control, business logic and provider integrations for CodeRT
 
 ## Plans and handoffs
 
-- [GitHub sign-in contract](../AGENTS-CONTEXT-SHARE.md#github-sign-in-contract): authoritative endpoints, browser callback, cookies and CSRF handling.
-- [API README](README.md) covers runtime commands and provider setup. The [shared context](../AGENTS-CONTEXT-SHARE.md) defines the implemented reviews contract and remaining acceptance work.
+- [GitHub sign-in contract](../docs/contracts/github-sign-in.md): authoritative endpoints, browser callback, cookies and CSRF handling.
+- [API README](README.md) covers runtime commands and provider setup. The [review API contract](../docs/contracts/reviews.md) defines the reviews API, and the [shared context](../AGENTS-CONTEXT-SHARE.md) tracks remaining work.
 - Update this file when API decisions change and automatically update root shared context after meaningful work. Preserve other agents' contributions; distinguish implemented behavior, user-reported acceptance and unverified live integrations.

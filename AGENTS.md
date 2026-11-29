@@ -12,11 +12,11 @@
 - `web/`: Next.js project, with its own dependencies, configuration, tests, and instructions.
 - Keep framework-specific code and tooling inside its project folder. Do not introduce an `apps/` wrapper.
 - This file applies across the repository. Read the relevant project's `AGENTS.md` before changing it.
-- Read [AGENTS-CONTEXT-SHARE.md](AGENTS-CONTEXT-SHARE.md) for current project state, decisions, and handoff context. Agents may continually update it to bring it in line with their current context so it can be shared easily with other agents. Keep it updated after meaningful changes, recording what is implemented versus planned and any outstanding work. Preserve other agents' relevant contributions and reconcile concurrent edits. It supplements these guidelines; current user instructions and applicable `AGENTS.md` rules take precedence.
-- For review work, read the [review API contract](AGENTS-CONTEXT-SHARE.md#review-api-contract) and [task list](AGENTS-CONTEXT-SHARE.md#next-work) in the shared context.
+- Read [AGENTS-CONTEXT-SHARE.md](AGENTS-CONTEXT-SHARE.md) and run `git log --oneline -20` before starting. The context file holds current state, next work and known issues; git holds history. Current user instructions and applicable `AGENTS.md` rules take precedence over it.
+- Cross-project contracts live in `docs/contracts/`: the [GitHub sign-in contract](docs/contracts/github-sign-in.md) and the [review API contract](docs/contracts/reviews.md), which includes the Realtime tools. FastAPI owns GitHub OAuth and PostgreSQL-backed cookie sessions.
+- Commit each finished piece of work on its own, with a message that says what changed and why, plus any checks that could not run. Change a contract file in the same commit as the code that changes the contract.
+- Update `AGENTS-CONTEXT-SHARE.md` only when status, next work, a known issue or the local setup changes. Replace outdated text instead of appending dated notes or verification logs.
 - Add deeper `AGENTS.md` files only when a directory needs distinct guidance. Add `SKILL.md` files only for a concrete reusable workflow; do not create placeholders.
-- Automatically update `AGENTS-CONTEXT-SHARE.md` before finishing meaningful work; do not wait for the user to request it. Record changes, verification results, limitations and the next actionable work. Keep cross-project contracts and plans in that file.
-- For authentication work, read the [GitHub sign-in contract](AGENTS-CONTEXT-SHARE.md#github-sign-in-contract). FastAPI owns GitHub OAuth and PostgreSQL-backed cookie sessions.
 
 ## Working practices
 

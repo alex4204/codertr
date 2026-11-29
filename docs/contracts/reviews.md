@@ -1,0 +1,144 @@
+# Review API contract
+
+FastAPI implements this contract for repo, branch and pull request reviews. Next.js calls it through its server-side API client. Change this file only when the contract changes, and in the same commit as the code.
+
+Browser endpoints require the signed-in session, return the shared envelope and send `Cache-Control: no-store`. Mutations require the browser-origin guard and `X-Requested-With: codertr-web`. Paths are relative to the repository root, use forward slashes and are validated.
+
+## Objects
+
+```text
+Repo {
+  owner, name, full_name: string
+  description: string | null
+  language: string | null
+  default_branch: string
+  commit_sha: string            // pinned at creation
+  html_url: string
+}
+
+Review {
+  id: uuid
+  repo: Repo
+  target: ReviewTarget
+  state: "ready" | "connecting" | "active" | "ending" | "processing"
+       | "completed" | "interrupted" | "failed" | "expired"
+  created_at, expires_at: datetime
+  started_at, ended_at: datetime | null
+}
+
+TreeEntry { path: string, type: "file" | "dir", size: number | null }
+
+File {
+  path: string
+  size: number
+  language: string | null       // for highlighting, from the extension
+  content: string               // UTF-8 text
+  truncated: boolean            // content cut at the API's cap
+  html_url: string              // GitHub blob URL at the pinned SHA
+}
+
+SearchMatch { path: string, fragments: string[], html_url: string }
+
+TranscriptTurn { role: "agent" | "user", message: string, time_in_call_seconds: number }
+
+Summary {
+  overview: string
+  topics: string[]
+  suggestions: string[]
+  open_questions: string[]
+}
+
+FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
+                start_line: number, end_line: number, html_url: string }
+```
+
+The database currently never stores `ending`, `processing` or `expired`; see known issues in the [shared context](../../AGENTS-CONTEXT-SHARE.md#known-issues).
+
+## Endpoints
+
+| Method and path                 | Request                                              | Success `data`                                                                                                 | Notes                                                                                  |
+| ------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `GET /reviews`                  |                                                      | `{reviews: Review[]}`                                                                                          | The signed-in user's retained reviews, newest first. Empty list if none.               |
+| `GET /reviews/readiness`        |                                                      | `{available, code}`                                                                                            | Checks ElevenLabs configuration.                                                       |
+| `POST /reviews`                 | A create mode body and UUID `Idempotency-Key` header | `{review}`                                                                                                     | 201. See create modes below.                                                           |
+| `GET /reviews/{id}`             |                                                      | `{review}`                                                                                                     |                                                                                        |
+| `POST /reviews/{id}/start`      |                                                      | `{review, realtime: {client_secret, expires_at, model, websocket_url}, max_duration_seconds}`                  | One start per review. Treat the client secret as a credential.                         |
+| `POST /reviews/{id}/connected`  |                                                      | `{review}`                                                                                                     |                                                                                        |
+| `POST /reviews/{id}/end`        | `{outcome, transcript, summary}`                     | `{review}`                                                                                                     | Finalise once. See the end request below.                                              |
+| `GET /reviews/{id}/tree?path=`  | `path` optional (root by default)                    | `{entries: TreeEntry[], truncated}`                                                                            | Direct children of `path`. `truncated` also covers the app's folder cap.               |
+| `GET /reviews/{id}/file?path=`  | `path` required, `side=head` (default) or `before`   | `{file: File}`                                                                                                 | Binary files return `binary_file`. `before` reads the merge base, old path.            |
+| `GET /reviews/{id}/search?q=`   | `q` required, 1–200 chars                            | `{matches: SearchMatch[]}`                                                                                     | At most 20 matches. See the search caveat.                                             |
+| `GET /reviews/{id}/changes`     | PR or branch review                                  | `{changes, truncated}`                                                                                         | Each change has `path`, nullable `previous_path`, `status`, `additions`, `deletions`.  |
+| `GET /reviews/{id}/diff?path=`  | `path` from the changes list                         | `{change, patch, patch_status}`                                                                                | `patch` is unified diff text or null. Status: `available`, `truncated`, `unavailable`. |
+| `POST /reviews/{id}/references` | `{path, side, start_line, end_line}`                 | `{reference}`                                                                                                  | After a successful viewer highlight. Server generates the pinned URL.                  |
+| `GET /reviews/{id}/results`     |                                                      | `{review_id, state, transcript, summary, summary_status, files_discussed: FileDiscussed[], final, expires_at}` | Pending is success. `summary_status`: `pending`, `available`, `unavailable`.           |
+
+## Create modes
+
+`POST /reviews` takes a user-scoped `Idempotency-Key` and one of:
+
+```text
+{ mode: "repo", repo_url }
+{ mode: "branch", repo_url, head_branch, base_branch? }
+{ mode: "pull_request", pull_request_url }
+```
+
+- Repo mode pins the default branch.
+- Branch mode accepts exact branch names, including slashes, and defaults the base to the default branch.
+- PR mode resolves `/owner/repo/pull/{number}` and uses GitHub's base and head, including a public fork head.
+- `repo_url` is the repository root with an optional `.git` suffix. Branches use separate fields so no URL suffix is silently ignored.
+
+`repo` is the target repository, and `repo.commit_sha` is the commit browsed by default. `review.target` holds `mode`, a `head` revision, `base` and `merge_base` revisions for comparisons and `pull_request_number` for PR mode. A revision has `repo_full_name` and `commit_sha`. The base records the target branch tip; the merge base is the before side of the diff. All revisions are pinned at creation and used for every read. Public visibility is checked for every repository served, including fork heads.
+
+## Realtime start and end
+
+FastAPI builds the Realtime instructions from bounded, pinned repo or comparison metadata; the model reads tree and file content through tools. The start response carries `realtime.client_secret`, Unix-second `realtime.expires_at`, `realtime.model`, `realtime.websocket_url` and the call duration. The provider credential expiry is separate from the review and call deadlines. Call `connected` only after the provider connects. Never retry start automatically.
+
+The browser ends a call by submitting `{outcome: "completed" | "interrupted", transcript: TranscriptTurn[], summary: Summary | null}` to `POST /reviews/{id}/end`.
+
+- For an explicit end, the browser stops the microphone and requests the summary through the `submit_review_summary` tool, waits within a bounded deadline, closes the audio connection and submits.
+- A missing summary yields `summary_status: "unavailable"` and keeps any valid transcript.
+- A drop before submission leaves the server-recorded references, and the review becomes interrupted when its deadline passes.
+- Results are terminal after the first accepted finalisation. Transcript and summary are browser-submitted session data without provider attestation.
+
+## References
+
+Comparisons use the same immutable revisions for the changes list and patches. A missing patch can come from binary files or upstream limits; partial reads are exposed in responses and shown as a coverage note. Each reference is validated against its pinned file and line range. Removed lines link to the before revision and added lines to the head. `files_discussed` returns the deduplicated references, so results link to what the viewer showed.
+
+## Limits
+
+- 2,000 entries per folder, 100 changed files, 16,000 characters per patch.
+- 256 KiB of displayed file content, 1 MiB blob read ceiling.
+- Review request bodies over the limit return `payload_too_large` (413).
+- Finalisation allows 300 transcript turns and 100,000 total message characters, and `summary` may be null.
+- References use one-based inclusive lines in the returned file. A before-side rename returns the old path.
+
+Search caveat: GitHub code search indexes default branches only and allows about 10 requests a minute. Results may not match the pinned SHA; that is acceptable for v1. Throttling returns `github_rate_limited` with `Retry-After`.
+
+## Error codes
+
+- **Access and integrations:** `unauthenticated`, `rate_limited`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `review_storage_unavailable` (503).
+- **Targets:** `invalid_repo_url` and `invalid_pull_request_url` (422), `repo_not_found` (also for private repos, so existence is not leaked), `ref_not_found` and `pull_request_not_found` (404), `comparison_unavailable` (409).
+- **Reviews:** `review_not_found`, `session_expired`, `capacity_exceeded`, `idempotency_conflict`, `review_creating` (409; retry with the same key), `session_already_started`, `invalid_session_state`.
+- **Reads and payloads:** `invalid_path`, `path_not_found`, `binary_file`, `file_too_large`, `tree_incomplete`, `invalid_line_range`, `payload_too_large`.
+
+Missing summaries are a result status, not an error.
+
+## Realtime review tools
+
+Function tools are declared in the Realtime session configuration. Browser handlers call the review endpoints through Next.js and return short results to the model.
+
+| Tool           | Parameters                                          | Browser does                                                        | Returns to the agent                                                   |
+| -------------- | --------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `list_files`   | `path` (optional)                                   | `GET …/tree`                                                        | One entry per line (`dir/` or `file  size`), plus a partial-tree note. |
+| `search_code`  | `query`                                             | `GET …/search`                                                      | Up to 20 paths with a short fragment each.                             |
+| `read_file`    | `path`, `start_line`, `end_line`, `side` (optional) | `GET …/file`, then slices                                           | Numbered lines, at most 300 per call, with "file has N lines".         |
+| `show_code`    | `path`, `start_line`, `end_line`, `side` (optional) | Opens the file or diff, scrolls, highlights and records a reference | `"shown"` or an error message.                                         |
+| `list_changes` |                                                     | `GET …/changes`                                                     | Changed paths, for PR and branch reviews.                              |
+| `read_diff`    | `path`                                              | `GET …/diff`                                                        | A bounded patch.                                                       |
+
+- Tool errors come back as short sentences ("That file doesn't exist at this commit"), never thrown, so the agent can recover in speech.
+- Selection context (file, revision, bounded line range) is sent as a text conversation item without triggering a spoken response.
+- For change reviews the agent calls `list_changes` first, then uses diffs and surrounding pinned files. Repo mode keeps the original tool flow.
+- `end_review()` runs the same finalisation as the End button; `submit_review_summary` supplies the `Summary` while ending.
+- The prompt lives in `api/`: read-only scope, call `show_code` whenever pointing at code, say a brief phrase before slow tools, summarise and show code instead of reading it aloud, say paths conversationally, prefer `search_code` and `list_files` to guessing, and keep answers short.

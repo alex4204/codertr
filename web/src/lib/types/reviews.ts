@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // Schemas
 
-// The API's shapes (AGENTS-CONTEXT-SHARE.md, Review API contract). Responses
+// The API's shapes (docs/contracts/reviews.md). Responses
 // from FastAPI are trusted as typed; the schemas exist to derive the types and
 // to validate what the browser sends.
 

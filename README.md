@@ -7,7 +7,7 @@ A proof of concept for hands-free reviews of public GitHub repositories, branche
 
 Each project owns its dependencies and configuration. Shared contributor guidance lives in [AGENTS.md](AGENTS.md); each project also has its own instructions.
 
-The [shared project context](AGENTS-CONTEXT-SHARE.md) describes the current scope, API contract and remaining work.
+The [shared project context](AGENTS-CONTEXT-SHARE.md) describes the current status and remaining work. Cross-project contracts are in [docs/contracts](docs/contracts/).
 
 ## Database (local)
 
