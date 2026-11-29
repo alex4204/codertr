@@ -33,8 +33,7 @@ def create_app(
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("app").setLevel(logging.INFO)
     try:
-        config = settings if settings is not None else get_settings()
-        return create_healthy_app(config, transport=transport)
+        return create_healthy_app(settings or get_settings(), transport=transport)
     except ValidationError as exc:
         # Settings validation can contain raw environment secrets in its input details.
         logger.error(
@@ -56,6 +55,19 @@ def create_unhealthy_app() -> FastAPI:
     return app
 
 
+async def clean_up_periodically(
+    database: Database, auth: AuthService, reviews: ReviewService
+) -> None:
+    """Delete expired sign-in and review data every 30 seconds while a database is configured."""
+    while database.engine is not None:
+        await asyncio.sleep(30)
+        try:
+            await auth.cleanup()
+            await reviews.cleanup()
+        except StorageUnavailable:
+            logger.warning("Cleanup skipped: storage unavailable")
+
+
 def create_healthy_app(
     config: Settings, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> FastAPI:
@@ -63,14 +75,14 @@ def create_healthy_app(
     client = httpx.AsyncClient(timeout=10.0, transport=transport)
     database = Database(config)
     transaction = transaction_factory(database)
+    elevenlabs = AsyncElevenLabs(
+        api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
+        httpx_client=client,
+    )
     auth = AuthService(
         transaction=transaction,
         settings=config,
         oauth=GitHubOAuth(client=client, settings=config),
-    )
-    elevenlabs = AsyncElevenLabs(
-        api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
-        httpx_client=client,
     )
     reviews = ReviewService(
         transaction=transaction,
@@ -79,20 +91,10 @@ def create_healthy_app(
         settings=config,
     )
 
-    async def cleanup_sessions() -> None:
-        while True:
-            await asyncio.sleep(30)
-            if database.engine is not None:
-                try:
-                    await auth.cleanup()
-                    await reviews.cleanup()
-                except StorageUnavailable:
-                    logger.warning("Cleanup skipped: storage unavailable")
-
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[AppServices, None]:
         async with client:
-            cleanup = asyncio.create_task(cleanup_sessions())
+            cleanup = asyncio.create_task(clean_up_periodically(database, auth, reviews))
             try:
                 yield {"auth_service": auth, "review_service": reviews}
             finally:
@@ -109,11 +111,7 @@ def create_healthy_app(
         allow_origins=config.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=[
-            "Content-Type",
-            "X-Requested-With",
-            "Idempotency-Key",
-        ],
+        allow_headers=["Content-Type", "X-Requested-With", "Idempotency-Key"],
     )
     register_request_logging(app)
     app.include_router(create_api_router(config))

@@ -1,9 +1,14 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import Settings
@@ -17,25 +22,29 @@ class StorageUnavailable(Exception):
     """The database is unconfigured or unreachable. Handled once, in utils/responses.py."""
 
 
+def asyncpg_url(settings: Settings) -> URL | None:
+    """Return DATABASE_URL for the asyncpg driver, or None when it is not set."""
+    raw = settings.database_url.get_secret_value() if settings.database_url else ""
+    if not raw:
+        return None
+    url = make_url(raw.replace("postgres://", "postgresql://", 1))
+    if url.get_backend_name() != "postgresql":
+        raise ValueError("DATABASE_URL must use PostgreSQL")
+    return url.set(drivername="postgresql+asyncpg")
+
+
 class Database:
     def __init__(self, settings: Settings) -> None:
-        url = settings.database_url.get_secret_value() if settings.database_url else None
-        if url:
-            parsed = make_url(url.replace("postgres://", "postgresql://", 1))
-            if parsed.get_backend_name() != "postgresql":
-                raise ValueError("DATABASE_URL must use PostgreSQL")
-            url = parsed.set(drivername="postgresql+asyncpg").render_as_string(hide_password=False)
-        self.engine = (
-            create_async_engine(
+        url = asyncpg_url(settings)
+        self.engine: AsyncEngine | None = None
+        if url is not None:
+            self.engine = create_async_engine(
                 url,
                 hide_parameters=True,
                 pool_pre_ping=True,
                 pool_timeout=5,
                 connect_args={"timeout": 5, "command_timeout": 10},
             )
-            if url
-            else None
-        )
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
     @asynccontextmanager

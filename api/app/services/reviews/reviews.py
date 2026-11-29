@@ -79,7 +79,11 @@ def to_review(record: ReviewRecord) -> Review:
     )
 
 
-def stored_comparison(record: ReviewRecord) -> Comparison:
+def target_of(record: ReviewRecord) -> ReviewTarget:
+    return ReviewTarget.model_validate(record.target)
+
+
+def comparison_of(record: ReviewRecord) -> Comparison:
     if record.comparison is None:
         raise ReviewError("comparison_unavailable", "This review has no comparison", 409)
     return Comparison.model_validate(record.comparison)
@@ -91,6 +95,32 @@ def already_ended() -> ReviewError:
 
 def line_count(content: str) -> int:
     return content.count("\n") + int(bool(content) and not content.endswith("\n"))
+
+
+async def find_live(
+    tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool = False
+) -> ReviewRecord:
+    """Return the owner's unexpired review, locking its row when it will be updated."""
+    await tx.reviews.interrupt_overdue_calls(owner)
+    find = tx.reviews.lock_owned if lock else tx.reviews.find_owned
+    record = await find(review_id, owner)
+    if record is None:
+        raise ReviewError("review_not_found", "Review not found", 404)
+    if record.expires_at <= now():
+        raise ReviewError("session_expired", "Review session has expired", 410)
+    return record
+
+
+def pinned_location(record: ReviewRecord, path: str, side: Side) -> tuple[Revision, str]:
+    """Return the pinned revision for `side`, and the old path when the file was renamed."""
+    path_parts(path)
+    target = target_of(record)
+    if side == "head":
+        return target.head, path
+    if target.merge_base is None:
+        raise ReviewError("comparison_unavailable", "This review has no before revision", 409)
+    change = next((f.change for f in comparison_of(record).files if f.change.path == path), None)
+    return target.merge_base, (change.previous_path or path) if change else path
 
 
 class ReviewService:
@@ -117,31 +147,30 @@ class ReviewService:
         self, owner: UUID, key: UUID, request: CreateReview, *, token: SecretStr
     ) -> Review:
         """Create a review for `key`, or return the one already created with it."""
-        record = await self._wait_for_reservation(owner, key, request)
-        if record.state != "creating":
-            return to_review(record)
-        return await self._resolve_and_save(record.id, request, token=token)
-
-    async def _wait_for_reservation(
-        self, owner: UUID, key: UUID, request: CreateReview
-    ) -> ReviewRecord:
-        """Reserve `key`, waiting while another request is still resolving the same key."""
         try:
             async with asyncio.timeout(CREATION_LEASE.total_seconds() + 1):
-                while True:
-                    record, reserved = await self._reserve(owner, key, request)
-                    if reserved or record.state != "creating":
-                        return record
+                while (record := await self._reserve(owner, key, request)) is None:
                     await asyncio.sleep(CREATION_POLL_SECONDS)
         except TimeoutError:
             raise ReviewError(
                 "review_creating", "Review creation is still in progress", 409
             ) from None
+        if record.state != "creating":
+            return to_review(record)
+        try:
+            return await self._pin_target(record.id, request, token=token)
+        except (Exception, asyncio.CancelledError):
+            # If this also fails, the reservation expires on its own after the lease.
+            with suppress(Exception):
+                async with self._transaction() as tx:
+                    reserved = await tx.reviews.lock(record.id)
+                    if reserved is not None and reserved.state == "creating":
+                        await tx.reviews.delete(reserved)
+            raise
 
-    async def _reserve(
-        self, owner: UUID, key: UUID, request: CreateReview
-    ) -> tuple[ReviewRecord, bool]:
-        """Return the live review using `key` (False), or a new placeholder for it (True)."""
+    async def _reserve(self, owner: UUID, key: UUID, request: CreateReview) -> ReviewRecord | None:
+        """Return the review already made with `key`, or a new placeholder for it.
+        Returns None while another request is still creating it."""
         payload = request.model_dump(mode="json")
         async with self._transaction() as tx:
             await tx.reviews.lock_capacity_checks()
@@ -154,10 +183,19 @@ class ReviewService:
                         "This key was used for a different review target",
                         409,
                     )
-                return existing, False
+                return None if existing.state == "creating" else existing
             if existing is not None:
                 await tx.reviews.delete(existing)
-            await self._check_creation_limits(tx, owner)
+            if await tx.reviews.count_unexpired() >= self.settings.session_capacity:
+                raise ReviewError("capacity_exceeded", "Review capacity reached", 429, 60)
+            everyone, own = await tx.reviews.count_creations_since(
+                owner, now() - CREATION_RATE_WINDOW
+            )
+            if (
+                everyone >= self.settings.creations_per_minute
+                or own >= self.settings.creations_per_owner_per_minute
+            ):
+                raise ReviewError("rate_limited", "Too many review requests", 429, 60)
             created_at = now()
             record = ReviewRecord(
                 id=uuid4(),
@@ -169,64 +207,37 @@ class ReviewService:
                 expires_at=created_at + CREATION_LEASE,
             )
             tx.reviews.add_creating(record)
-            return record, True
+            return record
 
-    async def _check_creation_limits(self, tx: Transaction, owner: UUID) -> None:
-        if await tx.reviews.count_unexpired() >= self.settings.session_capacity:
-            raise ReviewError("capacity_exceeded", "Review capacity reached", 429, 60)
-        everyone, own = await tx.reviews.count_creations_since(owner, now() - CREATION_RATE_WINDOW)
-        if (
-            everyone >= self.settings.creations_per_minute
-            or own >= self.settings.creations_per_owner_per_minute
-        ):
-            raise ReviewError("rate_limited", "Too many review requests", 429, 60)
-
-    async def _resolve_and_save(
+    async def _pin_target(
         self, review_id: UUID, request: CreateReview, *, token: SecretStr
     ) -> Review:
-        """Pin the GitHub target for a reserved review, or release the reservation on failure."""
-        try:
-            repo, target, comparison = await self._resolve_target(request, token=token)
-            async with self._transaction() as tx:
-                record = await tx.reviews.lock(review_id)
-                if record is None or record.expires_at <= now():
-                    raise ReviewError("session_expired", "Review creation has expired", 410)
-                record.repo = repo.model_dump(mode="json")
-                record.target = target.model_dump(mode="json")
-                record.comparison = comparison.model_dump(mode="json") if comparison else None
-                record.state = "ready"
-                record.created_at = now()
-                record.expires_at = record.created_at + timedelta(
-                    seconds=self.settings.session_ttl_seconds
-                )
-                return to_review(record)
-        except (Exception, asyncio.CancelledError):
-            await self._release_reservation(review_id)
-            raise
-
-    async def _release_reservation(self, review_id: UUID) -> None:
-        # If this also fails, the reservation expires on its own after the lease.
-        with suppress(Exception):
-            async with self._transaction() as tx:
-                record = await tx.reviews.lock(review_id)
-                if record is not None and record.state == "creating":
-                    await tx.reviews.delete(record)
-
-    async def _resolve_target(
-        self, request: CreateReview, *, token: SecretStr
-    ) -> tuple[Repo, ReviewTarget, Comparison | None]:
-        """Pin the head, base and merge base for the request, within a time limit."""
+        """Resolve the request on GitHub and save the pinned target on the reserved review."""
         try:
             async with asyncio.timeout(CREATION_RESOLUTION_SECONDS):
-                return await self._fetch_target(request, token=token)
+                repo, target, comparison = await self._fetch_target(request, token=token)
         except TimeoutError:
             raise ReviewError(
                 "github_unavailable", "GitHub target resolution timed out", 502
             ) from None
+        async with self._transaction() as tx:
+            record = await tx.reviews.lock(review_id)
+            if record is None or record.expires_at <= now():
+                raise ReviewError("session_expired", "Review creation has expired", 410)
+            record.repo = repo.model_dump(mode="json")
+            record.target = target.model_dump(mode="json")
+            record.comparison = comparison.model_dump(mode="json") if comparison else None
+            record.state = "ready"
+            record.created_at = now()
+            record.expires_at = record.created_at + timedelta(
+                seconds=self.settings.session_ttl_seconds
+            )
+            return to_review(record)
 
     async def _fetch_target(
         self, request: CreateReview, *, token: SecretStr
     ) -> tuple[Repo, ReviewTarget, Comparison | None]:
+        """Pin the head, base and merge base the request points at."""
         if isinstance(request, PullRequestTarget):
             name, number = parse_github_url(request.pull_request_url, pull=True)
         else:
@@ -256,16 +267,15 @@ class ReviewService:
             commit_sha=head.commit_sha,
             html_url=f"https://github.com/{metadata.full_name}",
         )
-        merge_base = (
-            Revision(repo_full_name=metadata.full_name, commit_sha=comparison.merge_base_sha)
-            if comparison
-            else None
-        )
         target = ReviewTarget(
             mode=request.mode,
             head=head,
             base=base,
-            merge_base=merge_base,
+            merge_base=Revision(
+                repo_full_name=metadata.full_name, commit_sha=comparison.merge_base_sha
+            )
+            if comparison
+            else None,
             pull_request_number=number,
         )
         return repo, target, comparison
@@ -301,36 +311,31 @@ class ReviewService:
     async def tree(
         self, review_id: UUID, owner: UUID, path: str, *, token: SecretStr
     ) -> TreeListing:
-        review = await self.get(review_id, owner)
-        return await self._github.tree(review.target.head, path, token=token)
+        head = target_of(await self._read(review_id, owner)).head
+        return await self._github.tree(head, path, token=token)
 
     async def search(
         self, review_id: UUID, owner: UUID, query: str, *, token: SecretStr
     ) -> list[SearchMatch]:
-        review = await self.get(review_id, owner)
-        return await self._github.search(review.target.head, query, token=token)
+        head = target_of(await self._read(review_id, owner)).head
+        return await self._github.search(head, query, token=token)
 
     async def file(
         self, review_id: UUID, owner: UUID, path: str, side: Side, *, token: SecretStr
     ) -> File:
-        record = await self._read(review_id, owner)
-        revision, pinned_path = self._pinned_location(record, path, side)
+        revision, pinned_path = pinned_location(await self._read(review_id, owner), path, side)
         return await self._github.file(revision, pinned_path, token=token)
 
     async def changes(self, review_id: UUID, owner: UUID, *, token: SecretStr) -> Changes:
         record = await self._read(review_id, owner)
-        comparison = stored_comparison(record)
+        comparison = comparison_of(record)
         await self._check_repositories_public(record, token=token)
-        return Changes(
-            changes=[item.change for item in comparison.files], truncated=comparison.truncated
-        )
+        return Changes(changes=[f.change for f in comparison.files], truncated=comparison.truncated)
 
     async def diff(self, review_id: UUID, owner: UUID, path: str, *, token: SecretStr) -> Diff:
         record = await self._read(review_id, owner)
         path_parts(path)
-        diff = next(
-            (item for item in stored_comparison(record).files if item.change.path == path), None
-        )
+        diff = next((f for f in comparison_of(record).files if f.change.path == path), None)
         if diff is None:
             raise ReviewError("path_not_found", "File is not in the pinned comparison", 404)
         await self._check_repositories_public(record, token=token)
@@ -341,46 +346,79 @@ class ReviewService:
     async def start(self, review_id: UUID, owner: UUID) -> tuple[Review, RealtimeCredential]:
         """Reserve a call slot, issue a Realtime credential and hold the slot until it expires."""
         review, connect_by = await self._begin_connecting(review_id, owner)
-        credential = await self._issue_credential(review, owner)
-        connect_until = await self._credential_expiry(review, owner, credential, connect_by)
+        try:
+            credential, connect_until = await self._issue_credential(review, connect_by)
+        except (ReviewError, asyncio.CancelledError):
+            # Issuance might have succeeded upstream, so the slot stays held until its limit.
+            await self._mark_start_failed(review_id, owner)
+            raise
         async with self._transaction() as tx:
-            record = await self._live(tx, review_id, owner, lock=True)
+            record = await find_live(tx, review_id, owner, lock=True)
             if is_finished(record):
                 raise already_ended()
             record.connect_until = connect_until
-            self._set_call_deadlines(record, connect_until)
+            self._hold_call_slot(record, connect_until)
             return to_review(record), credential
 
     async def mark_connected(self, review_id: UUID, owner: UUID) -> Review:
         async with self._transaction() as tx:
-            record = await self._live(tx, review_id, owner, lock=True)
-            if record.state != "active":
-                self._check_awaiting_connection(record)
-                record.state = "active"
+            record = await find_live(tx, review_id, owner, lock=True)
+            if record.state == "active":
+                return to_review(record)
+            if (
+                record.state != "connecting"
+                or not record.connect_until
+                or record.connect_until <= now()
+            ):
+                raise ReviewError("invalid_session_state", "Review is not awaiting connection", 409)
+            record.state = "active"
             return to_review(record)
 
     async def end(self, review_id: UUID, owner: UUID, result: EndReview) -> Review:
         """Store the call's outcome. Ending a finished review again returns it unchanged."""
         async with self._transaction() as tx:
-            record = await self._live(tx, review_id, owner, lock=True)
-            if not is_finished(record):
-                self._finish(record, result)
+            record = await find_live(tx, review_id, owner, lock=True)
+            if is_finished(record):
+                return to_review(record)
+            if record.state not in {"connecting", "active"}:
+                raise ReviewError("invalid_session_state", "Review has not started", 409)
+            if record.state == "active":
+                record.slot_until = None
+            record.state = result.outcome
+            record.ended_at = now()
+            record.transcript = [turn.model_dump(mode="json") for turn in result.transcript]
+            record.summary = result.summary.model_dump(mode="json") if result.summary else None
             return to_review(record)
 
     async def add_reference(
         self, review_id: UUID, owner: UUID, highlight: Highlight, *, token: SecretStr
     ) -> FileReference:
         """Record code the viewer highlighted, validated against the pinned file."""
-        reference = await self._build_reference(review_id, owner, highlight, token=token)
+        record = await self._read(review_id, owner)
+        revision, pinned_path = pinned_location(record, highlight.path, highlight.side)
+        file = await self._github.file(revision, pinned_path, token=token)
+        start, end = highlight.start_line, highlight.end_line
+        if start > end or end > line_count(file.content):
+            raise ReviewError("invalid_line_range", "Line range is outside the displayed file", 422)
+        anchor = f"#L{start}" if start == end else f"#L{start}-L{end}"
+        reference = FileReference(
+            path=file.path,
+            side=highlight.side,
+            start_line=start,
+            end_line=end,
+            commit_sha=revision.commit_sha,
+            html_url=file.html_url + anchor,
+        )
         payload = reference.model_dump(mode="json")
         async with self._transaction() as tx:
-            record = await self._live(tx, review_id, owner, lock=True)
-            if payload not in record.references:
-                if is_finished(record):
-                    raise already_ended()
-                if len(record.references) >= MAX_REFERENCES:
-                    raise ReviewError("capacity_exceeded", "Review reference limit reached", 429)
-                record.references = [*record.references, payload]
+            record = await find_live(tx, review_id, owner, lock=True)
+            if payload in record.references:
+                return reference
+            if is_finished(record):
+                raise already_ended()
+            if len(record.references) >= MAX_REFERENCES:
+                raise ReviewError("capacity_exceeded", "Review reference limit reached", 429)
+            record.references = [*record.references, payload]
         return reference
 
     async def cleanup(self) -> None:
@@ -395,7 +433,7 @@ class ReviewService:
         """Move a ready review to connecting, holding a call slot until the latest connect time."""
         async with self._transaction() as tx:
             await tx.reviews.lock_capacity_checks()
-            record = await self._live(tx, review_id, owner, lock=True)
+            record = await find_live(tx, review_id, owner, lock=True)
             if record.state != "ready":
                 raise ReviewError("session_already_started", "Review cannot be started again", 409)
             if not self._voice.ready:
@@ -404,136 +442,58 @@ class ReviewService:
                 )
             if await tx.reviews.count_reserved_call_slots() >= self.settings.concurrent_reviews:
                 raise ReviewError("capacity_exceeded", "All review call slots are in use", 429, 60)
-            started_at = now()
-            connect_by = started_at + timedelta(
+            record.state = "connecting"
+            record.started_at = now()
+            connect_by = record.started_at + timedelta(
                 seconds=ISSUANCE_TIMEOUT_SECONDS + CLIENT_SECRET_TTL_SECONDS
             )
-            finalise_by = self._set_call_deadlines(record, connect_by)
-            record.state = "connecting"
-            record.started_at = started_at
-            record.expires_at = max(record.expires_at, finalise_by + RESULT_RETENTION)
+            self._hold_call_slot(record, connect_by)
             return to_review(record), connect_by
 
-    async def _issue_credential(self, review: Review, owner: UUID) -> RealtimeCredential:
+    async def _issue_credential(
+        self, review: Review, connect_by: datetime
+    ) -> tuple[RealtimeCredential, datetime]:
+        """Issue a Realtime credential and return it with the time it stops working."""
         try:
             async with asyncio.timeout(ISSUANCE_TIMEOUT_SECONDS):
-                return await self._voice.create_client_secret(instructions(review), tools(review))
-        except asyncio.CancelledError:
-            await self._mark_start_failed(review.id, owner)
-            raise
+                credential = await self._voice.create_client_secret(
+                    instructions(review), tools(review)
+                )
         except (NotConfiguredError, TokenRequestError, TimeoutError):
-            # Issuance might have succeeded upstream, so the slot stays held until its limit.
-            await self._mark_start_failed(review.id, owner)
             raise ReviewError(
                 "connection_failed", "Could not start the voice review", 502
             ) from None
-
-    async def _credential_expiry(
-        self, review: Review, owner: UUID, credential: RealtimeCredential, connect_by: datetime
-    ) -> datetime:
-        """Return when the credential stops working, failing the start if that is out of range."""
-        try:
+        with suppress(ValueError, OverflowError, OSError):
             expiry = datetime.fromtimestamp(credential.expires_at, UTC)
-        except (ValueError, OverflowError, OSError):
-            expiry = None
-        if expiry is None or not now() < expiry <= connect_by:
-            await self._mark_start_failed(review.id, owner)
-            raise ReviewError("connection_failed", "Voice service returned an invalid expiry", 502)
-        return expiry
+            if now() < expiry <= connect_by:
+                return credential, expiry
+        raise ReviewError("connection_failed", "Voice service returned an invalid expiry", 502)
 
     async def _mark_start_failed(self, review_id: UUID, owner: UUID) -> None:
         async with self._transaction() as tx:
-            record = await self._live(tx, review_id, owner, lock=True)
+            record = await find_live(tx, review_id, owner, lock=True)
             if not is_finished(record):
                 record.state = "failed"
                 record.ended_at = now()
 
-    def _set_call_deadlines(self, record: ReviewRecord, connect_by: datetime) -> datetime:
-        """Hold the call slot for the maximum call length after connecting, plus a grace period
-        to submit results. Returns the finalisation deadline."""
+    def _hold_call_slot(self, record: ReviewRecord, connect_by: datetime) -> None:
+        """Hold the slot for the longest call after `connect_by`, then allow time to submit
+        results, and keep the review until results have been retained."""
         slot_until = connect_by + timedelta(seconds=self.settings.review_max_duration_seconds)
-        finalise_by = slot_until + FINALISATION_GRACE
-        record.slot_until, record.finalisation_until = slot_until, finalise_by
-        return finalise_by
-
-    @staticmethod
-    def _check_awaiting_connection(record: ReviewRecord) -> None:
-        if (
-            record.state != "connecting"
-            or record.connect_until is None
-            or record.connect_until <= now()
-        ):
-            raise ReviewError("invalid_session_state", "Review is not awaiting connection", 409)
-
-    @staticmethod
-    def _finish(record: ReviewRecord, result: EndReview) -> None:
-        if record.state not in {"connecting", "active"}:
-            raise ReviewError("invalid_session_state", "Review has not started", 409)
-        if record.state == "active":
-            record.slot_until = None
-        record.state = result.outcome
-        record.ended_at = now()
-        record.transcript = [turn.model_dump(mode="json") for turn in result.transcript]
-        record.summary = result.summary.model_dump(mode="json") if result.summary else None
-
-    async def _build_reference(
-        self, review_id: UUID, owner: UUID, highlight: Highlight, *, token: SecretStr
-    ) -> FileReference:
-        record = await self._read(review_id, owner)
-        revision, pinned_path = self._pinned_location(record, highlight.path, highlight.side)
-        file = await self._github.file(revision, pinned_path, token=token)
-        start, end = highlight.start_line, highlight.end_line
-        if start > end or end > line_count(file.content):
-            raise ReviewError("invalid_line_range", "Line range is outside the displayed file", 422)
-        anchor = f"#L{start}" if start == end else f"#L{start}-L{end}"
-        return FileReference(
-            path=file.path,
-            side=highlight.side,
-            start_line=start,
-            end_line=end,
-            commit_sha=revision.commit_sha,
-            html_url=file.html_url + anchor,
+        record.slot_until = slot_until
+        record.finalisation_until = slot_until + FINALISATION_GRACE
+        record.expires_at = max(
+            record.expires_at, slot_until + FINALISATION_GRACE + RESULT_RETENTION
         )
-
-    # Shared helpers
 
     async def _read(self, review_id: UUID, owner: UUID) -> ReviewRecord:
         """Read the owner's live review without locking it."""
         async with self._transaction() as tx:
-            return await self._live(tx, review_id, owner)
-
-    @staticmethod
-    async def _live(
-        tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool = False
-    ) -> ReviewRecord:
-        """Return the owner's unexpired review, locking its row when it will be updated."""
-        await tx.reviews.interrupt_overdue_calls(owner)
-        find = tx.reviews.lock_owned if lock else tx.reviews.find_owned
-        record = await find(review_id, owner)
-        if record is None:
-            raise ReviewError("review_not_found", "Review not found", 404)
-        if record.expires_at <= now():
-            raise ReviewError("session_expired", "Review session has expired", 410)
-        return record
-
-    @staticmethod
-    def _pinned_location(record: ReviewRecord, path: str, side: Side) -> tuple[Revision, str]:
-        """Return the pinned revision for `side`, and the old path when the file was renamed."""
-        path_parts(path)
-        target = ReviewTarget.model_validate(record.target)
-        if side == "head":
-            return target.head, path
-        if target.merge_base is None:
-            raise ReviewError("comparison_unavailable", "This review has no before revision", 409)
-        change = next(
-            (item.change for item in stored_comparison(record).files if item.change.path == path),
-            None,
-        )
-        return target.merge_base, (change.previous_path or path) if change else path
+            return await find_live(tx, review_id, owner)
 
     async def _check_repositories_public(self, record: ReviewRecord, *, token: SecretStr) -> None:
-        target = ReviewTarget.model_validate(record.target)
-        repositories = {target.head.repo_full_name}
+        target = target_of(record)
+        names = {target.head.repo_full_name}
         if target.base:
-            repositories.add(target.base.repo_full_name)
-        await asyncio.gather(*(self._github.repository(name, token=token) for name in repositories))
+            names.add(target.base.repo_full_name)
+        await asyncio.gather(*(self._github.repository(name, token=token) for name in names))

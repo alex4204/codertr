@@ -1,6 +1,5 @@
 import hashlib
 import secrets
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import TypeGuard
@@ -41,6 +40,13 @@ def unauthenticated() -> AuthError:
     return AuthError("unauthenticated", "Authentication is required")
 
 
+def decrypt(cipher: Fernet, ciphertext: bytes, error: AuthError) -> str:
+    try:
+        return cipher.decrypt(ciphertext).decode()
+    except InvalidToken:
+        raise error from None
+
+
 def is_well_formed_token(value: str | None) -> TypeGuard[str]:
     return (
         value is not None
@@ -64,28 +70,34 @@ class AuthService:
         cipher = self._require_cipher()
         state, verifier, nonce = (secrets.token_urlsafe(32) for _ in range(3))
         authorization_url = self._oauth.authorization_url(state, verifier)
-        if not await self._allow_start(ip):
-            raise AuthError("rate_limited", "Too many sign-in requests; try again later", 429)
-        attempt = GitHubOAuthAttempt(
-            state_hash=token_hash(state),
-            nonce_hash=token_hash(nonce),
-            pkce_verifier=cipher.encrypt(verifier.encode()),
-            # The Strict session cookie can be absent on the GitHub callback.
-            previous_session_hash=token_hash(previous_token) if previous_token else None,
-            expires_at=datetime.now(UTC) + timedelta(seconds=OAUTH_ATTEMPT_SECONDS),
-        )
+        await self._count_start(ip)
         async with self._transaction() as tx:
-            tx.auth.add_oauth_attempt(attempt)
+            tx.auth.add_oauth_attempt(
+                GitHubOAuthAttempt(
+                    state_hash=token_hash(state),
+                    nonce_hash=token_hash(nonce),
+                    pkce_verifier=cipher.encrypt(verifier.encode()),
+                    # The Strict session cookie can be absent on the GitHub callback.
+                    previous_session_hash=token_hash(previous_token) if previous_token else None,
+                    expires_at=datetime.now(UTC) + timedelta(seconds=OAUTH_ATTEMPT_SECONDS),
+                )
+            )
         return authorization_url, nonce
 
     async def complete(
         self, code: str | None, state: str, nonce: str | None
     ) -> tuple[str, Identity]:
         """Finish GitHub sign-in. Returns the new session token and its identity."""
-        attempt = await self._claim_attempt(state, nonce)
+        cipher = self._require_cipher()
+        if not is_well_formed_token(nonce):
+            raise invalid_attempt()
+        async with self._transaction() as tx:
+            attempt = await tx.auth.claim_oauth_attempt(token_hash(state), token_hash(nonce))
+        if attempt is None:
+            raise invalid_attempt()
         if code is None:
             raise AuthError("github_oauth_denied", "GitHub sign-in was cancelled", 400)
-        verifier = self._decrypt(attempt.pkce_verifier, invalid_attempt)
+        verifier = decrypt(cipher, attempt.pkce_verifier, invalid_attempt())
         requested_at = datetime.now(UTC)
         github_token = await self._oauth.exchange(code, verifier)
         profile = await self._oauth.user(github_token.access_token)
@@ -107,7 +119,7 @@ class AuthService:
                 Session(
                     token_hash=token_hash(raw_token),
                     user_id=user.id,
-                    github_token_ciphertext=self._require_cipher().encrypt(
+                    github_token_ciphertext=cipher.encrypt(
                         github_token.access_token.get_secret_value().encode()
                     ),
                     created_at=now,
@@ -124,7 +136,9 @@ class AuthService:
         if found is None:
             raise unauthenticated()
         session, user = found
-        github_token = self._decrypt(session.github_token_ciphertext, unauthenticated)
+        github_token = decrypt(
+            self._require_cipher(), session.github_token_ciphertext, unauthenticated()
+        )
         return Identity(user.id, user.github_login, session.expires_at, SecretStr(github_token))
 
     async def logout(self, raw_token: str | None) -> None:
@@ -140,32 +154,16 @@ class AuthService:
         async with self._transaction() as tx:
             await tx.auth.delete_expired()
 
-    async def _allow_start(self, ip: str) -> bool:
-        """Count this start in the caller's per-minute window. Committed even when refused."""
+    async def _count_start(self, ip: str) -> None:
+        """Count this start in the caller's per-minute window, committed even when refused."""
         window = int(datetime.now(UTC).timestamp()) // SIGN_IN_WINDOW_SECONDS
         window_ends = datetime.fromtimestamp((window + 1) * SIGN_IN_WINDOW_SECONDS, UTC)
         async with self._transaction() as tx:
             count = await tx.auth.increment_rate_limit(
                 f"github-start:{token_hash(ip)}:{window}", window_ends
             )
-        return count <= SIGN_IN_START_LIMIT
-
-    async def _claim_attempt(self, state: str, nonce: str | None) -> GitHubOAuthAttempt:
-        """Use up the sign-in attempt matching the callback's state and the browser's nonce."""
-        self._require_cipher()
-        if not is_well_formed_token(nonce):
-            raise invalid_attempt()
-        async with self._transaction() as tx:
-            attempt = await tx.auth.claim_oauth_attempt(token_hash(state), token_hash(nonce))
-        if attempt is None:
-            raise invalid_attempt()
-        return attempt
-
-    def _decrypt(self, ciphertext: bytes, failure: Callable[[], AuthError]) -> str:
-        try:
-            return self._require_cipher().decrypt(ciphertext).decode()
-        except InvalidToken:
-            raise failure() from None
+        if count > SIGN_IN_START_LIMIT:
+            raise AuthError("rate_limited", "Too many sign-in requests; try again later", 429)
 
     def _require_cipher(self) -> Fernet:
         if self._cipher is None:
