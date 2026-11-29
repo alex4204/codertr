@@ -25,7 +25,6 @@ from app.integrations.github.github_models import (
     TreeListing,
 )
 from app.repositories.reviews.reviews_map import ReviewRecord
-from app.repositories.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from app.services.reviews.reviews_models import (
     BranchRequest,
     CreateReview,
@@ -42,6 +41,7 @@ from app.services.reviews.reviews_models import (
     TranscriptTurn,
 )
 from app.services.reviews.reviews_prompt import instructions, tools
+from app.utils.transaction import Transaction, TransactionFactory
 
 CREATION_LEASE = timedelta(seconds=30)
 CREATION_RATE_WINDOW = timedelta(minutes=1)
@@ -96,12 +96,17 @@ def line_count(content: str) -> int:
 class ReviewService:
     def __init__(
         self,
-        uow: UnitOfWorkFactory,
+        transaction: TransactionFactory,
         github: GitHub,
         voice: ElevenLabsRealtime,
         settings: Settings,
     ) -> None:
-        self._uow, self._github, self._voice, self.settings = uow, github, voice, settings
+        self._transaction, self._github, self._voice, self.settings = (
+            transaction,
+            github,
+            voice,
+            settings,
+        )
 
     @property
     def available(self) -> bool:
@@ -139,10 +144,10 @@ class ReviewService:
     ) -> tuple[ReviewRecord, bool]:
         """Return the live review using `key` (False), or a new placeholder for it (True)."""
         payload = request.model_dump(mode="json")
-        async with self._uow() as uow:
-            await uow.reviews.lock_capacity_checks()
-            await uow.reviews.interrupt_overdue_calls(owner)
-            existing = await uow.reviews.lock_by_idempotency_key(owner, key)
+        async with self._transaction() as tx:
+            await tx.reviews.lock_capacity_checks()
+            await tx.reviews.interrupt_overdue_calls(owner)
+            existing = await tx.reviews.lock_by_idempotency_key(owner, key)
             if existing is not None and existing.expires_at > now():
                 if existing.request != payload:
                     raise ReviewError(
@@ -152,8 +157,8 @@ class ReviewService:
                     )
                 return existing, False
             if existing is not None:
-                await uow.reviews.delete(existing)
-            await self._check_creation_limits(uow, owner)
+                await tx.reviews.delete(existing)
+            await self._check_creation_limits(tx, owner)
             created_at = now()
             record = ReviewRecord(
                 id=uuid4(),
@@ -164,13 +169,13 @@ class ReviewService:
                 created_at=created_at,
                 expires_at=created_at + CREATION_LEASE,
             )
-            uow.reviews.add_creating(record)
+            tx.reviews.add_creating(record)
             return record, True
 
-    async def _check_creation_limits(self, uow: UnitOfWork, owner: UUID) -> None:
-        if await uow.reviews.count_unexpired() >= self.settings.session_capacity:
+    async def _check_creation_limits(self, tx: Transaction, owner: UUID) -> None:
+        if await tx.reviews.count_unexpired() >= self.settings.session_capacity:
             raise ReviewError("capacity_exceeded", "Review capacity reached", 429, 60)
-        everyone, own = await uow.reviews.count_creations_since(owner, now() - CREATION_RATE_WINDOW)
+        everyone, own = await tx.reviews.count_creations_since(owner, now() - CREATION_RATE_WINDOW)
         if (
             everyone >= self.settings.creations_per_minute
             or own >= self.settings.creations_per_owner_per_minute
@@ -183,8 +188,8 @@ class ReviewService:
         """Pin the GitHub target for a reserved review, or release the reservation on failure."""
         try:
             repo, target, comparison = await self._resolve_target(request, token=token)
-            async with self._uow() as uow:
-                record = await uow.reviews.lock(review_id)
+            async with self._transaction() as tx:
+                record = await tx.reviews.lock(review_id)
                 if record is None or record.expires_at <= now():
                     raise ReviewError("session_expired", "Review creation has expired", 410)
                 record.repo = repo.model_dump(mode="json")
@@ -203,10 +208,10 @@ class ReviewService:
     async def _release_reservation(self, review_id: UUID) -> None:
         # If this also fails, the reservation expires on its own after the lease.
         with suppress(Exception):
-            async with self._uow() as uow:
-                record = await uow.reviews.lock(review_id)
+            async with self._transaction() as tx:
+                record = await tx.reviews.lock(review_id)
                 if record is not None and record.state == "creating":
-                    await uow.reviews.delete(record)
+                    await tx.reviews.delete(record)
 
     async def _resolve_target(
         self, request: CreateReview, *, token: SecretStr
@@ -269,9 +274,9 @@ class ReviewService:
     # Reading
 
     async def list_for_owner(self, owner: UUID) -> list[Review]:
-        async with self._uow() as uow:
-            await uow.reviews.interrupt_overdue_calls(owner)
-            records = await uow.reviews.list_owned(owner)
+        async with self._transaction() as tx:
+            await tx.reviews.interrupt_overdue_calls(owner)
+            records = await tx.reviews.list_owned(owner)
         return [to_review(record) for record in records]
 
     async def get(self, review_id: UUID, owner: UUID) -> Review:
@@ -339,8 +344,8 @@ class ReviewService:
         review, connect_by = await self._begin_connecting(review_id, owner)
         credential = await self._issue_credential(review, owner)
         connect_until = await self._credential_expiry(review, owner, credential, connect_by)
-        async with self._uow() as uow:
-            record = await self._live(uow, review_id, owner, lock=True)
+        async with self._transaction() as tx:
+            record = await self._live(tx, review_id, owner, lock=True)
             if is_finished(record):
                 raise already_ended()
             record.connect_until = connect_until
@@ -348,8 +353,8 @@ class ReviewService:
             return to_review(record), credential
 
     async def mark_connected(self, review_id: UUID, owner: UUID) -> Review:
-        async with self._uow() as uow:
-            record = await self._live(uow, review_id, owner, lock=True)
+        async with self._transaction() as tx:
+            record = await self._live(tx, review_id, owner, lock=True)
             if record.state != "active":
                 self._check_awaiting_connection(record)
                 record.state = "active"
@@ -357,8 +362,8 @@ class ReviewService:
 
     async def end(self, review_id: UUID, owner: UUID, result: EndReview) -> Review:
         """Store the call's outcome. Ending a finished review again returns it unchanged."""
-        async with self._uow() as uow:
-            record = await self._live(uow, review_id, owner, lock=True)
+        async with self._transaction() as tx:
+            record = await self._live(tx, review_id, owner, lock=True)
             if not is_finished(record):
                 self._finish(record, result)
             return to_review(record)
@@ -369,8 +374,8 @@ class ReviewService:
         """Record code the viewer highlighted, validated against the pinned file."""
         reference = await self._build_reference(review_id, owner, highlight, token=token)
         payload = reference.model_dump(mode="json")
-        async with self._uow() as uow:
-            record = await self._live(uow, review_id, owner, lock=True)
+        async with self._transaction() as tx:
+            record = await self._live(tx, review_id, owner, lock=True)
             if payload not in record.references:
                 if is_finished(record):
                     raise already_ended()
@@ -381,24 +386,24 @@ class ReviewService:
 
     async def cleanup(self) -> None:
         """Delete expired reviews, interrupt overdue calls and drop old creation counts."""
-        async with self._uow() as uow:
-            await uow.reviews.lock_capacity_checks()
-            await uow.reviews.delete_expired()
-            await uow.reviews.interrupt_overdue_calls()
-            await uow.reviews.delete_creations_before(now() - CREATION_RATE_WINDOW)
+        async with self._transaction() as tx:
+            await tx.reviews.lock_capacity_checks()
+            await tx.reviews.delete_expired()
+            await tx.reviews.interrupt_overdue_calls()
+            await tx.reviews.delete_creations_before(now() - CREATION_RATE_WINDOW)
 
     async def _begin_connecting(self, review_id: UUID, owner: UUID) -> tuple[Review, datetime]:
         """Move a ready review to connecting, holding a call slot until the latest connect time."""
-        async with self._uow() as uow:
-            await uow.reviews.lock_capacity_checks()
-            record = await self._live(uow, review_id, owner, lock=True)
+        async with self._transaction() as tx:
+            await tx.reviews.lock_capacity_checks()
+            record = await self._live(tx, review_id, owner, lock=True)
             if record.state != "ready":
                 raise ReviewError("session_already_started", "Review cannot be started again", 409)
             if not self._voice.ready:
                 raise ReviewError(
                     "integration_unavailable", "ElevenLabs Realtime is not configured", 503
                 )
-            if await uow.reviews.count_reserved_call_slots() >= self.settings.concurrent_reviews:
+            if await tx.reviews.count_reserved_call_slots() >= self.settings.concurrent_reviews:
                 raise ReviewError("capacity_exceeded", "All review call slots are in use", 429, 60)
             started_at = now()
             connect_by = started_at + timedelta(
@@ -438,8 +443,8 @@ class ReviewService:
         return expiry
 
     async def _mark_start_failed(self, review_id: UUID, owner: UUID) -> None:
-        async with self._uow() as uow:
-            record = await self._live(uow, review_id, owner, lock=True)
+        async with self._transaction() as tx:
+            record = await self._live(tx, review_id, owner, lock=True)
             if not is_finished(record):
                 record.state = "failed"
                 record.ended_at = now()
@@ -495,16 +500,16 @@ class ReviewService:
 
     async def _read(self, review_id: UUID, owner: UUID) -> ReviewRecord:
         """Read the owner's live review without locking it."""
-        async with self._uow() as uow:
-            return await self._live(uow, review_id, owner)
+        async with self._transaction() as tx:
+            return await self._live(tx, review_id, owner)
 
     @staticmethod
     async def _live(
-        uow: UnitOfWork, review_id: UUID, owner: UUID, *, lock: bool = False
+        tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool = False
     ) -> ReviewRecord:
         """Return the owner's unexpired review, locking its row when it will be updated."""
-        await uow.reviews.interrupt_overdue_calls(owner)
-        find = uow.reviews.lock_owned if lock else uow.reviews.find_owned
+        await tx.reviews.interrupt_overdue_calls(owner)
+        find = tx.reviews.lock_owned if lock else tx.reviews.find_owned
         record = await find(review_id, owner)
         if record is None:
             raise ReviewError("review_not_found", "Review not found", 404)

@@ -12,8 +12,8 @@ from pydantic import SecretStr
 from app.config import Settings
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.repositories.auth.auth_map import GitHubOAuthAttempt, Session
-from app.repositories.unit_of_work import UnitOfWorkFactory
 from app.services.auth.auth_errors import AuthError
+from app.utils.transaction import TransactionFactory
 
 OAUTH_ATTEMPT_SECONDS = 300
 SIGN_IN_WINDOW_SECONDS = 60
@@ -50,8 +50,10 @@ def is_well_formed_token(value: str | None) -> TypeGuard[str]:
 
 
 class AuthService:
-    def __init__(self, uow: UnitOfWorkFactory, settings: Settings, oauth: GitHubOAuth) -> None:
-        self._uow, self.settings, self._oauth = uow, settings, oauth
+    def __init__(
+        self, transaction: TransactionFactory, settings: Settings, oauth: GitHubOAuth
+    ) -> None:
+        self._transaction, self.settings, self._oauth = transaction, settings, oauth
         key = settings.github_token_encryption_key
         self._cipher = Fernet(key.get_secret_value()) if key else None
 
@@ -70,8 +72,8 @@ class AuthService:
             previous_session_hash=token_hash(previous_token) if previous_token else None,
             expires_at=datetime.now(UTC) + timedelta(seconds=OAUTH_ATTEMPT_SECONDS),
         )
-        async with self._uow() as uow:
-            uow.auth.add_oauth_attempt(attempt)
+        async with self._transaction() as tx:
+            tx.auth.add_oauth_attempt(attempt)
         return authorization_url, nonce
 
     async def complete(
@@ -93,13 +95,13 @@ class AuthService:
         if expires_at <= now:
             raise AuthError("github_oauth_failed", "GitHub returned an expired credential", 502)
         raw_token = secrets.token_urlsafe(32)
-        async with self._uow() as uow:
-            user = await uow.auth.upsert_github_user(profile.id, profile.login)
+        async with self._transaction() as tx:
+            user = await tx.auth.upsert_github_user(profile.id, profile.login)
             if user.disabled_at is not None:
                 raise unauthenticated()
             if attempt.previous_session_hash:
-                await uow.auth.delete_session(attempt.previous_session_hash)
-            uow.auth.add_session(
+                await tx.auth.delete_session(attempt.previous_session_hash)
+            tx.auth.add_session(
                 Session(
                     token_hash=token_hash(raw_token),
                     user_id=user.id,
@@ -115,8 +117,8 @@ class AuthService:
     async def authenticate(self, raw_token: str | None) -> Identity:
         if not is_well_formed_token(raw_token):
             raise unauthenticated()
-        async with self._uow() as uow:
-            found = await uow.auth.find_active_session(token_hash(raw_token))
+        async with self._transaction() as tx:
+            found = await tx.auth.find_active_session(token_hash(raw_token))
         if found is None:
             raise unauthenticated()
         session, user = found
@@ -125,23 +127,23 @@ class AuthService:
 
     async def logout(self, raw_token: str | None) -> None:
         if raw_token:
-            async with self._uow() as uow:
-                await uow.auth.delete_session(token_hash(raw_token))
+            async with self._transaction() as tx:
+                await tx.auth.delete_session(token_hash(raw_token))
 
     async def logout_all(self, user_id: UUID) -> None:
-        async with self._uow() as uow:
-            await uow.auth.delete_user_sessions(user_id)
+        async with self._transaction() as tx:
+            await tx.auth.delete_user_sessions(user_id)
 
     async def cleanup(self) -> None:
-        async with self._uow() as uow:
-            await uow.auth.delete_expired()
+        async with self._transaction() as tx:
+            await tx.auth.delete_expired()
 
     async def _allow_start(self, ip: str) -> bool:
         """Count this start in the caller's per-minute window. Committed even when refused."""
         window = int(datetime.now(UTC).timestamp()) // SIGN_IN_WINDOW_SECONDS
         window_ends = datetime.fromtimestamp((window + 1) * SIGN_IN_WINDOW_SECONDS, UTC)
-        async with self._uow() as uow:
-            count = await uow.auth.increment_rate_limit(
+        async with self._transaction() as tx:
+            count = await tx.auth.increment_rate_limit(
                 f"github-start:{token_hash(ip)}:{window}", window_ends
             )
         return count <= SIGN_IN_START_LIMIT
@@ -151,8 +153,8 @@ class AuthService:
         self._require_cipher()
         if not is_well_formed_token(nonce):
             raise invalid_attempt()
-        async with self._uow() as uow:
-            attempt = await uow.auth.claim_oauth_attempt(token_hash(state), token_hash(nonce))
+        async with self._transaction() as tx:
+            attempt = await tx.auth.claim_oauth_attempt(token_hash(state), token_hash(nonce))
         if attempt is None:
             raise invalid_attempt()
         return attempt

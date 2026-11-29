@@ -7,8 +7,8 @@ import httpx
 from app.config import Settings
 from app.database import Database
 from app.integrations.github.github_oauth import GitHubOAuth
-from app.repositories.unit_of_work import unit_of_work_factory
 from app.services.auth.auth import AuthService
+from app.utils.transaction import transaction_factory
 
 
 async def main() -> None:
@@ -17,7 +17,7 @@ async def main() -> None:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             oauth = GitHubOAuth(client, settings)
-            await AuthService(unit_of_work_factory(database), settings, oauth).cleanup()
+            await AuthService(transaction_factory(database), settings, oauth).cleanup()
     finally:
         await database.close()
 

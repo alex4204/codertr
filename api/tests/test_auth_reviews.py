@@ -16,11 +16,11 @@ from app.database import Database
 from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.main import create_app
-from app.repositories.unit_of_work import unit_of_work_factory
 from app.services.auth.auth import AuthService, Identity
 from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import BranchRequest, ReviewError
+from app.utils.transaction import transaction_factory
 
 HEAD = "a" * 40
 BASE = "b" * 40
@@ -424,7 +424,7 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
 
             def reviews(database):
                 return ReviewService(
-                    unit_of_work_factory(database),
+                    transaction_factory(database),
                     GitHub(client),
                     ElevenLabsRealtime(
                         settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=client)
@@ -565,7 +565,7 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
                 from elevenlabs import AsyncElevenLabs
 
                 await ReviewService(
-                    unit_of_work_factory(database),
+                    transaction_factory(database),
                     GitHub(http),
                     ElevenLabsRealtime(
                         settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=http)

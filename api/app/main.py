@@ -15,13 +15,13 @@ from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
-from app.repositories.unit_of_work import unit_of_work_factory
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
 from app.services.reviews.reviews import ReviewService
 from app.utils.requests import register_request_logging
 from app.utils.responses import register_exception_handlers
+from app.utils.transaction import transaction_factory
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +62,15 @@ def create_healthy_app(
     """Build the full application after validating required configuration."""
     client = httpx.AsyncClient(timeout=10.0, transport=transport)
     database = Database(config)
-    uow = unit_of_work_factory(database)
-    auth = AuthService(uow, config, GitHubOAuth(client, config))
+    transaction = transaction_factory(database)
+    auth = AuthService(transaction, config, GitHubOAuth(client, config))
     elevenlabs = AsyncElevenLabs(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
-    reviews = ReviewService(uow, GitHub(client), ElevenLabsRealtime(config, elevenlabs), config)
+    reviews = ReviewService(
+        transaction, GitHub(client), ElevenLabsRealtime(config, elevenlabs), config
+    )
 
     async def cleanup_sessions() -> None:
         while True:
