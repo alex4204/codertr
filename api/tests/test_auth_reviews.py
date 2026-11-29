@@ -16,7 +16,7 @@ from app.database import Database
 from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.main import create_app
-from app.repositories.reviews.reviews_repository import ReviewRepository
+from app.repositories.unit_of_work import unit_of_work_factory
 from app.services.auth.auth import AuthService, Identity
 from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews import ReviewService
@@ -424,11 +424,11 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
 
             def reviews(database):
                 return ReviewService(
+                    unit_of_work_factory(database),
                     GitHub(client),
                     ElevenLabsRealtime(
                         settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=client)
                     ),
-                    ReviewRepository(database),
                     settings,
                 )
 
@@ -565,11 +565,11 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
                 from elevenlabs import AsyncElevenLabs
 
                 await ReviewService(
+                    unit_of_work_factory(database),
                     GitHub(http),
                     ElevenLabsRealtime(
                         settings, AsyncElevenLabs(api_key="eleven-key", httpx_client=http)
                     ),
-                    ReviewRepository(database),
                     settings,
                 ).cleanup()
         finally:
@@ -592,5 +592,5 @@ def test_review_requires_configured_database(stub_identity, provider):
         browser.cookies.set("__Host-session_id", "one")
         response = create(browser)
     assert response.status_code == 503
-    assert response.json()["error"]["code"] == "review_storage_unavailable"
+    assert response.json()["error"]["code"] == "storage_unavailable"
     assert not provider.requests

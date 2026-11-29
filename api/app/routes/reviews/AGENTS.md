@@ -117,7 +117,7 @@ Search caveat: GitHub code search indexes default branches only and allows about
 
 ## Error codes
 
-- **Access and integrations:** `unauthenticated`, `rate_limited`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `review_storage_unavailable` (503).
+- **Access and integrations:** `unauthenticated`, `rate_limited`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `storage_unavailable` (503, the database is unavailable).
 - **Targets:** `invalid_repo_url` and `invalid_pull_request_url` (422), `repo_not_found` (also for private repos, so existence is not leaked), `ref_not_found` and `pull_request_not_found` (404), `comparison_unavailable` (409).
 - **Reviews:** `review_not_found`, `session_expired`, `capacity_exceeded`, `idempotency_conflict`, `review_creating` (409; retry with the same key), `session_already_started`, `invalid_session_state`.
 - **Reads and payloads:** `invalid_path`, `path_not_found`, `binary_file`, `file_too_large`, `tree_incomplete`, `invalid_line_range`, `payload_too_large`.

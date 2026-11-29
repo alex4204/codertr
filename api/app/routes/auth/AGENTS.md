@@ -38,6 +38,8 @@ Neither sets Domain. Production cookies are Secure. Relay attributes exactly as 
 - `github_oauth_denied` (400): the user cancelled on GitHub.
 - `github_oauth_failed` (502): GitHub sign-in failed.
 - `rate_limited` (429, with `Retry-After`): throttled starts.
+- `auth_unavailable` (503): GitHub sign-in is not configured.
+- `storage_unavailable` (503): the database is unavailable. Every endpoint can return it.
 - `github_reauthorization_required` (401): returned by review GitHub calls. Offer the sign-in action directly, even if the local session can still show stored results.
 
 ## Settings

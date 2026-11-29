@@ -8,16 +8,13 @@ from sqlalchemy.orm import DeclarativeBase
 
 from app.config import Settings
 
-# Services pass this session from a repository transaction back into repository methods.
-Transaction = AsyncSession
-
 
 class Base(DeclarativeBase):
     pass
 
 
 class StorageUnavailable(Exception):
-    """The database is unconfigured or unreachable. Services translate it into their own error."""
+    """The database is unconfigured or unreachable. Handled once, in utils/responses.py."""
 
 
 class Database:

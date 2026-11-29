@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
 
+from app.database import StorageUnavailable
 from app.integrations.github.github_models import GitHubError
 from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews_models import ReviewError
@@ -59,6 +60,12 @@ def register_exception_handlers(app: FastAPI) -> None:
         response.headers["Cache-Control"] = "no-store"
         if exc.status == 429:
             response.headers["Retry-After"] = "60"
+        return response
+
+    @app.exception_handler(StorageUnavailable)
+    async def handle_storage_unavailable(request: Request, exc: StorageUnavailable) -> JSONResponse:
+        response = error_response(503, "storage_unavailable", "Storage is temporarily unavailable")
+        response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(HTTPException)

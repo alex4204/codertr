@@ -10,19 +10,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
 from app.config import Settings, get_settings
-from app.database import Database
+from app.database import Database, StorageUnavailable
 from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
-from app.repositories.auth.auth_repository import AuthRepository
-from app.repositories.reviews.reviews_repository import ReviewRepository
+from app.repositories.unit_of_work import unit_of_work_factory
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
-from app.services.auth.auth_errors import AuthError
 from app.services.reviews.reviews import ReviewService
-from app.services.reviews.reviews_models import ReviewError
 from app.utils.requests import register_request_logging
 from app.utils.responses import register_exception_handlers
 
@@ -65,17 +62,13 @@ def create_healthy_app(
     """Build the full application after validating required configuration."""
     client = httpx.AsyncClient(timeout=10.0, transport=transport)
     database = Database(config)
-    auth = AuthService(AuthRepository(database), config, GitHubOAuth(client, config))
+    uow = unit_of_work_factory(database)
+    auth = AuthService(uow, config, GitHubOAuth(client, config))
     elevenlabs = AsyncElevenLabs(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
-    reviews = ReviewService(
-        GitHub(client),
-        ElevenLabsRealtime(config, elevenlabs),
-        ReviewRepository(database),
-        config,
-    )
+    reviews = ReviewService(uow, GitHub(client), ElevenLabsRealtime(config, elevenlabs), config)
 
     async def cleanup_sessions() -> None:
         while True:
@@ -83,12 +76,9 @@ def create_healthy_app(
             if database.engine is not None:
                 try:
                     await auth.cleanup()
-                except AuthError as exc:
-                    logger.warning("Auth cleanup unavailable code=%s", exc.code)
-                try:
                     await reviews.cleanup()
-                except ReviewError as exc:
-                    logger.warning("Review cleanup unavailable code=%s", exc.code)
+                except StorageUnavailable:
+                    logger.warning("Cleanup skipped: storage unavailable")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[AppServices, None]:
