@@ -8,8 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.config import Settings
-from app.database import Database
-from app.services.auth.auth_errors import AuthError
+from app.database import Database, StorageUnavailable
 from app.services.reviews.reviews_models import CreateReview, ReviewError
 from app.services.reviews.reviews_records import ReviewCreation, ReviewRecord
 
@@ -25,7 +24,7 @@ class ReviewStore:
         try:
             async with self.database.transaction() as db:
                 yield db
-        except AuthError:
+        except StorageUnavailable:
             raise ReviewError(
                 "review_storage_unavailable", "Review storage is temporarily unavailable", 503
             ) from None

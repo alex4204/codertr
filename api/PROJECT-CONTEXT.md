@@ -19,7 +19,7 @@ FastAPI owns access control, business logic and provider integrations for CodeRT
 - Successful `data` must be a Pydantic object DTO; wrap collections in named fields (for example `SearchResponse.matches`), never return a bare list. Success always has `error: null`; failure always has `data: null`.
 - Raise `ApiException` at HTTP boundaries for expected application failures, using stable semantic codes such as `review_not_found` or `github_unavailable`. Do not use codes such as `http_404` or parse message text. Keep response models and documented errors accurate in OpenAPI.
 - Use validated environment settings with unprefixed names (APP_NAME, CORS_ORIGINS, ELEVENLABS_API_KEY, etc.) from this project's own `.env`. Do not add an application-wide environment prefix. Never embed credentials. Keep CORS origins explicit.
-- Authentication uses opaque DB session cookies through app/auth.py, SQLAlchemy/asyncpg and Alembic in the auth schema. Never reintroduce JWT/JWKS or treat a cookie value as a user ID. Service credentials remain server-side.
+- Authentication uses opaque DB session cookies through app/auth.py, `AuthService` and `AuthRepository` (tables in `app/repositories/auth/auth_map.py`), with SQLAlchemy/asyncpg and Alembic in the auth schema. Never reintroduce JWT/JWKS or treat a cookie value as a user ID. Service credentials remain server-side.
 
 ## Development environment
 

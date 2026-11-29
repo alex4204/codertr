@@ -1,20 +1,19 @@
 import hashlib
 import secrets
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import SecretStr
-from sqlalchemy import delete, select
-from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.database import Database
+from app.database import StorageUnavailable, Transaction
 from app.integrations.github.github_oauth import GitHubOAuth
+from app.repositories.auth.auth_repository import AuthRepository
 from app.services.auth.auth_errors import AuthError
-from app.services.auth.auth_models import GitHubOAuthAttempt, RateLimit, Session, User
 
 OAUTH_ATTEMPT_SECONDS = 300
 SIGN_IN_WINDOW_SECONDS = 60
@@ -34,51 +33,51 @@ def token_hash(value: str) -> str:
 
 
 class AuthService:
-    def __init__(self, database: Database, settings: Settings, oauth: GitHubOAuth) -> None:
-        self.database, self.settings, self._oauth = database, settings, oauth
+    def __init__(self, repository: AuthRepository, settings: Settings, oauth: GitHubOAuth) -> None:
+        self._repository, self.settings, self._oauth = repository, settings, oauth
         key = settings.github_token_encryption_key
         self._cipher = Fernet(key.get_secret_value()) if key else None
+
+    @asynccontextmanager
+    async def _transaction(self) -> AsyncGenerator[Transaction, None]:
+        try:
+            async with self._repository.transaction() as db:
+                yield db
+        except StorageUnavailable:
+            raise AuthError(
+                "auth_unavailable", "Authentication is temporarily unavailable", 503
+            ) from None
 
     def _require_cipher(self) -> Fernet:
         if self._cipher is None:
             raise AuthError("auth_unavailable", "GitHub sign-in is not configured", 503)
         return self._cipher
 
-    async def _allow_start(self, db: AsyncSession, ip: str, now: datetime) -> bool:
+    async def _allow_start(self, db: Transaction, ip: str, now: datetime) -> bool:
         window = int(now.timestamp()) // SIGN_IN_WINDOW_SECONDS
-        statement = (
-            insert(RateLimit)
-            .values(
-                key=f"github-start:{token_hash(ip)}:{window}",
-                count=1,
-                expires_at=datetime.fromtimestamp((window + 1) * SIGN_IN_WINDOW_SECONDS, UTC),
-            )
-            .on_conflict_do_update(
-                index_elements=[RateLimit.key], set_={"count": RateLimit.count + 1}
-            )
-            .returning(RateLimit.count)
+        count = await self._repository.increment_rate_limit(
+            db,
+            f"github-start:{token_hash(ip)}:{window}",
+            datetime.fromtimestamp((window + 1) * SIGN_IN_WINDOW_SECONDS, UTC),
         )
-        return (await db.execute(statement)).scalar_one() <= SIGN_IN_START_LIMIT
+        return count <= SIGN_IN_START_LIMIT
 
     async def start(self, ip: str, previous_token: str | None) -> tuple[str, str]:
         cipher = self._require_cipher()
         state, verifier, nonce = (secrets.token_urlsafe(32) for _ in range(3))
         authorization_url = self._oauth.authorization_url(state, verifier)
         now = datetime.now(UTC)
-        async with self.database.transaction() as db:
+        async with self._transaction() as db:
             allowed = await self._allow_start(db, ip, now)
             if allowed:
-                db.add(
-                    GitHubOAuthAttempt(
-                        state_hash=token_hash(state),
-                        nonce_hash=token_hash(nonce),
-                        pkce_verifier=cipher.encrypt(verifier.encode()),
-                        # The Strict session cookie can be absent on the GitHub callback.
-                        previous_session_hash=token_hash(previous_token)
-                        if previous_token
-                        else None,
-                        expires_at=now + timedelta(seconds=OAUTH_ATTEMPT_SECONDS),
-                    )
+                self._repository.add_oauth_attempt(
+                    db,
+                    state_hash=token_hash(state),
+                    nonce_hash=token_hash(nonce),
+                    pkce_verifier=cipher.encrypt(verifier.encode()),
+                    # The Strict session cookie can be absent on the GitHub callback.
+                    previous_session_hash=token_hash(previous_token) if previous_token else None,
+                    expires_at=now + timedelta(seconds=OAUTH_ATTEMPT_SECONDS),
                 )
         if not allowed:
             raise AuthError("rate_limited", "Too many sign-in requests; try again later", 429)
@@ -90,21 +89,10 @@ class AuthService:
         cipher = self._require_cipher()
         if not nonce or len(nonce) != 43:
             raise AuthError("invalid_oauth_attempt", "GitHub sign-in is invalid or expired", 400)
-        async with self.database.transaction() as db:
-            # The matched attempt can be claimed once, including across API workers.
-            attempt = (
-                await db.execute(
-                    delete(GitHubOAuthAttempt)
-                    .where(
-                        GitHubOAuthAttempt.state_hash == token_hash(state),
-                        GitHubOAuthAttempt.nonce_hash == token_hash(nonce),
-                        GitHubOAuthAttempt.expires_at > datetime.now(UTC),
-                    )
-                    .returning(
-                        GitHubOAuthAttempt.pkce_verifier, GitHubOAuthAttempt.previous_session_hash
-                    )
-                )
-            ).first()
+        async with self._transaction() as db:
+            attempt = await self._repository.claim_oauth_attempt(
+                db, token_hash(state), token_hash(nonce), datetime.now(UTC)
+            )
         if attempt is None:
             raise AuthError("invalid_oauth_attempt", "GitHub sign-in is invalid or expired", 400)
         if code is None:
@@ -126,41 +114,23 @@ class AuthService:
         if expiry <= now:
             raise AuthError("github_oauth_failed", "GitHub returned an expired credential", 502)
         raw_token = secrets.token_urlsafe(32)
-        async with self.database.transaction() as db:
-            user_id, disabled_at = (
-                await db.execute(
-                    insert(User)
-                    .values(
-                        id=uuid4(),
-                        github_user_id=profile.id,
-                        github_login=profile.login,
-                        created_at=now,
-                    )
-                    .on_conflict_do_update(
-                        index_elements=[User.github_user_id],
-                        set_={"github_login": profile.login},
-                    )
-                    .returning(User.id, User.disabled_at)
-                )
-            ).one()
-            if disabled_at is not None:
+        async with self._transaction() as db:
+            user = await self._repository.upsert_github_user(db, profile.id, profile.login, now)
+            if user.disabled_at is not None:
                 raise AuthError("unauthenticated", "Authentication is required")
             if attempt.previous_session_hash:
-                await db.execute(
-                    delete(Session).where(Session.token_hash == attempt.previous_session_hash)
-                )
-            db.add(
-                Session(
-                    token_hash=token_hash(raw_token),
-                    user_id=user_id,
-                    github_token_ciphertext=cipher.encrypt(
-                        token.access_token.get_secret_value().encode()
-                    ),
-                    created_at=now,
-                    expires_at=expiry,
-                )
+                await self._repository.delete_session(db, attempt.previous_session_hash)
+            self._repository.add_session(
+                db,
+                token_hash=token_hash(raw_token),
+                user_id=user.id,
+                github_token_ciphertext=cipher.encrypt(
+                    token.access_token.get_secret_value().encode()
+                ),
+                created_at=now,
+                expires_at=expiry,
             )
-        return raw_token, Identity(user_id, profile.login, expiry, token.access_token)
+        return raw_token, Identity(user.id, profile.login, expiry, token.access_token)
 
     async def authenticate(self, raw_token: str | None) -> Identity:
         if (
@@ -169,21 +139,13 @@ class AuthService:
             or not all(c.isascii() and (c.isalnum() or c in "-_") for c in raw_token)
         ):
             raise AuthError("unauthenticated", "Authentication is required")
-        async with self.database.transaction() as db:
-            row = (
-                await db.execute(
-                    select(Session, User)
-                    .join(User)
-                    .where(
-                        Session.token_hash == token_hash(raw_token),
-                        Session.expires_at > datetime.now(UTC),
-                        User.disabled_at.is_(None),
-                    )
-                )
-            ).first()
-        if row is None:
+        async with self._transaction() as db:
+            found = await self._repository.find_active_session(
+                db, token_hash(raw_token), datetime.now(UTC)
+            )
+        if found is None:
             raise AuthError("unauthenticated", "Authentication is required")
-        session, user = row
+        session, user = found
         try:
             token = SecretStr(
                 self._require_cipher().decrypt(session.github_token_ciphertext).decode()
@@ -194,15 +156,13 @@ class AuthService:
 
     async def logout(self, raw_token: str | None) -> None:
         if raw_token:
-            async with self.database.transaction() as db:
-                await db.execute(delete(Session).where(Session.token_hash == token_hash(raw_token)))
+            async with self._transaction() as db:
+                await self._repository.delete_session(db, token_hash(raw_token))
 
     async def logout_all(self, user_id: UUID) -> None:
-        async with self.database.transaction() as db:
-            await db.execute(delete(Session).where(Session.user_id == user_id))
+        async with self._transaction() as db:
+            await self._repository.delete_user_sessions(db, user_id)
 
     async def cleanup(self) -> None:
-        now = datetime.now(UTC)
-        async with self.database.transaction() as db:
-            for model in (Session, GitHubOAuthAttempt, RateLimit):
-                await db.execute(delete(model).where(model.expires_at <= now))
+        async with self._transaction() as db:
+            await self._repository.delete_expired(db, datetime.now(UTC))

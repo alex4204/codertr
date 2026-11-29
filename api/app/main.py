@@ -15,6 +15,7 @@ from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
+from app.repositories.auth.auth_repository import AuthRepository
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
@@ -64,7 +65,7 @@ def create_healthy_app(
     """Build the full application after validating required configuration."""
     client = httpx.AsyncClient(timeout=10.0, transport=transport)
     database = Database(config)
-    auth = AuthService(database, config, GitHubOAuth(client, config))
+    auth = AuthService(AuthRepository(database), config, GitHubOAuth(client, config))
     elevenlabs = AsyncElevenLabs(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,

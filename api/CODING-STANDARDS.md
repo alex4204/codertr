@@ -13,6 +13,9 @@ Prefer straightforward, cohesive modules and explicit dependencies. Do not copy 
 - Use a module-level `APIRouter` and decorate module-level endpoint functions, as in the health router.
 - `routes/router.py` is the exception: keep this router aggregator directly in `routes/`, without its own subfolder.
 - Every service has a matching subfolder: `services/<name>/<name>.py`. Name the primary business service class in PascalCase with a `Service` suffix, such as `AuthService` or `ReviewService`. Put service-specific supporting modules in that folder as needed.
+- Put database access in `app/repositories/<name>/`: mapped tables in `<name>_map.py` and queries in `<name>_repository.py` (for example `AuthRepository`). Only repositories, `app/database.py` and migrations import SQLAlchemy.
+- Repositories never import from `services/` and make no business decisions. Name each method for what it does to the data, such as `find_active_session`, `lock_owned_review` or `delete_expired`. Return mapped rows or plain values.
+- The service owns each transaction. It opens `repository.transaction()`, passes the yielded `Transaction` to repository methods and may update fields on the rows they return. `Database` raises `StorageUnavailable`; each service translates it into its own error code in one private `_transaction()` helper.
 - Put external provider clients and their payload models in `app/integrations/<provider>/`. The same convention applies whether a client uses HTTP directly or a provider SDK.
 - Services must not contain HTTP routers or depend on FastAPI's `HTTPException`; routes translate known service failures into HTTP responses.
 - Add integration clients, persistence modules, and migrations only when needed. Do not build generic repository/service base classes or empty layers.

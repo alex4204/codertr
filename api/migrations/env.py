@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from app.config import Settings
 from app.database import Base, Database
-from app.services.auth import auth_models  # noqa: F401
+from app.repositories.auth import auth_map  # noqa: F401
 from app.services.reviews import reviews_records  # noqa: F401
 
 

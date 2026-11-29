@@ -7,11 +7,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import Settings
-from app.services.auth.auth_errors import AuthError
+
+# Services pass this session from a repository transaction back into repository methods.
+Transaction = AsyncSession
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class StorageUnavailable(Exception):
+    """The database is unconfigured or unreachable. Services translate it into their own error."""
 
 
 class Database:
@@ -38,14 +44,12 @@ class Database:
     @asynccontextmanager
     async def transaction(self) -> AsyncGenerator[AsyncSession, None]:
         if self.engine is None:
-            raise AuthError("auth_unavailable", "Authentication is not configured", 503)
+            raise StorageUnavailable("Database is not configured")
         try:
             async with self.sessions.begin() as session:
                 yield session
         except (SQLAlchemyError, OSError, TimeoutError):
-            raise AuthError(
-                "auth_unavailable", "Authentication is temporarily unavailable", 503
-            ) from None
+            raise StorageUnavailable("Database is temporarily unavailable") from None
 
     async def close(self) -> None:
         if self.engine is not None:

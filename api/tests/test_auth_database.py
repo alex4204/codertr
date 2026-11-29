@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from app.database import Database
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.main import create_app
+from app.repositories.auth.auth_repository import AuthRepository
 from app.services.auth.auth import AuthService, token_hash
 from app.services.auth.auth_errors import AuthError
 from tests.test_auth import HEADERS
@@ -249,7 +250,8 @@ def test_claims_oauth_attempt_once_across_database_connections(settings, provide
         try:
             async with httpx.AsyncClient(transport=httpx.MockTransport(provider.handle)) as client:
                 services = [
-                    AuthService(db, settings, GitHubOAuth(client, settings)) for db in databases
+                    AuthService(AuthRepository(db), settings, GitHubOAuth(client, settings))
+                    for db in databases
                 ]
                 url, nonce = await services[0].start("127.0.0.1", None)
                 state = parse_qs(urlsplit(url).query)["state"][0]
@@ -318,7 +320,8 @@ def test_expiry_disabled_accounts_and_cleanup(browser, provider, settings, postg
         database = Database(settings)
         try:
             async with httpx.AsyncClient() as client:
-                await AuthService(database, settings, GitHubOAuth(client, settings)).cleanup()
+                oauth = GitHubOAuth(client, settings)
+                await AuthService(AuthRepository(database), settings, oauth).cleanup()
         finally:
             await database.close()
 
