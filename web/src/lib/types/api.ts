@@ -2,11 +2,13 @@ import { z } from "zod";
 
 // Schemas
 
-// retryAfter is not in the JSON: apiFetch adds it from a Retry-After header
-// (seconds to wait), for example on a 429.
+// status and retryAfter are not in the JSON: apiFetch adds them from the
+// response (its HTTP status, and a Retry-After header in seconds, for example
+// on a 429), so a Route Handler can pass the status on to the browser.
 const apiErrorSchema = z.object({
     code: z.string(),
     message: z.string(),
+    status: z.number().optional(),
     retryAfter: z.number().optional(),
 });
 

@@ -1,9 +1,6 @@
 import { githubCallbackSchema } from "@/lib/types/auth";
+import { appOrigin } from "@/services/api/app-origin";
 import { completeGithubSignIn } from "@/services/auth/auth";
-
-// The app's own origin, sent to FastAPI as the callback's Origin. It must be
-// one of FastAPI's CORS_ORIGINS.
-const appOrigin = process.env.APP_ORIGIN || "http://localhost:3000";
 
 // GitHub sends the visitor here after they approve or cancel. A redirect would
 // keep this a cross-site navigation, and the browser would then hold back the

@@ -15,10 +15,12 @@ const baseUrl = process.env.API_BASE_URL || "http://127.0.0.1:8080";
 // this fixed marker header.
 const requestedWith = "codertr-web";
 
+// FastAPI couldn't be reached or answered with something that isn't the
+// envelope: a bad gateway, from the browser's point of view.
 const failure = (code: string, message: string): ApiResponse<never> => ({
     success: false,
     data: null,
-    error: { code, message },
+    error: { code, message, status: 502 },
 });
 
 // The visitor's IP, for FastAPI's per-visitor limits: FastAPI only sees this
@@ -113,13 +115,21 @@ const apiFetch = async <T>(
 
     if (relay) await relayCookies(response);
     const body: ApiResponse<T> | null = await response.json().catch(() => null);
-    // A rate-limited (429) response says how long to wait in its Retry-After
-    // header, in seconds; it is added to the error so callers can count down.
+    // A failure keeps its HTTP status, and a rate-limited (429) response says
+    // how long to wait in its Retry-After header, in seconds; both are added to
+    // the error so callers can pass the status on or count down.
     const retryAfter = Number(response.headers.get("retry-after"));
     return typeof body?.success === "boolean"
-        ? body.success || !(retryAfter > 0)
+        ? body.success
             ? body
-            : { ...body, error: { ...body.error, retryAfter } }
+            : {
+                  ...body,
+                  error: {
+                      ...body.error,
+                      status: response.status,
+                      ...(retryAfter > 0 && { retryAfter }),
+                  },
+              }
         : failure(
               "invalid_response",
               "The service returned an unexpected response. Please try again.",

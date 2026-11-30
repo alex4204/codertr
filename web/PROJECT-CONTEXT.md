@@ -55,7 +55,7 @@ These add to the layout in the coding standards.
 - Three modes, one form: whole repo (`repo_url`), branch (`repo_url`, `head_branch`, optional `base_branch`) and pull request (`pull_request_url`). The API pins every revision at creation and owns all URL and branch rules.
 - Starting a review issues a paid Realtime session: never call it automatically or retry it. On end, navigation, disconnect or failure, close the provider socket and release the microphone.
 - The microphone check is local only and must never start a cloud call; it always releases its tracks.
-- The browser reaches FastAPI during a call (agent tools, results polling) through Next.js Route Handlers that forward the session cookie and check `Origin` on anything that is not a GET. It never calls FastAPI directly.
+- The browser reaches a review's endpoints (viewer reads, agent tools, the call's writes, results polling) through one Route Handler, `src/app/api/reviews/[id]/[...path]/route.ts`. It forwards only a fixed list of paths (reads `tree`, `file`, `search`, `changes`, `diff`, `results` by GET; writes `start`, `connected`, `end`, `references` by POST), refuses writes whose `Origin` isn't `APP_ORIGIN`, and returns FastAPI's envelope with its status and `Retry-After`. It is a Route Handler rather than server actions because those run one at a time. The proxy lets `/api/` through so a signed-out fetch gets FastAPI's `unauthenticated` instead of a redirect. Add an endpoint to the list rather than adding another handler. The browser never calls FastAPI directly.
 
 ## Look
 

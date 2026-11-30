@@ -30,7 +30,7 @@ describe("apiFetch", () => {
         });
     });
 
-    test("returns the API's error envelope without throwing", async () => {
+    test("returns the API's error envelope with its status, without throwing", async () => {
         const error = {
             code: "review_not_found",
             message: "Review not found.",
@@ -44,7 +44,7 @@ describe("apiFetch", () => {
         await expect(apiFetch("/reviews")).resolves.toEqual({
             success: false,
             data: null,
-            error,
+            error: { ...error, status: 404 },
         });
     });
 
@@ -56,11 +56,14 @@ describe("apiFetch", () => {
                 { status: 429, headers: { "Retry-After": retryAfter } },
             );
         respondWith(limited("60"));
-        expect(await apiFetch("/auth/otp/request")).toMatchObject({
+        expect(await apiFetch("/auth/github/start")).toMatchObject({
             error: { ...error, retryAfter: 60 },
         });
         respondWith(limited("soon"));
-        expect((await apiFetch("/auth/otp/request")).error).toEqual(error);
+        expect((await apiFetch("/auth/github/start")).error).toEqual({
+            ...error,
+            status: 429,
+        });
     });
 
     test("reports network failures in the same shape", async () => {

@@ -6,13 +6,18 @@ import { sessionCookieNames } from "@/lib/utils/auth/session-cookie";
 // callback arrives before there is a session.
 const publicPaths = new Set(["/", "/login", "/auth/github/callback"]);
 
+// The browser's fetches to /api/… get FastAPI's own `unauthenticated` answer
+// instead of a redirect to an HTML page they can't use.
+const isApiPath = (pathname: string) => pathname.startsWith("/api/");
+
 // Sends visitors without a session cookie to the sign-in page. This only
 // checks that the cookie exists (cheap, optimistic: the proxy also runs for
 // prefetches). Pages that need an account verify the session with FastAPI
 // (services/auth/session.ts), and FastAPI checks it again on every API call.
 const proxy = (request: NextRequest) =>
     sessionCookieNames.some((name) => request.cookies.has(name)) ||
-    publicPaths.has(request.nextUrl.pathname)
+    publicPaths.has(request.nextUrl.pathname) ||
+    isApiPath(request.nextUrl.pathname)
         ? NextResponse.next()
         : NextResponse.redirect(new URL("/login", request.url));
 
