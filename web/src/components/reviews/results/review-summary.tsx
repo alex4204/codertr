@@ -5,7 +5,8 @@ import { CardTitle } from "@/components/ui/card/card-title";
 import { Spinner } from "@/components/ui/spinner";
 import type { ReviewResults } from "@/lib/types/reviews";
 
-// The reviewer's summary: an overview, then its lists, skipping empty ones.
+// The reviewer's summary: an overview, then its lists, suggestions first as
+// the most actionable, skipping empty ones.
 // The card is always there, so the page keeps its shape while the summary is
 // being saved or when there isn't one.
 const ReviewSummary = ({
@@ -28,8 +29,8 @@ const ReviewSummary = ({
                         <p className="text-base">{summary.overview}</p>
                         {(
                             [
-                                ["Topics", summary.topics],
                                 ["Suggestions", summary.suggestions],
+                                ["Topics", summary.topics],
                                 ["Open questions", summary.open_questions],
                             ] as const
                         ).map(
@@ -59,8 +60,8 @@ const ReviewSummary = ({
                 ) : (
                     <p className="text-muted-foreground">
                         {state === "interrupted"
-                            ? "The call ended before the reviewer could summarise it. The transcript and the code it showed are below."
-                            : "There's no summary for this review. The transcript and the code it showed are below."}
+                            ? "The call ended before the reviewer could summarise it. The transcript and the code it showed are still here."
+                            : "There's no summary for this review. The transcript and the code it showed are still here."}
                     </p>
                 )}
             </CardContent>

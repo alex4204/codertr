@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ReviewOutcome } from "@/components/reviews/results/review-outcome";
-import { ReviewOverview } from "@/components/reviews/review-overview";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { reviewParamsSchema } from "@/lib/types/reviews";
 import {
@@ -14,9 +13,9 @@ import { getReviewById, getReviewResults } from "@/services/reviews/reviews";
 
 const metadata: Metadata = { title: "Review results" };
 
-// A review's results: what it reviewed, then the summary, the code discussed
-// and the transcript. A review that doesn't exist or is someone else's is not
-// found; any other failure is shown inline.
+// A review's results: what it reviewed, the summary and the code discussed,
+// with the transcript beside them. A review that doesn't exist or is someone
+// else's is not found; any other failure is shown inline.
 const ReviewResultsPage = async ({
     params,
 }: PageProps<"/reviews/[id]/results">) => {
@@ -36,25 +35,20 @@ const ReviewResultsPage = async ({
     if (failure?.code === "review_not_found") notFound();
     const action = failure ? reviewFailureActions[failure.code] : undefined;
 
-    return (
-        <div className="mx-auto max-w-3xl space-y-6">
+    return review.success && results.success ? (
+        <ReviewOutcome review={review.data.review} initial={results.data} />
+    ) : (
+        <div className="mx-auto max-w-3xl space-y-8">
             <h1 className="text-4xl font-semibold tracking-tight text-balance">
                 Results.
             </h1>
-            {review.success && results.success ? (
-                <>
-                    <ReviewOverview review={review.data.review} />
-                    <ReviewOutcome initial={results.data} />
-                </>
-            ) : (
-                failure && (
-                    <ErrorAlert
-                        title={reviewFailureTitle(failure.code)}
-                        message={failure.message}
-                        retryHref={action?.href ?? "/reviews"}
-                        retryLabel={action?.label}
-                    />
-                )
+            {failure && (
+                <ErrorAlert
+                    title={reviewFailureTitle(failure.code)}
+                    message={failure.message}
+                    retryHref={action?.href ?? "/reviews"}
+                    retryLabel={action?.label}
+                />
             )}
         </div>
     );

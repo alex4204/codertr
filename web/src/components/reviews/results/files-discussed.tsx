@@ -8,8 +8,8 @@ import { CardTitle } from "@/components/ui/card/card-title";
 import type { FileReference } from "@/lib/types/reviews";
 import { describeRange } from "@/lib/utils/viewer/line-range";
 
-// The code the reviewer showed during the call, each linking to those exact
-// lines on GitHub at the review's pinned commit.
+// The code the reviewer showed during the call, one row each, linking to
+// those exact lines on GitHub at the review's pinned commit.
 const FilesDiscussed = ({ files }: { files: FileReference[] }) => (
     <Card>
         <CardHeader>
@@ -22,31 +22,32 @@ const FilesDiscussed = ({ files }: { files: FileReference[] }) => (
         </CardHeader>
         <CardContent>
             {files.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-muted-foreground">
                     The reviewer didn&apos;t show any code.
                 </p>
             ) : (
-                <ul className="space-y-2">
+                <ul className="divide-y rounded-lg border">
                     {files.map((file) => (
                         <li key={file.html_url}>
                             <a
                                 href={file.html_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded-sm text-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex items-center gap-3 px-3 py-2.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                             >
-                                <span className="font-mono">{file.path}</span>
-                                <span className="text-muted-foreground">
+                                <span className="min-w-0 flex-1 truncate font-mono">
+                                    {file.path}
+                                </span>
+                                <span className="shrink-0 text-muted-foreground">
                                     {describeRange({
                                         start: file.start_line,
                                         end: file.end_line,
                                     })}
-                                    {file.side === "before" &&
-                                        ", before the changes"}
+                                    {file.side === "before" && ", before"}
                                 </span>
                                 <ArrowTopRightOnSquareIcon
                                     aria-hidden="true"
-                                    className="size-4"
+                                    className="size-4 shrink-0 text-muted-foreground"
                                 />
                                 <span className="sr-only">(opens GitHub)</span>
                             </a>
