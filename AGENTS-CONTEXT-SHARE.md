@@ -69,7 +69,6 @@ If the tab never calls `end`, the review reads as `interrupted` about 30 seconds
 
 ## Known issues
 
-- **Cookie relay crash risk.** The web `apiFetch` relays `Set-Cookie` on every call, including Server Component reads, where Next.js forbids setting cookies. The API sets no cookies on reads today, so it cannot fire yet.
 - **Hand-copied web types.** They mirror the Pydantic models instead of being generated from OpenAPI.
 - **No web CI.** Only `.github/workflows/api.yml` exists.
 - **Production proxy headers.** Run the API with Uvicorn's `--no-proxy-headers` and set `TRUSTED_PROXY_IPS` to the Next.js server, or the sign-in rate limit can be fooled with a forged `X-Forwarded-For`.

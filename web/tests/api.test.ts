@@ -173,14 +173,18 @@ describe("apiFetch", () => {
         expect(headers.get("X-Requested-With")).toBe("codertr-web");
     });
 
-    test("relays cookies FastAPI sets and clears to the browser", async () => {
+    test("relays cookies FastAPI sets and clears when asked to", async () => {
         const signedIn = envelope({});
         signedIn.headers.append(
             "set-cookie",
             "session_id=new; HttpOnly; Max-Age=86400; Path=/; SameSite=strict",
         );
         respondWith(signedIn);
-        await apiFetch("/auth/otp/verify", { method: "POST", json: {} });
+        await apiFetch("/auth/github/callback", {
+            method: "POST",
+            json: {},
+            relayCookies: true,
+        });
         expect(requestContext.jar.get("session_id")).toBe("new");
 
         const signedOut = envelope({});
@@ -189,7 +193,16 @@ describe("apiFetch", () => {
             'session_id=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Max-Age=0; Path=/; SameSite=strict',
         );
         respondWith(signedOut);
-        await apiFetch("/auth/logout", { method: "POST" });
+        await apiFetch("/auth/logout", { method: "POST", relayCookies: true });
+        expect(requestContext.jar.has("session_id")).toBe(false);
+    });
+
+    // A page render can't set cookies; Next.js would throw.
+    test("leaves cookies alone otherwise", async () => {
+        const read = envelope({});
+        read.headers.append("set-cookie", "session_id=new; Path=/");
+        respondWith(read);
+        await apiFetch("/reviews");
         expect(requestContext.jar.has("session_id")).toBe(false);
     });
 });

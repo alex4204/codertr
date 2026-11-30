@@ -7,7 +7,10 @@ import { apiFetch } from "@/services/api/api";
 // apiFetch relays, and returns the GitHub page to send the visitor to. An
 // existing session cookie is forwarded so FastAPI can rotate it afterwards.
 const startGithubSignIn = () =>
-    apiFetch<GithubStart>("/auth/github/start", { method: "POST" });
+    apiFetch<GithubStart>("/auth/github/start", {
+        method: "POST",
+        relayCookies: true,
+    });
 
 // Finishes it with what GitHub returned. FastAPI checks the attempt cookie,
 // state and PKCE, clears the attempt cookie and sets the session cookie. The
@@ -19,6 +22,7 @@ const completeGithubSignIn = (origin: string, body: GithubCallback) =>
         json: body,
         headers: { Origin: origin },
         cache: "no-store",
+        relayCookies: true,
     });
 
 // The visitor's session, checked against the database. 401 `unauthenticated`
@@ -28,6 +32,9 @@ const getSession = () =>
 
 // Ends this browser's session; FastAPI clears the cookie. Safe to repeat.
 const signOut = () =>
-    apiFetch<{ logged_out: boolean }>("/auth/logout", { method: "POST" });
+    apiFetch<{ logged_out: boolean }>("/auth/logout", {
+        method: "POST",
+        relayCookies: true,
+    });
 
 export { completeGithubSignIn, getSession, signOut, startGithubSignIn };

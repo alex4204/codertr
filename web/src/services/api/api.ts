@@ -52,10 +52,10 @@ const visitorHeaders = async (method: string) => {
     ] as [string, string][];
 };
 
-// Copies cookies FastAPI sets (sign-in) or clears (sign-out) onto the
-// browser's response, with FastAPI's own attributes. Cookies can only be
-// written from server actions and route handlers, which is where those calls
-// happen.
+// Copies cookies FastAPI sets or clears onto the browser's response, with
+// FastAPI's own attributes. Only the sign-in and sign-out calls do this (they
+// opt in with `relayCookies`): Next.js only allows writing cookies from server
+// actions and route handlers, and throws if a page render tries.
 const relayCookies = async (response: Response) => {
     const relayed = new NextResponse(null, { headers: response.headers })
         .cookies;
@@ -70,14 +70,20 @@ const relayCookies = async (response: Response) => {
 // responses reported in that same shape. The caller decides how to show a
 // failure: an inline alert on a page, or a message from a server action. All
 // fetch options (method, cache, headers, signal) pass through; `query` builds
-// the search string and `json` sends a JSON body.
+// the search string, `json` sends a JSON body, and `relayCookies` copies
+// cookies FastAPI sets back to the browser (sign-in and sign-out only).
 const apiFetch = async <T>(
     path: string,
     {
         query,
         json,
+        relayCookies: relay = false,
         ...init
-    }: RequestInit & { query?: URLSearchParams; json?: unknown } = {},
+    }: RequestInit & {
+        query?: URLSearchParams;
+        json?: unknown;
+        relayCookies?: boolean;
+    } = {},
 ): Promise<ApiResponse<T>> => {
     const url = new URL(path, baseUrl);
     if (query) url.search = query.toString();
@@ -105,7 +111,7 @@ const apiFetch = async <T>(
             "We couldn't reach the service. Please try again.",
         );
 
-    await relayCookies(response);
+    if (relay) await relayCookies(response);
     const body: ApiResponse<T> | null = await response.json().catch(() => null);
     // A rate-limited (429) response says how long to wait in its Retry-After
     // header, in seconds; it is added to the error so callers can count down.
