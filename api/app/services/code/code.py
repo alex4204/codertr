@@ -25,37 +25,37 @@ from app.utils.errors import AppError
 class CodeService:
     """Browsing a review's code at its pinned revisions."""
 
-    def __init__(self, *, reviews: ReviewService, github: GitHub) -> None:
-        self._reviews = reviews
+    def __init__(self, *, review_service: ReviewService, github: GitHub) -> None:
+        self._review_service = review_service
         self._github = github
 
     async def list_directory(
         self, review_id: UUID, owner: UUID, path: str, *, token: SecretStr
     ) -> TreeListing:
-        record = await self._reviews.get_record(review_id, owner)
+        record = await self._review_service.get_record(review_id, owner)
         return await self._github.tree(get_review_target(record).head, path, token=token)
 
     async def search_code(
         self, review_id: UUID, owner: UUID, query: str, *, token: SecretStr
     ) -> list[SearchMatch]:
-        record = await self._reviews.get_record(review_id, owner)
+        record = await self._review_service.get_record(review_id, owner)
         return await self._github.search(get_review_target(record).head, query, token=token)
 
     async def read_file(
         self, review_id: UUID, owner: UUID, path: str, side: Side, *, token: SecretStr
     ) -> File:
-        record = await self._reviews.get_record(review_id, owner)
+        record = await self._review_service.get_record(review_id, owner)
         revision, pinned_path = get_pinned_file_location(record, path, side)
         return await self._github.file(revision, pinned_path, token=token)
 
     async def list_changes(self, review_id: UUID, owner: UUID, *, token: SecretStr) -> Changes:
-        record = await self._reviews.get_record(review_id, owner)
+        record = await self._review_service.get_record(review_id, owner)
         comparison = get_comparison(record)
         await self._ensure_repositories_still_public(record, token=token)
         return Changes(changes=[f.change for f in comparison.files], truncated=comparison.truncated)
 
     async def read_diff(self, review_id: UUID, owner: UUID, path: str, *, token: SecretStr) -> Diff:
-        record = await self._reviews.get_record(review_id, owner)
+        record = await self._review_service.get_record(review_id, owner)
         path_parts(path)
         diff = next((f for f in get_comparison(record).files if f.change.path == path), None)
         if diff is None:

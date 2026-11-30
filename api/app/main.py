@@ -91,12 +91,12 @@ def create_healthy_app(
         "review_service": review_service,
         "voice_service": VoiceService(
             transaction=transaction,
-            reviews=review_service,
+            review_service=review_service,
             github=github,
             realtime=ElevenLabsRealtime(settings=config, client=elevenlabs),
             settings=config,
         ),
-        "code_service": CodeService(reviews=review_service, github=github),
+        "code_service": CodeService(review_service=review_service, github=github),
     }
 
     @asynccontextmanager

@@ -433,7 +433,7 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
             def voice(database):
                 return VoiceService(
                     transaction=transaction_factory(database),
-                    reviews=reviews(database),
+                    review_service=reviews(database),
                     github=GitHub(client),
                     realtime=ElevenLabsRealtime(
                         settings=settings,
