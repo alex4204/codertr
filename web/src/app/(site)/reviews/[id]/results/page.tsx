@@ -38,7 +38,7 @@ const ReviewResultsPage = async ({
     return review.success && results.success ? (
         <ReviewOutcome review={review.data.review} initial={results.data} />
     ) : (
-        <div className="mx-auto max-w-3xl space-y-8">
+        <div className="space-y-8">
             <h1 className="text-4xl font-semibold tracking-tight text-balance">
                 Results.
             </h1>

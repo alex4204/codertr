@@ -6,7 +6,7 @@ import { LinkButton } from "@/components/ui/button/link-button";
 // loads or fails. The (list) group keeps this chrome off the review pages
 // nested under /reviews.
 const ReviewsLayout = ({ children }: LayoutProps<"/reviews">) => (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="space-y-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-2">
                 <h1 className="text-4xl font-semibold tracking-tight text-balance">

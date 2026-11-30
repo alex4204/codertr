@@ -18,7 +18,7 @@ These add to the layout in the coding standards.
 
 | Path                              | What belongs there                                                                                                                                                                        |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/(site)/`                 | Pages with the site shell. Its `layout.tsx` owns the navigation, skip link, content width and footer; pages never duplicate it.                                                           |
+| `src/app/(site)/`                 | Pages with the site shell. Its `layout.tsx` owns the navigation, skip link, content width and footer; pages never duplicate it. See Page width below.                                     |
 | `src/app/(auth)/`                 | Sign-in, standing alone (logo and form, no navigation). `actions.ts` holds the sign-in and sign-out actions.                                                                              |
 | `src/app/(site)/reviews/`         | The list (`(list)/`, the signed-in home at `/reviews`), setup (`new/`) and a review (`[id]/`), sharing one `actions.ts`. The `(list)` group keeps the list's chrome off the review pages. |
 | `src/proxy.ts`                    | Optimistic sign-in redirect (cookie presence only). See Authentication.                                                                                                                   |
@@ -26,7 +26,7 @@ These add to the layout in the coding standards.
 | `src/components/icons/`           | Icons Heroicons doesn't have, such as brand logos, one per file. See its `AGENTS.md`.                                                                                                     |
 | `src/components/reviews/`         | Review list, new-review form, microphone check, overview, voice orb, transcript and the landing page's review-room preview; the room in `room/`.                                          |
 | `src/components/viewer/`          | The code viewer: file tree, changed files, tabs, file and diff documents, selection bar. The room owns its state (`hooks/use-viewer.ts`) and passes it in.                                |
-| `src/components/reviews/results/` | The results page: summary, code discussed (links to GitHub at the pinned commit) and the outcome that polls until final.                                                                  |
+| `src/components/reviews/results/` | The results page: header, summary, code discussed (links to GitHub at the pinned commit) and the outcome that polls until final, laid out like a pull request page.                       |
 | `src/components/reviews/room/`    | The review room: participant tiles (the reviewer's orb and the user's tile), the code viewer, captions and the control bar, in side-by-side, code-focus or call-focus layouts.            |
 | `src/components/navigation/`      | The navigation bar and its tools (theme toggle).                                                                                                                                          |
 | `src/components/providers/`       | Theme provider and the React Aria router provider (so React Aria links navigate client-side).                                                                                             |
@@ -34,6 +34,12 @@ These add to the layout in the coding standards.
 | `src/services/<feature>/`         | One file of endpoint functions per API feature (`auth`, `reviews`), plus that feature's server helpers (`auth/session.ts`).                                                               |
 | `src/lib/utils/<area>/`           | Helpers and static options for one area (`auth`, `reviews`).                                                                                                                              |
 | `tests/`                          | Vitest tests (`*.test.ts`), `setup.ts` (mocks `server-only` and `next/headers`) and `request-context.ts` (the fake request those mocks read).                                             |
+
+### Page width
+
+- Main pages (the reviews list, a review's room and its results) use the full content width the site layout gives them; they never add their own `max-w-*`.
+- Form pages (new review, sign-in) are narrow and centred: `max-w-2xl` in the site shell, `max-w-md` for sign-in.
+- Long content scrolls with the page rather than inside a fixed-height panel. Side panels beside it are shorter by design and stick in view (`lg:sticky lg:top-6`), as on the results page.
 
 ## The API client and services
 

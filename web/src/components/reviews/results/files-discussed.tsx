@@ -6,18 +6,20 @@ import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
 import type { FileReference } from "@/lib/types/reviews";
+import { fileName, folderPath } from "@/lib/utils/file-path";
 import { describeRange } from "@/lib/utils/viewer/line-range";
 
-// The code the reviewer showed during the call, one row each, linking to
-// those exact lines on GitHub at the review's pinned commit.
+// The code the reviewer showed during the call, one row each: the file name,
+// then its folder and lines. Sized for a sidebar. Each row links to those
+// exact lines on GitHub at the review's pinned commit.
 const FilesDiscussed = ({ files }: { files: FileReference[] }) => (
-    <Card>
+    <Card size="sm">
         <CardHeader>
             <CardTitle>
                 <h2>Code discussed</h2>
             </CardTitle>
             <CardDescription>
-                Links open on GitHub at the commit that was reviewed.
+                Opens on GitHub at the reviewed commit.
             </CardDescription>
         </CardHeader>
         <CardContent>
@@ -26,28 +28,32 @@ const FilesDiscussed = ({ files }: { files: FileReference[] }) => (
                     The reviewer didn&apos;t show any code.
                 </p>
             ) : (
-                <ul className="divide-y rounded-lg border">
+                <ul className="-mx-2 space-y-1">
                     {files.map((file) => (
                         <li key={file.html_url}>
                             <a
                                 href={file.html_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="flex items-center gap-3 px-3 py-2.5 outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                                title={file.path}
+                                className="flex items-start gap-2 rounded-md px-2 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                                <span className="min-w-0 flex-1 truncate font-mono">
-                                    {file.path}
-                                </span>
-                                <span className="shrink-0 text-muted-foreground">
-                                    {describeRange({
-                                        start: file.start_line,
-                                        end: file.end_line,
-                                    })}
-                                    {file.side === "before" && ", before"}
+                                <span className="min-w-0 flex-1">
+                                    <span className="block truncate font-mono">
+                                        {fileName(file.path)}
+                                    </span>
+                                    <span className="block truncate text-xs text-muted-foreground">
+                                        {folderPath(file.path) || "/"} ·{" "}
+                                        {describeRange({
+                                            start: file.start_line,
+                                            end: file.end_line,
+                                        })}
+                                        {file.side === "before" && ", before"}
+                                    </span>
                                 </span>
                                 <ArrowTopRightOnSquareIcon
                                     aria-hidden="true"
-                                    className="size-4 shrink-0 text-muted-foreground"
+                                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
                                 />
                                 <span className="sr-only">(opens GitHub)</span>
                             </a>
