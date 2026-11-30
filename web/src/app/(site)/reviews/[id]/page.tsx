@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { ReviewOverview } from "@/components/reviews/review-overview";
+import { ReviewRoom } from "@/components/reviews/room/review-room";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { reviewParamsSchema } from "@/lib/types/reviews";
 import { verifySession } from "@/services/auth/session";
@@ -32,12 +33,15 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
         : failureActions[result.error.code];
 
     return (
-        <div className="mx-auto max-w-3xl space-y-8">
+        <div className="space-y-8">
             <h1 className="text-4xl font-semibold tracking-tight text-balance">
                 Review.
             </h1>
             {result.success ? (
-                <ReviewOverview review={result.data.review} />
+                <>
+                    <ReviewOverview review={result.data.review} />
+                    <ReviewRoom review={result.data.review} />
+                </>
             ) : (
                 <ErrorAlert
                     title={

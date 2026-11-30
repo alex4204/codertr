@@ -89,6 +89,89 @@ const reviewResultsSchema = z.object({
     expires_at: z.iso.datetime({ offset: true }),
 });
 
+// What the review's read endpoints return. Paths are relative to the
+// repository root, with forward slashes.
+
+const treeEntrySchema = z.object({
+    path: z.string(),
+    type: z.enum(["file", "dir"]),
+    size: z.number().nullable(),
+});
+
+// Direct children of one folder. `truncated` means the folder has more
+// entries than were listed.
+const treeListingSchema = z.object({
+    entries: z.array(treeEntrySchema),
+    truncated: z.boolean(),
+});
+
+// A file at the review's pinned revision. `language` is the file extension
+// (or null), and `truncated` means the content was cut at the API's cap.
+const reviewFileSchema = z.object({
+    path: z.string(),
+    size: z.number(),
+    language: z.string().nullable(),
+    content: z.string(),
+    truncated: z.boolean(),
+    html_url: z.string(),
+});
+
+const searchMatchSchema = z.object({
+    path: z.string(),
+    fragments: z.array(z.string()),
+    html_url: z.string(),
+});
+
+const changedFileSchema = z.object({
+    path: z.string(),
+    previous_path: z.string().nullable(),
+    status: z.string(),
+    additions: z.number(),
+    deletions: z.number(),
+});
+
+const changesSchema = z.object({
+    changes: z.array(changedFileSchema),
+    truncated: z.boolean(),
+});
+
+// One changed file's unified patch: null when there is none (binary files,
+// upstream limits), with `patch_status` saying which.
+const fileDiffSchema = z.object({
+    change: changedFileSchema,
+    patch: z.string().nullable(),
+    patch_status: z.enum(["available", "truncated", "unavailable"]),
+});
+
+// A range of lines the viewer showed, sent after a successful highlight so
+// the results can link to it. Lines are one-based and inclusive.
+const highlightSchema = z.object({
+    path: z.string(),
+    side: sideSchema,
+    start_line: z.number().int().min(1),
+    end_line: z.number().int().min(1),
+});
+
+// `start`: the provider credential (never logged or stored), its Unix-second
+// expiry, and how long the call may last.
+const reviewStartSchema = z.object({
+    review: reviewSchema,
+    realtime: z.object({
+        client_secret: z.string(),
+        expires_at: z.number(),
+        model: z.string(),
+        websocket_url: z.string(),
+    }),
+    max_duration_seconds: z.number(),
+});
+
+// What the browser submits when the call ends.
+const reviewEndSchema = z.object({
+    outcome: z.enum(["completed", "interrupted"]),
+    transcript: z.array(transcriptTurnSchema),
+    summary: summarySchema.nullable(),
+});
+
 // The review pages' route parameters.
 const reviewParamsSchema = z.object({ id: z.uuid() });
 
@@ -148,6 +231,16 @@ type TranscriptTurn = z.infer<typeof transcriptTurnSchema>;
 type Summary = z.infer<typeof summarySchema>;
 type FileReference = z.infer<typeof fileReferenceSchema>;
 type ReviewResults = z.infer<typeof reviewResultsSchema>;
+type TreeEntry = z.infer<typeof treeEntrySchema>;
+type TreeListing = z.infer<typeof treeListingSchema>;
+type ReviewFile = z.infer<typeof reviewFileSchema>;
+type SearchMatch = z.infer<typeof searchMatchSchema>;
+type ChangedFile = z.infer<typeof changedFileSchema>;
+type Changes = z.infer<typeof changesSchema>;
+type FileDiff = z.infer<typeof fileDiffSchema>;
+type Highlight = z.infer<typeof highlightSchema>;
+type ReviewStart = z.infer<typeof reviewStartSchema>;
+type ReviewEnd = z.infer<typeof reviewEndSchema>;
 type CreateReviewInput = DistributiveOmit<
     z.output<typeof createReviewFormSchema>,
     "idempotency_key"
@@ -170,6 +263,16 @@ export {
     summarySchema,
     fileReferenceSchema,
     reviewResultsSchema,
+    treeEntrySchema,
+    treeListingSchema,
+    reviewFileSchema,
+    searchMatchSchema,
+    changedFileSchema,
+    changesSchema,
+    fileDiffSchema,
+    highlightSchema,
+    reviewStartSchema,
+    reviewEndSchema,
     reviewParamsSchema,
     createReviewFormSchema,
     type ReviewMode,
@@ -182,5 +285,15 @@ export {
     type Summary,
     type FileReference,
     type ReviewResults,
+    type TreeEntry,
+    type TreeListing,
+    type ReviewFile,
+    type SearchMatch,
+    type ChangedFile,
+    type Changes,
+    type FileDiff,
+    type Highlight,
+    type ReviewStart,
+    type ReviewEnd,
     type CreateReviewInput,
 };

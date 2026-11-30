@@ -16,21 +16,23 @@ Next.js 16 (App Router, Turbopack, Cache Components off), React 19, TypeScript s
 
 These add to the layout in the coding standards.
 
-| Path                         | What belongs there                                                                                                                                                                        |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/(site)/`            | Pages with the site shell. Its `layout.tsx` owns the navigation, skip link, content width and footer; pages never duplicate it.                                                           |
-| `src/app/(auth)/`            | Sign-in, standing alone (logo and form, no navigation). `actions.ts` holds the sign-in and sign-out actions.                                                                              |
-| `src/app/(site)/reviews/`    | The list (`(list)/`, the signed-in home at `/reviews`), setup (`new/`) and a review (`[id]/`), sharing one `actions.ts`. The `(list)` group keeps the list's chrome off the review pages. |
-| `src/proxy.ts`               | Optimistic sign-in redirect (cookie presence only). See Authentication.                                                                                                                   |
-| `src/components/auth/`       | GitHub sign-in card and account button.                                                                                                                                                   |
-| `src/components/icons/`      | Icons Heroicons doesn't have, such as brand logos, one per file. See its `AGENTS.md`.                                                                                                     |
-| `src/components/reviews/`    | Review list, new-review form, microphone check, overview, voice orb, transcript and the landing page's review-room preview.                                                               |
-| `src/components/navigation/` | The navigation bar and its tools (theme toggle).                                                                                                                                          |
-| `src/components/providers/`  | Theme provider and the React Aria router provider (so React Aria links navigate client-side).                                                                                             |
-| `src/services/api/api.ts`    | `apiFetch`, the one FastAPI client. See below.                                                                                                                                            |
-| `src/services/<feature>/`    | One file of endpoint functions per API feature (`auth`, `reviews`), plus that feature's server helpers (`auth/session.ts`).                                                               |
-| `src/lib/utils/<area>/`      | Helpers and static options for one area (`auth`, `reviews`).                                                                                                                              |
-| `tests/`                     | Vitest tests (`*.test.ts`), `setup.ts` (mocks `server-only` and `next/headers`) and `request-context.ts` (the fake request those mocks read).                                             |
+| Path                           | What belongs there                                                                                                                                                                        |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/(site)/`              | Pages with the site shell. Its `layout.tsx` owns the navigation, skip link, content width and footer; pages never duplicate it.                                                           |
+| `src/app/(auth)/`              | Sign-in, standing alone (logo and form, no navigation). `actions.ts` holds the sign-in and sign-out actions.                                                                              |
+| `src/app/(site)/reviews/`      | The list (`(list)/`, the signed-in home at `/reviews`), setup (`new/`) and a review (`[id]/`), sharing one `actions.ts`. The `(list)` group keeps the list's chrome off the review pages. |
+| `src/proxy.ts`                 | Optimistic sign-in redirect (cookie presence only). See Authentication.                                                                                                                   |
+| `src/components/auth/`         | GitHub sign-in card and account button.                                                                                                                                                   |
+| `src/components/icons/`        | Icons Heroicons doesn't have, such as brand logos, one per file. See its `AGENTS.md`.                                                                                                     |
+| `src/components/reviews/`      | Review list, new-review form, microphone check, overview, voice orb, transcript and the landing page's review-room preview; the room in `room/`.                                          |
+| `src/components/viewer/`       | The code viewer: file tree, changed files, tabs, file and diff documents, selection bar. The room owns its state (`hooks/use-viewer.ts`) and passes it in.                                |
+| `src/components/reviews/room/` | The review room, which owns the viewer state and the review's reads.                                                                                                                      |
+| `src/components/navigation/`   | The navigation bar and its tools (theme toggle).                                                                                                                                          |
+| `src/components/providers/`    | Theme provider and the React Aria router provider (so React Aria links navigate client-side).                                                                                             |
+| `src/services/api/api.ts`      | `apiFetch`, the one FastAPI client. See below.                                                                                                                                            |
+| `src/services/<feature>/`      | One file of endpoint functions per API feature (`auth`, `reviews`), plus that feature's server helpers (`auth/session.ts`).                                                               |
+| `src/lib/utils/<area>/`        | Helpers and static options for one area (`auth`, `reviews`).                                                                                                                              |
+| `tests/`                       | Vitest tests (`*.test.ts`), `setup.ts` (mocks `server-only` and `next/headers`) and `request-context.ts` (the fake request those mocks read).                                             |
 
 ## The API client and services
 
@@ -56,6 +58,13 @@ These add to the layout in the coding standards.
 - Starting a review issues a paid Realtime session: never call it automatically or retry it. On end, navigation, disconnect or failure, close the provider socket and release the microphone.
 - The microphone check is local only and must never start a cloud call; it always releases its tracks.
 - The browser reaches a review's endpoints (viewer reads, agent tools, the call's writes, results polling) through one Route Handler, `src/app/api/reviews/[id]/[...path]/route.ts`. It forwards only a fixed list of paths (reads `tree`, `file`, `search`, `changes`, `diff`, `results` by GET; writes `start`, `connected`, `end`, `references` by POST), refuses writes whose `Origin` isn't `APP_ORIGIN`, and returns FastAPI's envelope with its status and `Retry-After`. It is a Route Handler rather than server actions because those run one at a time. The proxy lets `/api/` through so a signed-out fetch gets FastAPI's `unauthenticated` instead of a redirect. Add an endpoint to the list rather than adding another handler. The browser never calls FastAPI directly.
+
+## Code viewer
+
+- Reads go through `lib/utils/reviews/review-client.ts` (the browser's calls to the review Route Handler) and `review-reads.ts`, which keeps each successful file, folder, change list and diff for the page's lifetime: every revision is pinned, so they never change. The viewer and the reviewer's tools share one `reviewReads`, so a file the reviewer read opens instantly. Searches aren't kept. This is the app's one use of client-side fetch: the room reads code on demand during a live call.
+- Highlighting is Shiki's core with the JavaScript regex engine, loaded on first use, with languages loaded per file (`lib/utils/viewer/highlighter.ts`). Each token carries its GitHub light and dark colours as CSS variables and the theme picks one, so a theme switch doesn't re-highlight. These syntax colours are the one exception to theme tokens.
+- Files and diffs render in the `code-block` primitive. The reviewer's highlight is tinted and scrolled into view; the user selects lines by selecting code as usual, and the viewer reports the line range (head lines when a diff selection touches any, otherwise before lines).
+- Show partial coverage (a folder listed in part, a file or diff cut short, a missing diff) with `ViewerNotice`.
 
 ## Look
 

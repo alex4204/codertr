@@ -2,9 +2,10 @@ import { Card } from "@/components/ui/card/card";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Mirrors the loaded page: the heading and the review's overview card.
+// Mirrors the loaded page: the heading, the review's overview card and the
+// code viewer.
 const Loading = () => (
-    <div role="status" aria-busy="true" className="mx-auto max-w-3xl space-y-8">
+    <div role="status" aria-busy="true" className="space-y-8">
         <span className="sr-only">Loading the review…</span>
         <Skeleton aria-hidden="true" className="h-10 w-40" />
         <Card aria-hidden="true">
@@ -15,6 +16,7 @@ const Loading = () => (
                 <Skeleton className="mt-3 h-5 w-72" />
             </CardHeader>
         </Card>
+        <Skeleton aria-hidden="true" className="h-[70dvh] min-h-96" />
     </div>
 );
 

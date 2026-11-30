@@ -24,7 +24,7 @@ FastAPI owns sign-in: GitHub OAuth and an opaque, database-backed session in an 
 
 ## Reviews
 
-Signed-in visitors land on `/reviews`, their reviews, newest first. **New review** (`/reviews/new`) reviews a whole repo, a branch (compared with the default branch unless another is given) or a pull request. A microphone check, local only, must pass before continuing. Creating a review opens `/reviews/[id]`. The voice room, code viewer and results are being built next (see [next work](../AGENTS-CONTEXT-SHARE.md#next-work)).
+Signed-in visitors land on `/reviews`, their reviews, newest first. **New review** (`/reviews/new`) reviews a whole repo, a branch (compared with the default branch unless another is given) or a pull request. A microphone check, local only, must pass before continuing. Creating a review opens `/reviews/[id]`, which has a code viewer for the review's pinned files and, for a branch or pull request, its changed files and diffs (highlighted with Shiki). The voice room and results are being built next (see [next work](../AGENTS-CONTEXT-SHARE.md#next-work)).
 
 The navbar theme toggle switches between light and dark and persists the choice in localStorage under `codertr-theme`. First visits follow the system preference. The toggle is available on desktop and mobile. Theme setup uses `next-themes` to apply the class before hydration.
 
