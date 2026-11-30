@@ -1,3 +1,5 @@
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 from app.integrations.github.github_models import File, SearchMatch
@@ -22,6 +24,8 @@ class RealtimeConnection(BaseModel):
     expires_at: int
     model: str
     websocket_url: str
+    # The minted session settings, which the browser client resends on connect.
+    session: dict[str, Any]
 
 
 class StartResponse(ReviewResponse):

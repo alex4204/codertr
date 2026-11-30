@@ -91,6 +91,7 @@ async def start(
                 expires_at=credential.expires_at,
                 model=voice.settings.elevenlabs_realtime_model,
                 websocket_url=REALTIME_WEBSOCKET_URL,
+                session=credential.session,
             ),
             max_duration_seconds=voice.settings.review_max_duration_seconds,
         )

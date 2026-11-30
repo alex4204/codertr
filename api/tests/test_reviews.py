@@ -268,8 +268,17 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     connection = start.json()["data"]["realtime"]
     assert connection["client_secret"] == "example-ephemeral"
     assert connection["model"] == "eleven_realtime_v1_mini"
+    session = connection["session"]
+    assert session["audio"]["input"]["transcription"] == {"language": "en"}
+    assert session["tools"][0] == {
+        "type": "function",
+        "name": "list_files",
+        "description": "List the direct children of a folder.",
+        "parameters": session["tools"][0]["parameters"],
+    }
     request = next(req for req in provider.requests if req.url.host == "api.elevenlabs.io")
-    assert {tool["name"] for tool in json.loads(request.content)["session"]["tools"]} == {
+    assert json.loads(request.content)["session"] == session
+    assert {tool["name"] for tool in session["tools"]} == {
         "list_files",
         "read_file",
         "search_code",
