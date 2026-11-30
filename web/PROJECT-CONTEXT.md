@@ -87,6 +87,7 @@ Theme tokens are in `src/app/globals.css` (neutral base colour, CSS variables). 
 - Import `cn` from the `cn` package.
 - Keep `hooks/use-mobile.ts`: the sidebar uses it. It must use a subscribed media-query snapshot, not state set inside an effect.
 - `Button` and `LinkButton` own their cursor behaviour (pointer when enabled, default when disabled, including React Aria disabled states).
+- Dropdowns use the React Aria `Select` (`ui/select/`), whose popover is styled like the rest of the app; `NativeSelect` opens the operating system's own list, which can't be styled. Long lists use `SearchableSelectField`, which adds a search box that filters as you type. A choice between a few options that should stand out uses `RadioGroup` with `RadioCard`.
 
 ## Tests
 

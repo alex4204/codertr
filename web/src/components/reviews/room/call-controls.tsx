@@ -12,8 +12,11 @@ import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Button } from "@/components/ui/button/button";
 import { LinkButton } from "@/components/ui/button/link-button";
-import { NativeSelect } from "@/components/ui/native-select/native-select";
-import { NativeSelectOption } from "@/components/ui/native-select/native-select-option";
+import { Select } from "@/components/ui/select/select";
+import { SelectContent } from "@/components/ui/select/select-content";
+import { SelectItem } from "@/components/ui/select/select-item";
+import { SelectTrigger } from "@/components/ui/select/select-trigger";
+import { SelectValue } from "@/components/ui/select/select-value";
 import { Spinner } from "@/components/ui/spinner";
 import { Toggle } from "@/components/ui/toggle/toggle";
 import {
@@ -83,22 +86,25 @@ const CallControls = ({
                             <ChatBubbleBottomCenterTextIcon aria-hidden="true" />
                             Captions
                         </Toggle>
-                        <NativeSelect
+                        <Select
                             aria-label="Layout"
-                            value={layout}
-                            onChange={(event) => {
-                                const chosen = roomLayoutSchema.safeParse(
-                                    event.target.value,
-                                );
+                            selectedKey={layout}
+                            onSelectionChange={(key) => {
+                                const chosen = roomLayoutSchema.safeParse(key);
                                 if (chosen.success) onLayout(chosen.data);
                             }}
                         >
-                            {roomLayoutSchema.options.map((option) => (
-                                <NativeSelectOption key={option} value={option}>
-                                    {roomLayouts[option].label}
-                                </NativeSelectOption>
-                            ))}
-                        </NativeSelect>
+                            <SelectTrigger className="w-40">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {roomLayoutSchema.options.map((option) => (
+                                    <SelectItem key={option} id={option}>
+                                        {roomLayouts[option].label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         {state.endsAt !== undefined && (
                             <CallTimer endsAt={state.endsAt} />
                         )}

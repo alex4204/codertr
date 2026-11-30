@@ -6,13 +6,12 @@ import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Field } from "@/components/ui/field/field";
 import { FieldDescription } from "@/components/ui/field/field-description";
-import { FieldLabel } from "@/components/ui/field/field-label";
-import { NativeSelect } from "@/components/ui/native-select/native-select";
-import { NativeSelectOption } from "@/components/ui/native-select/native-select-option";
+import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
 import type { GithubChoices } from "@/lib/types/github";
+import { pullRequestOptions } from "@/lib/utils/github/github-options";
 
-// One of the picked repository's open pull requests, submitted as its URL.
-// Suspends while they load.
+// One of the picked repository's open pull requests, searchable, submitted
+// as its URL. Suspends while they load.
 const PullRequestField = ({
     choices,
     fullName,
@@ -31,19 +30,14 @@ const PullRequestField = ({
 
     return (
         <Field>
-            <FieldLabel htmlFor="pull_request_url">Pull request</FieldLabel>
-            <NativeSelect
-                id="pull_request_url"
+            <SearchableSelectField
+                label="Pull request"
                 name="pull_request_url"
-                required
-            >
-                {pulls.map((pull) => (
-                    <NativeSelectOption key={pull.number} value={pull.html_url}>
-                        #{pull.number} {pull.title} ({pull.head_ref} →{" "}
-                        {pull.base_ref})
-                    </NativeSelectOption>
-                ))}
-            </NativeSelect>
+                placeholder="Choose a pull request"
+                searchLabel="Search pull requests"
+                options={pullRequestOptions(pulls)}
+                isRequired
+            />
             {(pulls.length === 0 || truncated) && (
                 <FieldDescription>
                     {pulls.length === 0

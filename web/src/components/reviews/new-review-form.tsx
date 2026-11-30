@@ -15,13 +15,13 @@ import { CardContent } from "@/components/ui/card/card-content";
 import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
+import { RadioCard } from "@/components/ui/radio-group/radio-card";
+import { RadioGroup } from "@/components/ui/radio-group/radio-group";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs } from "@/components/ui/tabs/tabs";
 import { TabsContent } from "@/components/ui/tabs/tabs-content";
 import { TabsList } from "@/components/ui/tabs/tabs-list";
 import { TabsTrigger } from "@/components/ui/tabs/tabs-trigger";
-import { ToggleGroup } from "@/components/ui/toggle-group/toggle-group";
-import { ToggleGroupItem } from "@/components/ui/toggle-group/toggle-group-item";
 import { useCountdown } from "@/hooks/use-countdown";
 import { useMicrophoneCheck } from "@/hooks/use-microphone-check";
 import type { ApiResponse } from "@/lib/types/api";
@@ -84,26 +84,26 @@ const NewReviewForm = ({
                         value={state?.idempotencyKey ?? idempotencyKey}
                     />
                     <input type="hidden" name="mode" value={mode} />
-                    <ToggleGroup
-                        aria-label="Choose from"
-                        variant="outline"
-                        selectionMode="single"
-                        disallowEmptySelection
-                        selectedKeys={[source]}
-                        onSelectionChange={(keys) =>
+                    <RadioGroup
+                        aria-label="Review from"
+                        orientation="horizontal"
+                        value={source}
+                        onChange={(value) =>
                             setSource(
-                                targetSourceSchema
-                                    .catch(source)
-                                    .parse([...keys][0]),
+                                targetSourceSchema.catch(source).parse(value),
                             )
                         }
+                        className="grid gap-3 sm:grid-cols-2"
                     >
                         {targetSourceSchema.options.map((option) => (
-                            <ToggleGroupItem key={option} id={option}>
-                                {targetSources[option].label}
-                            </ToggleGroupItem>
+                            <RadioCard
+                                key={option}
+                                value={option}
+                                title={targetSources[option].label}
+                                description={targetSources[option].description}
+                            />
                         ))}
-                    </ToggleGroup>
+                    </RadioGroup>
                     <Tabs
                         selectedKey={mode}
                         onSelectionChange={(key) =>

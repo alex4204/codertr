@@ -9,13 +9,12 @@ import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Field } from "@/components/ui/field/field";
 import { FieldDescription } from "@/components/ui/field/field-description";
-import { FieldLabel } from "@/components/ui/field/field-label";
-import { NativeSelect } from "@/components/ui/native-select/native-select";
-import { NativeSelectOption } from "@/components/ui/native-select/native-select-option";
+import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiResponse } from "@/lib/types/api";
 import type { GithubChoices, RepositoryList } from "@/lib/types/github";
 import type { ReviewMode } from "@/lib/types/reviews";
+import { repositoryOptions } from "@/lib/utils/github/github-options";
 
 // The user's own repositories (those the GitHub App can read) in dropdowns:
 // the repository, then for a branch or pull request review the branches or
@@ -68,22 +67,13 @@ const RepositoryPicker = ({
     return (
         <>
             <Field>
-                <FieldLabel htmlFor="repository">Repository</FieldLabel>
-                <NativeSelect
-                    id="repository"
-                    value={repository.full_name}
-                    onChange={(event) => setFullName(event.target.value)}
-                >
-                    {list?.repos.map((repo) => (
-                        <NativeSelectOption
-                            key={repo.full_name}
-                            value={repo.full_name}
-                        >
-                            {repo.full_name}
-                            {repo.private ? " (private)" : ""}
-                        </NativeSelectOption>
-                    ))}
-                </NativeSelect>
+                <SearchableSelectField
+                    label="Repository"
+                    searchLabel="Search your repositories"
+                    options={repositoryOptions(list?.repos ?? [])}
+                    selectedKey={repository.full_name}
+                    onSelectionChange={(key) => key && setFullName(String(key))}
+                />
                 <FieldDescription>
                     {list?.truncated && "Not every repository is listed. "}
                     Missing one? {addRepositories}
