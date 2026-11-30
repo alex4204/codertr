@@ -4,7 +4,10 @@ import { randomUUID } from "node:crypto";
 
 import { redirect } from "next/navigation";
 
-import { createReviewFormSchema } from "@/lib/types/reviews";
+import {
+    createReviewFormSchema,
+    type CreateReviewInput,
+} from "@/lib/types/reviews";
 import { formatValidationErrors } from "@/lib/utils/validation-errors";
 import { createReview } from "@/services/reviews/reviews";
 
@@ -29,15 +32,31 @@ const maxCreatingWaitSeconds = 5;
 const wait = (seconds: number) =>
     new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 
+// One creation attempt with `idempotencyKey`. If an earlier submit with the
+// same key is still creating the review (`review_creating`), wait as asked and
+// try once more with the same key.
+const createOnce = async (idempotencyKey: string, input: CreateReviewInput) => {
+    const result = await createReview(idempotencyKey, input);
+    if (result.success || result.error.code !== "review_creating")
+        return result;
+    await wait(Math.min(result.error.retryAfter ?? 1, maxCreatingWaitSeconds));
+    return createReview(idempotencyKey, input);
+};
+
+// Creation with the form's key. If that key was already used for a different
+// target (`idempotency_conflict`: the form changed after a submit), this is a
+// new review, so it gets a new key, which the form keeps for later submits.
+const createWithKey = async (formKey: string, input: CreateReviewInput) => {
+    const result = await createOnce(formKey, input);
+    if (result.success || result.error.code !== "idempotency_conflict")
+        return { result, idempotencyKey: formKey };
+    const idempotencyKey = randomUUID();
+    return { result: await createOnce(idempotencyKey, input), idempotencyKey };
+};
+
 // Validate the form, create the review and go to its room. The form's
 // idempotency key is fixed for the page load, so a double submit reuses the
-// same review instead of creating two. Two API answers are handled here
-// rather than shown:
-// - `idempotency_conflict`: the key was already used for a different target
-//   (the form changed after a submit), so this is a new review and gets a new
-//   key, which the form keeps for later submits.
-// - `review_creating`: an earlier submit with the same key is still creating
-//   the review, so wait as asked and retry once with the same key.
+// same review instead of creating two.
 const createReviewAction = async (
     _previous: CreateReviewState,
     formData: FormData,
@@ -46,20 +65,7 @@ const createReviewAction = async (
     if (!form.success) return { message: formatValidationErrors(form.error) };
 
     const { idempotency_key: formKey, ...input } = form.data;
-    let idempotencyKey = formKey;
-    let result = await createReview(idempotencyKey, input);
-
-    if (!result.success && result.error.code === "idempotency_conflict") {
-        idempotencyKey = randomUUID();
-        result = await createReview(idempotencyKey, input);
-    }
-    if (!result.success && result.error.code === "review_creating") {
-        await wait(
-            Math.min(result.error.retryAfter ?? 1, maxCreatingWaitSeconds),
-        );
-        result = await createReview(idempotencyKey, input);
-    }
-
+    const { result, idempotencyKey } = await createWithKey(formKey, input);
     if (!result.success)
         return {
             message: result.error.message,
