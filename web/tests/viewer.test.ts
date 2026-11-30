@@ -2,13 +2,18 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { reviewClient } from "@/lib/utils/reviews/review-client";
 import { reviewReads } from "@/lib/utils/reviews/review-reads";
+import { resolveLayout } from "@/lib/utils/reviews/room-layouts";
+import { diffSelection } from "@/lib/utils/viewer/diff-rows";
 import {
     describeRange,
-    diffSelection,
     documentKey,
     normaliseRange,
 } from "@/lib/utils/viewer/line-range";
 import { parseDiff } from "@/lib/utils/viewer/parse-diff";
+import {
+    initialViewerState,
+    reduceViewer,
+} from "@/lib/utils/viewer/viewer-state";
 
 const reviewId = "7d1f3c52-8a4e-4b9a-9f0e-2c6d5b8a1e33";
 
@@ -206,5 +211,73 @@ describe("reviewReads", () => {
         await reads.search("auth");
         await reads.search("auth");
         expect(fetch).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("viewer state", () => {
+    const file = { kind: "file", path: "a.ts", side: "head" } as const;
+    const diff = { kind: "diff", path: "b.ts" } as const;
+    const range = { start: 1, end: 2 };
+
+    test("opens a document once and keeps the highlight it brings", () => {
+        const opened = [
+            { type: "open", document: file },
+            { type: "open", document: diff },
+            {
+                type: "open",
+                document: file,
+                highlight: {
+                    documentKey: documentKey(file),
+                    path: "a.ts",
+                    side: "head",
+                    range,
+                },
+            },
+        ] as const;
+        const state = opened.reduce(reduceViewer, initialViewerState);
+        expect(state.documents).toEqual([file, diff]);
+        expect(state.activeKey).toBe(documentKey(file));
+        expect(state.highlight?.range).toEqual(range);
+    });
+
+    test("closing the active tab moves to its neighbour and forgets its lines", () => {
+        const lines = {
+            documentKey: documentKey(diff),
+            path: "b.ts",
+            side: "head",
+            range,
+        } as const;
+        const state = [
+            { type: "open", document: file },
+            { type: "open", document: diff, highlight: lines },
+            { type: "select", selection: lines },
+            { type: "close", key: documentKey(diff) },
+        ] as const;
+        const closed = state.reduce(reduceViewer, initialViewerState);
+        expect(closed.activeKey).toBe(documentKey(file));
+        expect(closed.highlight).toBeNull();
+        expect(closed.selection).toBeNull();
+    });
+});
+
+describe("resolveLayout", () => {
+    const at = (live: boolean, codeActive: boolean, hasOpenCode: boolean) =>
+        resolveLayout("auto", { live, codeActive, hasOpenCode });
+
+    test("follows the reviewer automatically", () => {
+        expect(at(false, false, false)).toBe("side");
+        expect(at(true, false, false)).toBe("call");
+        expect(at(true, true, false)).toBe("code");
+        expect(at(true, false, true)).toBe("side");
+    });
+
+    test("a chosen layout always wins", () => {
+        expect(
+            resolveLayout("call", {
+                live: true,
+                codeActive: true,
+                hasOpenCode: true,
+            }),
+        ).toBe("call");
     });
 });

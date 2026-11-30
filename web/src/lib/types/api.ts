@@ -22,4 +22,9 @@ type ApiResponse<T> =
     | { success: true; data: T; error: null }
     | { success: false; data: null; error: ApiError };
 
-export { apiErrorSchema, type ApiError, type ApiResponse };
+// A wait of `seconds` the API asked for (Retry-After), begun at `startedAt`, a
+// Date.now() timestamp from this browser so server clock differences don't
+// matter. hooks/use-countdown.ts counts it down.
+type Countdown = { startedAt: number; seconds: number };
+
+export { apiErrorSchema, type ApiError, type ApiResponse, type Countdown };

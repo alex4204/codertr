@@ -1,6 +1,5 @@
 import type { ApiResponse } from "@/lib/types/api";
-import type { Side } from "@/lib/types/reviews";
-import type { ReviewClient } from "@/lib/utils/reviews/review-client";
+import type { ReviewClient, Side } from "@/lib/types/reviews";
 
 // A review's code reads, each made once. Every revision is pinned when the
 // review is created, so a file, folder, change list or diff never changes for
@@ -34,6 +33,4 @@ const reviewReads = (client: ReviewClient) => {
     };
 };
 
-type ReviewReads = ReturnType<typeof reviewReads>;
-
-export { reviewReads, type ReviewReads };
+export { reviewReads };

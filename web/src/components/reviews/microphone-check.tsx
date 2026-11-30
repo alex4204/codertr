@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Button } from "@/components/ui/button/button";
 import { Progress } from "@/components/ui/progress/progress";
-import type { MicrophoneStatus } from "@/hooks/use-microphone-check";
+import type { MicrophoneStatus } from "@/lib/types/audio";
 
 const messages = {
     idle: "Test your microphone before you start. Nothing is recorded or sent.",

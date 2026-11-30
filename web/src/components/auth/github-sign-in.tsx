@@ -13,7 +13,8 @@ import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
 import { Spinner } from "@/components/ui/spinner";
-import { type Countdown, useCountdown } from "@/hooks/use-countdown";
+import { useCountdown } from "@/hooks/use-countdown";
+import type { Countdown } from "@/lib/types/api";
 
 type State = (SignInState & { wait?: Countdown }) | null;
 

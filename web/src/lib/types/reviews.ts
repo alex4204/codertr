@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import type { reviewClient } from "@/lib/utils/reviews/review-client";
+import type { reviewReads } from "@/lib/utils/reviews/review-reads";
+
 // Schemas
 
 // The API's shapes (api/app/routes/reviews/AGENTS.md). Responses
@@ -14,6 +17,13 @@ const reviewStateSchema = z.enum([
     "ready",
     "connecting",
     "active",
+    "completed",
+    "interrupted",
+    "failed",
+]);
+
+// A review whose call is over: its results won't change any more.
+const finalReviewStateSchema = reviewStateSchema.extract([
     "completed",
     "interrupted",
     "failed",
@@ -249,6 +259,10 @@ type CreateReviewInput = DistributiveOmit<
     "idempotency_key"
 >;
 
+// The browser's calls to one review's endpoints, and its cached code reads.
+type ReviewClient = ReturnType<typeof reviewClient>;
+type ReviewReads = ReturnType<typeof reviewReads>;
+
 // Omit that keeps each variant of a union separate.
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
     ? Omit<T, K>
@@ -257,6 +271,7 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
 export {
     reviewModeSchema,
     reviewStateSchema,
+    finalReviewStateSchema,
     sideSchema,
     revisionSchema,
     repoSchema,
@@ -299,4 +314,6 @@ export {
     type ReviewStart,
     type ReviewEnd,
     type CreateReviewInput,
+    type ReviewClient,
+    type ReviewReads,
 };

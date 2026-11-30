@@ -25,8 +25,9 @@ import { Tabs } from "@/components/ui/tabs/tabs";
 import { TabsContent } from "@/components/ui/tabs/tabs-content";
 import { TabsList } from "@/components/ui/tabs/tabs-list";
 import { TabsTrigger } from "@/components/ui/tabs/tabs-trigger";
-import { type Countdown, useCountdown } from "@/hooks/use-countdown";
+import { useCountdown } from "@/hooks/use-countdown";
 import { useMicrophoneCheck } from "@/hooks/use-microphone-check";
+import type { Countdown } from "@/lib/types/api";
 import { reviewModeSchema, type ReviewMode } from "@/lib/types/reviews";
 import { reviewModes } from "@/lib/utils/reviews/review-modes";
 

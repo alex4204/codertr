@@ -21,21 +21,21 @@ CodeRTR is a hands-free review tool for public GitHub repositories, branches and
 
 ## Status
 
-| Area                          | State                                                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub sign-in                | Implemented on both sides. One real browser sign-in confirmed. Two-account isolation not yet checked.                                             |
-| Review create, list and reads | Implemented in the API. The web has the review list, three-mode creation with a local microphone check and a basic detail page.                   |
-| Realtime credentials          | Implemented in the API, and live issuance passed. No browser audio, tool callbacks or finalisation yet.                                           |
-| Code and diff viewer          | Implemented on `/reviews/[id]`: file tree, changed files, tabs, Shiki highlighting, highlight and selection. Not yet tried against a live review. |
-| Realtime room and results     | Not started on the web.                                                                                                                           |
-| Review retention              | Every review expires after two hours. Owner deletion is not implemented.                                                                          |
+| Area                          | State                                                                                                                                                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub sign-in                | Implemented on both sides. One real browser sign-in confirmed. Two-account isolation not yet checked.                                                                                                                                       |
+| Review create, list and reads | Implemented in the API. The web has the review list, three-mode creation with a local microphone check and a basic detail page.                                                                                                             |
+| Realtime credentials          | Implemented in the API, and live issuance passed. No browser audio, tool callbacks or finalisation yet.                                                                                                                                     |
+| Code and diff viewer          | Implemented on `/reviews/[id]`: file tree, changed files, tabs, Shiki highlighting, highlight and selection. Not yet tried against a live review.                                                                                           |
+| Realtime room and results     | The room is built on `/reviews/[id]` (call controls, tiles, captions, layouts, the call through `@openai/agents-realtime` and `wavtools`). It can't connect until `start` returns `realtime.session` (see below). The results page is next. |
+| Review retention              | Every review expires after two hours. Owner deletion is not implemented.                                                                                                                                                                    |
 
 The stock shadcn components will be restyled later.
 
 ## Next work
 
 1. Verify that two GitHub accounts can sign in, create reviews and see only their own records.
-2. Connect the Realtime room: microphone capture and playback, authenticated tool requests, selection context, viewer updates and transcript events. Poll results through Next.js and show the summary, transcript and links to the exact GitHub lines discussed. Cover tool text formatting, selection, services and Route Handlers in tests.
+2. Build `/reviews/[id]/results`: poll results through Next.js until final, and show the summary, transcript and links to the exact GitHub lines discussed.
 3. Run one public repo review and one PR or branch review end to end. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions.
 4. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
 5. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.

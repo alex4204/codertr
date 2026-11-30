@@ -26,7 +26,7 @@ These add to the layout in the coding standards.
 | `src/components/icons/`        | Icons Heroicons doesn't have, such as brand logos, one per file. See its `AGENTS.md`.                                                                                                     |
 | `src/components/reviews/`      | Review list, new-review form, microphone check, overview, voice orb, transcript and the landing page's review-room preview; the room in `room/`.                                          |
 | `src/components/viewer/`       | The code viewer: file tree, changed files, tabs, file and diff documents, selection bar. The room owns its state (`hooks/use-viewer.ts`) and passes it in.                                |
-| `src/components/reviews/room/` | The review room, which owns the viewer state and the review's reads.                                                                                                                      |
+| `src/components/reviews/room/` | The review room: participant tiles (the reviewer's orb and the user's tile), the code viewer, captions and the control bar, in side-by-side, code-focus or call-focus layouts.            |
 | `src/components/navigation/`   | The navigation bar and its tools (theme toggle).                                                                                                                                          |
 | `src/components/providers/`    | Theme provider and the React Aria router provider (so React Aria links navigate client-side).                                                                                             |
 | `src/services/api/api.ts`      | `apiFetch`, the one FastAPI client. See below.                                                                                                                                            |
@@ -64,7 +64,16 @@ These add to the layout in the coding standards.
 - Reads go through `lib/utils/reviews/review-client.ts` (the browser's calls to the review Route Handler) and `review-reads.ts`, which keeps each successful file, folder, change list and diff for the page's lifetime: every revision is pinned, so they never change. The viewer and the reviewer's tools share one `reviewReads`, so a file the reviewer read opens instantly. Searches aren't kept. This is the app's one use of client-side fetch: the room reads code on demand during a live call.
 - Highlighting is Shiki's core with the JavaScript regex engine, loaded on first use, with languages loaded per file (`lib/utils/viewer/highlighter.ts`). Each token carries its GitHub light and dark colours as CSS variables and the theme picks one, so a theme switch doesn't re-highlight. These syntax colours are the one exception to theme tokens.
 - Files and diffs render in the `code-block` primitive. The reviewer's highlight is tinted and scrolled into view; the user selects lines by selecting code as usual, and the viewer reports the line range (head lines when a diff selection touches any, otherwise before lines).
+- Components read documents with React's `use()` inside `Suspense`, from `lib/utils/viewer/viewer-documents.ts`, which reads and highlights each file, diff, folder and change list once per room and keeps the promise, failures included, so every render gets the same one.
 - Show partial coverage (a folder listed in part, a file or diff cut short, a missing diff) with `ViewerNotice`.
+
+## Review call
+
+- The call follows ElevenLabs' Next.js example for its standalone Realtime API: `@openai/agents-realtime` (`RealtimeAgent`, `RealtimeSession`, `OpenAIRealtimeWebSocket`) connects with FastAPI's short-lived client secret, and `wavtools` records 24 kHz PCM16 and plays the reviewer back. Don't hand-roll audio or the WebSocket protocol.
+- The SDK sends its own session.update on connect, so the agent and session config are built from `realtime.session` in the `start` response (FastAPI's instructions, tools, audio formats, turn detection and voice): `lib/utils/realtime/review-session.ts`. The prompt and tool definitions stay in the API.
+- `hooks/use-review-call.ts` wires the call to React; its steps (following the session, connecting in time, asking for the summary, ending on page close) are in `lib/utils/realtime/review-call.ts`. Start only on the user's press, never retried. End asks for `submit_review_summary`, waits up to ten seconds, closes, then posts `end` and opens the results.
+- Tool handlers (`lib/utils/realtime/review-tools.ts`) validate the model's arguments with Zod, read through the shared cache, and answer in short sentences; they never throw. `show_code` opens the diff when it shows the lines, otherwise the file, and records the reference until the review's limit.
+- Selections reach the reviewer as system notes without asking for a reply. The automatic layout follows the reviewer: code focus for 45 seconds after a code tool, side by side while code is open, call focus otherwise; a chosen layout is remembered in localStorage.
 
 ## Look
 

@@ -1,25 +1,24 @@
+import type { RealtimeSession } from "@openai/agents-realtime";
 import { z } from "zod";
 
-import type {
-    ReviewMode,
-    Side,
-    Summary,
-    TranscriptTurn,
+import {
+    sideSchema,
+    type ReviewClient,
+    type ReviewMode,
+    type ReviewReads,
+    type Side,
+    type Summary,
+    type TranscriptTurn,
 } from "@/lib/types/reviews";
-import { sideSchema } from "@/lib/types/reviews";
 import type { LineRange, ViewerDocument } from "@/lib/types/viewer";
-import type { ReviewClient } from "@/lib/utils/reviews/review-client";
-import type { ReviewReads } from "@/lib/utils/reviews/review-reads";
+import type { openCallAudio } from "@/lib/utils/realtime/call-audio";
 
 // Schemas
 
 // The Realtime session FastAPI minted the client secret with, returned by
-// `start` (requested in AGENTS-CONTEXT-SHARE.md). The browser passes it to the
-// SDK, whose connect always sends a session.update: this way it repeats
-// FastAPI's session instead of replacing it. Snake case, as the provider's
-// wire format; unknown fields pass through.
-const realtimeAudioFormatSchema = z.looseObject({ type: z.string() });
-
+// `start`. The SDK always sends a session.update on connect, so the browser
+// builds it from these settings and repeats FastAPI's session instead of
+// replacing it. Snake case, as the provider's wire format.
 const realtimeFunctionSchema = z.object({
     type: z.literal("function"),
     name: z.string(),
@@ -30,28 +29,42 @@ const realtimeFunctionSchema = z.object({
 const realtimeSessionSchema = z.looseObject({
     instructions: z.string(),
     tools: z.array(realtimeFunctionSchema),
-    output_modalities: z.array(z.string()).optional(),
+    output_modalities: z.array(z.enum(["audio", "text"])).optional(),
     audio: z.object({
         input: z.looseObject({
-            format: realtimeAudioFormatSchema.optional(),
-            turn_detection: z
-                .record(z.string(), z.unknown())
-                .nullable()
-                .optional(),
-            transcription: z
-                .record(z.string(), z.unknown())
-                .nullable()
-                .optional(),
+            format: z.looseObject({ type: z.string() }).optional(),
+            turn_detection: z.record(z.string(), z.unknown()).optional(),
+            transcription: z.record(z.string(), z.unknown()).optional(),
         }),
         output: z.looseObject({
-            format: realtimeAudioFormatSchema.optional(),
+            format: z.looseObject({ type: z.string() }).optional(),
             voice: z.string().optional(),
         }),
     }),
 });
 
-// The reviewer's tool arguments, which come from the model and are validated
-// like any other outside input. Lines are one-based and inclusive.
+// The reviewer's tools, as the review contract names them, and those that
+// mean it is working with code (for the room's automatic layout).
+const reviewToolNameSchema = z.enum([
+    "list_files",
+    "search_code",
+    "read_file",
+    "show_code",
+    "list_changes",
+    "read_diff",
+    "end_review",
+    "submit_review_summary",
+]);
+
+const codeToolNameSchema = reviewToolNameSchema.extract([
+    "read_file",
+    "show_code",
+    "list_changes",
+    "read_diff",
+]);
+
+// The tools' arguments come from the model and are validated like any other
+// outside input. Lines are one-based and inclusive.
 const listFilesArgsSchema = z.object({ path: z.string().optional() });
 
 const searchCodeArgsSchema = z.object({ query: z.string().min(1).max(200) });
@@ -60,70 +73,118 @@ const readFileArgsSchema = z.object({
     path: z.string().min(1),
     start_line: z.number().int().optional(),
     end_line: z.number().int().optional(),
-    side: sideSchema.optional(),
+    side: sideSchema.default("head"),
 });
 
 const showCodeArgsSchema = z.object({
     path: z.string().min(1),
     start_line: z.number().int(),
     end_line: z.number().int(),
-    side: sideSchema.optional(),
+    side: sideSchema.default("head"),
 });
 
 const readDiffArgsSchema = z.object({ path: z.string().min(1) });
+
+// `start` failures the user can try again after (never automatically).
+const retryableStartErrorSchema = z.enum([
+    "capacity_exceeded",
+    "rate_limited",
+    "network_error",
+    "integration_unavailable",
+]);
+
+// Where a call is: ready to start (again, after a retryable failure),
+// starting (microphone and `start`), connecting to the provider, live,
+// ending (summary and `end`), or failed for good.
+const callPhaseSchema = z.enum([
+    "ready",
+    "starting",
+    "connecting",
+    "live",
+    "ending",
+    "failed",
+]);
+
+// The room's layouts: automatic (following the reviewer), the participants
+// beside the code, the code with the participants small, or the call alone.
+const roomLayoutSchema = z.enum(["auto", "side", "code", "call"]);
 
 // Inferred types
 
 type RealtimeFunction = z.infer<typeof realtimeFunctionSchema>;
 type RealtimeSessionSettings = z.infer<typeof realtimeSessionSchema>;
+type ReviewToolName = z.infer<typeof reviewToolNameSchema>;
+type CallPhase = z.infer<typeof callPhaseSchema>;
+type RoomLayout = z.infer<typeof roomLayoutSchema>;
+
+// The call's microphone and speaker (lib/utils/realtime/call-audio.ts).
+type CallAudio = Awaited<ReturnType<typeof openCallAudio>>;
+
+// One tool: validated arguments in, short text for the model out.
+type ToolHandler = (args: unknown) => Promise<string>;
 
 // What the reviewer's tool handlers need from the room.
 type ToolDependencies = {
     mode: ReviewMode;
     reads: ReviewReads;
     client: Pick<ReviewClient, "reference">;
-    // Opens a document in the viewer, highlighting `range` on `side`.
     open: (document: ViewerDocument, range?: LineRange, side?: Side) => void;
-    // The reviewer asked to end the review (end_review).
     onEndRequested: () => void;
-    // The reviewer submitted its summary (submit_review_summary).
     onSummary: (summary: Summary) => void;
 };
 
-// One tool: validated arguments in, short text for the model out.
-type ToolHandler = (args: unknown) => Promise<string>;
-
-// Where a review call is: ready to start (again, after a retryable failure),
-// starting (microphone and `start`), connecting to the provider, live,
-// ending (summary and `end`), or failed for good.
-type CallPhase =
-    "ready" | "starting" | "connecting" | "live" | "ending" | "failed";
-
+// What the room shows about the call.
 type CallState = {
     phase: CallPhase;
-    // Why the last attempt didn't work, for the user.
+    // Why the last attempt didn't work.
     message?: string;
     muted: boolean;
-    // When the call must end, as a Date.now() timestamp, once live.
+    // When the call must end (a Date.now() timestamp), once live.
     endsAt?: number;
     transcript: TranscriptTurn[];
-    // Whether the reviewer is working with code right now (it recently
-    // showed, read or listed code), for the room's automatic layout.
+    // The reviewer recently showed, read or listed code.
     codeActive: boolean;
+    reviewerSpeaking: boolean;
+};
+
+// The parts of one call that live outside React's render.
+type LiveCall = {
+    session?: RealtimeSession;
+    audio?: CallAudio;
+    // performance.now() when the call went live.
+    connectedAt?: number;
+    // Each conversation item's time in the call, in seconds.
+    firstHeard: Map<string, number>;
+    transcript: TranscriptTurn[];
+    summary?: Summary;
+    summaryArrived?: () => void;
+    responding: boolean;
+    ending: boolean;
+    sentSelection?: string;
+    codeTimer?: ReturnType<typeof setTimeout>;
 };
 
 export {
+    callPhaseSchema,
+    codeToolNameSchema,
     listFilesArgsSchema,
     readDiffArgsSchema,
     readFileArgsSchema,
     realtimeFunctionSchema,
     realtimeSessionSchema,
+    retryableStartErrorSchema,
+    reviewToolNameSchema,
+    roomLayoutSchema,
     searchCodeArgsSchema,
     showCodeArgsSchema,
+    type CallAudio,
     type CallPhase,
     type CallState,
+    type LiveCall,
     type RealtimeFunction,
     type RealtimeSessionSettings,
+    type ReviewToolName,
+    type RoomLayout,
     type ToolDependencies,
     type ToolHandler,
 };

@@ -80,6 +80,4 @@ const reviewClient = (reviewId: string) => {
     };
 };
 
-type ReviewClient = ReturnType<typeof reviewClient>;
-
-export { reviewClient, type ReviewClient };
+export { reviewClient };

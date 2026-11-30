@@ -6,95 +6,101 @@ import {
     FolderIcon,
 } from "@heroicons/react/24/outline";
 import { cn } from "cn";
+import { Suspense, use } from "react";
 
 import { DocumentLoading } from "@/components/viewer/document-loading";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
-import { useLoaded } from "@/hooks/use-loaded";
-import type { ReviewReads } from "@/lib/utils/reviews/review-reads";
+import type { ViewerDocuments } from "@/lib/types/viewer";
 import { compareTreeEntries } from "@/lib/utils/viewer/tree-order";
 
-type FolderProps = {
-    reads: ReviewReads;
+// One folder's children. Suspends while it loads; open subfolders render
+// the same way, one level deeper.
+const FileTreeFolder = ({
+    documents,
+    path,
+    depth,
+    openFolders,
+    activePath,
+    onToggleFolder,
+    onOpenFile,
+}: {
+    documents: ViewerDocuments;
     path: string;
     depth: number;
-    openFolders: ReadonlySet<string>;
+    openFolders: string[];
     activePath?: string;
     onToggleFolder: (path: string) => void;
     onOpenFile: (path: string) => void;
-};
-
-const row =
-    "flex w-full cursor-pointer items-center gap-1.5 rounded-sm py-1 pe-2 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
-
-// One folder's children, loaded the first time it opens. Open subfolders
-// render the same way, one level deeper.
-const FileTreeFolder = ({ path, depth, ...props }: FolderProps) => {
-    const listing = useLoaded(`tree:${path}`, () => props.reads.tree(path));
-    if (!listing)
-        return <DocumentLoading label={`Loading ${path || "the files"}`} />;
+}) => {
+    const listing = use(documents.folder(path));
     if (!listing.success)
         return <ViewerNotice>{listing.error.message}</ViewerNotice>;
 
-    const indent = { paddingInlineStart: `${depth * 0.75 + 0.5}rem` };
     return (
         <ul>
-            {[...listing.data.entries].sort(compareTreeEntries).map((entry) => {
-                const name = entry.path.split("/").at(-1);
-                const isOpen = props.openFolders.has(entry.path);
-                return entry.type === "dir" ? (
+            {listing.data.entries.toSorted(compareTreeEntries).map((entry) => {
+                const isOpen = openFolders.includes(entry.path);
+                const isFolder = entry.type === "dir";
+                return (
                     <li key={entry.path}>
                         <button
                             type="button"
-                            aria-expanded={isOpen}
-                            className={row}
-                            style={indent}
-                            onClick={() => props.onToggleFolder(entry.path)}
+                            aria-expanded={isFolder ? isOpen : undefined}
+                            aria-current={
+                                activePath === entry.path || undefined
+                            }
+                            className="flex w-full cursor-pointer items-center gap-1.5 rounded-sm py-1 pe-2 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-muted aria-current:font-medium"
+                            style={{
+                                paddingInlineStart: `${depth * 0.75 + 0.5}rem`,
+                            }}
+                            onClick={() =>
+                                isFolder
+                                    ? onToggleFolder(entry.path)
+                                    : onOpenFile(entry.path)
+                            }
                         >
                             <ChevronRightIcon
                                 aria-hidden="true"
                                 className={cn(
                                     "size-3.5 shrink-0",
+                                    !isFolder && "invisible",
                                     isOpen && "rotate-90",
                                 )}
                             />
-                            <FolderIcon
-                                aria-hidden="true"
-                                className="size-4 shrink-0"
-                            />
-                            <span className="truncate">{name}</span>
+                            {isFolder ? (
+                                <FolderIcon
+                                    aria-hidden="true"
+                                    className="size-4 shrink-0"
+                                />
+                            ) : (
+                                <DocumentIcon
+                                    aria-hidden="true"
+                                    className="size-4 shrink-0"
+                                />
+                            )}
+                            <span className="truncate">
+                                {entry.path.split("/").at(-1)}
+                            </span>
                         </button>
                         {isOpen && (
-                            <FileTreeFolder
-                                path={entry.path}
-                                depth={depth + 1}
-                                {...props}
-                            />
+                            <Suspense
+                                fallback={
+                                    <DocumentLoading
+                                        label={`Loading ${entry.path}`}
+                                    />
+                                }
+                            >
+                                <FileTreeFolder
+                                    documents={documents}
+                                    path={entry.path}
+                                    depth={depth + 1}
+                                    openFolders={openFolders}
+                                    activePath={activePath}
+                                    onToggleFolder={onToggleFolder}
+                                    onOpenFile={onOpenFile}
+                                />
+                            </Suspense>
                         )}
-                    </li>
-                ) : (
-                    <li key={entry.path}>
-                        <button
-                            type="button"
-                            aria-current={
-                                props.activePath === entry.path || undefined
-                            }
-                            className={cn(
-                                row,
-                                "aria-current:bg-muted aria-current:font-medium",
-                            )}
-                            style={indent}
-                            onClick={() => props.onOpenFile(entry.path)}
-                        >
-                            <span
-                                aria-hidden="true"
-                                className="size-3.5 shrink-0"
-                            />
-                            <DocumentIcon
-                                aria-hidden="true"
-                                className="size-4 shrink-0"
-                            />
-                            <span className="truncate">{name}</span>
-                        </button>
                     </li>
                 );
             })}

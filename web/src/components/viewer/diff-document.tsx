@@ -1,74 +1,54 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { use, useEffect, useRef } from "react";
 
 import { CodeBlock } from "@/components/ui/code-block/code-block";
 import { CodeBlockContent } from "@/components/ui/code-block/code-block-content";
 import { CodeBlockLine } from "@/components/ui/code-block/code-block-line";
 import { CodeTokens } from "@/components/viewer/code-tokens";
 import { DiffGutter } from "@/components/viewer/diff-gutter";
-import { DocumentLoading } from "@/components/viewer/document-loading";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
-import { useLoaded } from "@/hooks/use-loaded";
 import type { Side } from "@/lib/types/reviews";
-import type { DiffRow, LineRange, ViewerLines } from "@/lib/types/viewer";
-import type { ReviewReads } from "@/lib/utils/reviews/review-reads";
-import { highlightDiff } from "@/lib/utils/viewer/highlight-diff";
-import { extensionOf, languageFor } from "@/lib/utils/viewer/highlighter";
-import { diffSelection, inRange, rowLine } from "@/lib/utils/viewer/line-range";
-import { parseDiff } from "@/lib/utils/viewer/parse-diff";
-import { scrollBehaviour } from "@/lib/utils/viewer/scroll-behaviour";
-import { selectedLines } from "@/lib/utils/viewer/selected-lines";
+import type {
+    LineRange,
+    ViewerDocuments,
+    ViewerLines,
+} from "@/lib/types/viewer";
+import {
+    diffSelection,
+    rowLine,
+    rowMarked,
+    rowVariant,
+} from "@/lib/utils/viewer/diff-rows";
+import { revealLine, selectedRange } from "@/lib/utils/viewer/selection";
 
-// Reads one changed file's patch once and highlights it.
-const loadDiff = async (reads: ReviewReads, path: string) => {
-    const result = await reads.diff(path);
-    if (!result.success)
-        return { ok: false, message: result.error.message } as const;
-    const { patch, patch_status: status } = result.data;
-    const rows = patch ? parseDiff(patch) : [];
-    return {
-        ok: true,
-        status,
-        rows,
-        tokens: await highlightDiff(rows, languageFor(path, extensionOf(path))),
-    } as const;
-};
-
-const rowVariant = (row: DiffRow) =>
-    row.kind === "added" || row.kind === "removed" ? row.kind : "default";
-
-// One changed file's unified diff, numbered on both sides. The reviewer's
-// highlight is on one side (`highlight.side`); the user's selection reports
-// head lines when it touches any, otherwise before lines.
+// One changed file's unified diff, numbered on both sides. Suspends while it
+// loads. The reviewer's highlight is on one side; the user's selection
+// reports head lines when it touches any, otherwise before lines.
 const DiffDocument = ({
-    reads,
+    documents,
     path,
     highlight,
     selection,
     onSelect,
 }: {
-    reads: ReviewReads;
+    documents: ViewerDocuments;
     path: string;
-    highlight?: Pick<ViewerLines, "side" | "range">;
-    selection?: Pick<ViewerLines, "side" | "range">;
+    highlight?: ViewerLines;
+    selection?: ViewerLines;
     onSelect: (side: Side, range: LineRange) => void;
 }) => {
+    const loaded = use(documents.diff(path));
     const content = useRef<HTMLPreElement>(null);
-    const loaded = useLoaded(`diff:${path}`, () => loadDiff(reads, path));
-    const ready = loaded?.ok === true;
 
     useEffect(() => {
-        if (!ready || !highlight) return;
-        content.current
-            ?.querySelector(
+        if (highlight)
+            revealLine(
+                content.current,
                 `[data-${highlight.side}-line="${highlight.range.start}"]`,
-            )
-            ?.scrollIntoView({ block: "center", behavior: scrollBehaviour() });
-    }, [ready, highlight]);
+            );
+    }, [highlight]);
 
-    if (!loaded)
-        return <DocumentLoading label={`Loading the changes to ${path}`} />;
     if (!loaded.ok) return <ViewerNotice>{loaded.message}</ViewerNotice>;
     if (loaded.rows.length === 0)
         return (
@@ -78,23 +58,14 @@ const DiffDocument = ({
             </ViewerNotice>
         );
 
+    // data-row numbers rows from one, so a selection maps back to rows.
     const reportSelection = () => {
-        const between =
-            content.current && selectedLines(content.current, "data-row");
+        const rows =
+            content.current && selectedRange(content.current, "data-row");
         const picked =
-            between &&
-            diffSelection(
-                loaded.rows.slice(
-                    Math.min(...between),
-                    Math.max(...between) + 1,
-                ),
-            );
+            rows && diffSelection(loaded.rows.slice(rows.start - 1, rows.end));
         if (picked) onSelect(picked.side, picked.range);
     };
-    const marked = (
-        row: DiffRow,
-        lines?: Pick<ViewerLines, "side" | "range">,
-    ) => lines !== undefined && inRange(rowLine(row, lines.side), lines.range);
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
@@ -111,39 +82,35 @@ const DiffDocument = ({
                     onMouseUp={reportSelection}
                     onKeyUp={reportSelection}
                 >
-                    {loaded.rows.map((row, index) =>
-                        row.kind === "hunk" ? (
-                            <CodeBlockLine
-                                key={index}
-                                data-row={index}
-                                className="bg-muted/50 text-muted-foreground"
-                            >
-                                {row.text}
-                            </CodeBlockLine>
-                        ) : (
-                            <CodeBlockLine
-                                key={index}
-                                data-row={index}
-                                data-head-line={rowLine(row, "head")}
-                                data-before-line={rowLine(row, "before")}
-                                variant={
-                                    marked(row, highlight) ||
-                                    marked(row, selection)
-                                        ? "highlighted"
-                                        : rowVariant(row)
-                                }
-                                className={
-                                    marked(row, highlight)
-                                        ? "bg-primary/10"
-                                        : undefined
-                                }
-                            >
-                                <DiffGutter line={rowLine(row, "before")} />
-                                <DiffGutter line={rowLine(row, "head")} />
-                                <CodeTokens tokens={loaded.tokens[index]} />
-                            </CodeBlockLine>
-                        ),
-                    )}
+                    {loaded.rows.map((row, index) => (
+                        <CodeBlockLine
+                            key={index}
+                            data-row={index + 1}
+                            data-head-line={rowLine(row, "head")}
+                            data-before-line={rowLine(row, "before")}
+                            variant={
+                                rowMarked(row, highlight) ||
+                                rowMarked(row, selection)
+                                    ? "highlighted"
+                                    : rowVariant(row)
+                            }
+                            className={
+                                row.kind === "hunk"
+                                    ? "bg-muted/50 text-muted-foreground"
+                                    : rowMarked(row, highlight)
+                                      ? "bg-primary/10"
+                                      : undefined
+                            }
+                        >
+                            {row.kind !== "hunk" && (
+                                <>
+                                    <DiffGutter line={rowLine(row, "before")} />
+                                    <DiffGutter line={rowLine(row, "head")} />
+                                </>
+                            )}
+                            <CodeTokens tokens={loaded.tokens[index]} />
+                        </CodeBlockLine>
+                    ))}
                 </CodeBlockContent>
             </CodeBlock>
         </div>

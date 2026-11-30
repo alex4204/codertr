@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 
-// A wait of `seconds` that began at `startedAt` (a Date.now() timestamp from
-// this browser, so server clock differences don't matter).
-type Countdown = { startedAt: number; seconds: number };
+import type { Countdown } from "@/lib/types/api";
 
 // Whole seconds left, ticking once a second and stopping at zero. Until the
 // first tick after a new countdown, `now` is from before it started, so time
@@ -29,4 +27,4 @@ const useCountdown = (countdown: Countdown | undefined) => {
         : 0;
 };
 
-export { useCountdown, type Countdown };
+export { useCountdown };

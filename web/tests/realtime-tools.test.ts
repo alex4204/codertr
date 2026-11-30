@@ -2,7 +2,11 @@ import type { RealtimeItem } from "@openai/agents-realtime";
 import { describe, expect, test, vi } from "vitest";
 
 import type { ApiResponse } from "@/lib/types/api";
-import type { ReviewFile, TranscriptTurn } from "@/lib/types/reviews";
+import type {
+    ReviewFile,
+    ReviewReads,
+    TranscriptTurn,
+} from "@/lib/types/reviews";
 import { selectionNote } from "@/lib/utils/realtime/call-messages";
 import { reviewToolHandlers } from "@/lib/utils/realtime/review-tools";
 import {
@@ -14,7 +18,6 @@ import {
     boundTranscript,
     transcriptTurns,
 } from "@/lib/utils/realtime/transcript";
-import type { ReviewReads } from "@/lib/utils/reviews/review-reads";
 
 const ok = <T>(data: T): Promise<ApiResponse<T>> =>
     Promise.resolve({ success: true, data, error: null });
@@ -171,7 +174,7 @@ describe("reviewer tools", () => {
             "That path doesn't exist at this commit.",
         );
         expect(await handlers.read_file({})).toBe(
-            "read_file needs a file path.",
+            "This tool needs a file path.",
         );
     });
 

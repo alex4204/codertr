@@ -10,6 +10,14 @@ const reviewStateLabels = {
     failed: "Failed",
 } satisfies Record<ReviewState, string>;
 
+// A review whose call is over: its results won't change any more.
+const finalStates = new Set<ReviewState>([
+    "completed",
+    "interrupted",
+    "failed",
+]);
+const isFinalState = (state: ReviewState) => finalStates.has(state);
+
 // GitHub's usual seven-character short commit.
 const shortSha = (sha: string) => sha.slice(0, 7);
 
@@ -29,4 +37,10 @@ const reviewDate = new Intl.DateTimeFormat("en-GB", {
 
 const formatReviewDate = (iso: string) => reviewDate.format(new Date(iso));
 
-export { reviewStateLabels, shortSha, describeTarget, formatReviewDate };
+export {
+    reviewStateLabels,
+    shortSha,
+    describeTarget,
+    formatReviewDate,
+    isFinalState,
+};

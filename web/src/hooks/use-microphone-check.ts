@@ -1,20 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type MicrophoneStatus =
-    | "idle"
-    | "requesting"
-    | "listening"
-    | "passed"
-    | "denied"
-    | "no-device"
-    | "unsupported"
-    | "error";
-
-type Resources = {
-    stream: MediaStream;
-    context: AudioContext;
-    frame: { id: number };
-};
+import type { MicrophoneResources, MicrophoneStatus } from "@/lib/types/audio";
 
 // Local-only microphone test: it never starts a cloud call. It reads the
 // input level so the user can see their mic works, and always releases the
@@ -22,7 +8,7 @@ type Resources = {
 const useMicrophoneCheck = () => {
     const [status, setStatus] = useState<MicrophoneStatus>("idle");
     const [level, setLevel] = useState(0);
-    const resources = useRef<Resources | null>(null);
+    const resources = useRef<MicrophoneResources | null>(null);
     const requestId = useRef(0);
 
     const release = useCallback(() => {
@@ -111,4 +97,4 @@ const useMicrophoneCheck = () => {
     return { status, level, start, stop };
 };
 
-export { useMicrophoneCheck, type MicrophoneStatus };
+export { useMicrophoneCheck };

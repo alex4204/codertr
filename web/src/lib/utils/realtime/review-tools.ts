@@ -1,13 +1,21 @@
+import type { z } from "zod";
+
+import type { ApiResponse } from "@/lib/types/api";
 import {
     listFilesArgsSchema,
     readDiffArgsSchema,
     readFileArgsSchema,
     searchCodeArgsSchema,
     showCodeArgsSchema,
+    type ReviewToolName,
     type ToolDependencies,
     type ToolHandler,
 } from "@/lib/types/realtime";
-import { summarySchema, type Side } from "@/lib/types/reviews";
+import {
+    summarySchema,
+    type ReviewReads,
+    type Side,
+} from "@/lib/types/reviews";
 import type { LineRange } from "@/lib/types/viewer";
 import {
     formatChanges,
@@ -17,20 +25,32 @@ import {
     formatTree,
     toolError,
 } from "@/lib/utils/realtime/tool-text";
-import type { ReviewReads } from "@/lib/utils/reviews/review-reads";
-import {
-    inRange,
-    normaliseRange,
-    rowLine,
-} from "@/lib/utils/viewer/line-range";
+import { rowLine } from "@/lib/utils/viewer/diff-rows";
+import { inRange, normaliseRange } from "@/lib/utils/viewer/line-range";
 import { parseDiff } from "@/lib/utils/viewer/parse-diff";
 
-const invalid = (tool: string, expected: string) =>
-    `${tool} needs ${expected}.`;
+// Runs a tool with its arguments validated by `schema`, or says what it needs.
+const validated =
+    <S extends z.ZodType>(
+        schema: S,
+        needs: string,
+        run: (args: z.output<S>) => Promise<string>,
+    ): ToolHandler =>
+    async (args) => {
+        const parsed = schema.safeParse(args ?? {});
+        return parsed.success ? run(parsed.data) : `This tool needs ${needs}.`;
+    };
 
-// Whether a changed file's diff shows any of `range` on `side`, so show_code
-// can open the diff instead of the whole file.
-const diffShows = async (
+// A read's text for the model, or its error as a sentence.
+const answer = <T>(result: ApiResponse<T>, format: (data: T) => string) =>
+    result.success ? format(result.data) : toolError(result.error);
+
+const notComparing =
+    "This review is of the whole repository, so there are no changes.";
+
+// The changed file whose diff shows any of `range` on `side`, so show_code
+// can open the diff rather than the whole file; null when there's none.
+const diffShowing = async (
     reads: ReviewReads,
     path: string,
     side: Side,
@@ -44,21 +64,19 @@ const diffShows = async (
                   (side === "before" && item.previous_path === path),
           )
         : undefined;
-    if (!change) return null;
-    const diff = await reads.diff(change.path);
-    const shown =
-        diff.success &&
+    const diff = change && (await reads.diff(change.path));
+    const shows =
+        diff?.success &&
         diff.data.patch !== null &&
         parseDiff(diff.data.patch).some((row) =>
             inRange(rowLine(row, side), range),
         );
-    return shown ? change.path : null;
+    return shows && change ? change.path : null;
 };
 
-// The reviewer's tools, as the review contract defines them. Each validates
-// its arguments, reads through the shared cache, and answers with short text;
-// failures come back as sentences, never as thrown errors, so the reviewer
-// can recover in speech.
+// The reviewer's tools, as the review contract defines them. Each reads
+// through the shared cache and answers with short text; failures come back as
+// sentences, never as thrown errors, so the reviewer can recover in speech.
 const reviewToolHandlers = ({
     mode,
     reads,
@@ -66,119 +84,105 @@ const reviewToolHandlers = ({
     open,
     onEndRequested,
     onSummary,
-}: ToolDependencies): Record<string, ToolHandler> => {
+}: ToolDependencies): Record<ReviewToolName, ToolHandler> => {
     // Set once the review reaches its reference limit: code still shows, but
     // no more references are recorded.
     const references = { stopped: false };
 
     return {
-        list_files: async (args) => {
-            const parsed = listFilesArgsSchema.safeParse(args ?? {});
-            if (!parsed.success) return invalid("list_files", "a folder path");
-            // Paths are relative to the root, so leading and trailing
-            // slashes ("/src/", "src/") are dropped: ^\/+ matches slashes at
-            // the start and \/+$ slashes at the end.
-            const path = parsed.data.path?.replace(/^\/+|\/+$/g, "") ?? "";
-            const listing = await reads.tree(path);
-            return listing.success
-                ? formatTree(path, listing.data)
-                : toolError(listing.error);
-        },
-
-        search_code: async (args) => {
-            const parsed = searchCodeArgsSchema.safeParse(args);
-            if (!parsed.success)
-                return invalid("search_code", "a query of 1 to 200 characters");
-            const result = await reads.search(parsed.data.query);
-            return result.success
-                ? formatSearch(parsed.data.query, result.data.matches)
-                : toolError(result.error);
-        },
-
-        read_file: async (args) => {
-            const parsed = readFileArgsSchema.safeParse(args);
-            if (!parsed.success) return invalid("read_file", "a file path");
-            const { path, start_line, end_line, side = "head" } = parsed.data;
-            const result = await reads.file(path, side);
-            return result.success
-                ? formatFileLines(result.data.file, start_line, end_line)
-                : toolError(result.error);
-        },
-
-        show_code: async (args) => {
-            const parsed = showCodeArgsSchema.safeParse(args);
-            if (!parsed.success)
-                return invalid(
-                    "show_code",
-                    "a file path, a start line and an end line",
+        list_files: validated(
+            listFilesArgsSchema,
+            "a folder path",
+            async (args) => {
+                // Paths are relative to the root, so leading and trailing slashes
+                // are dropped: ^\/+ matches those at the start, \/+$ at the end.
+                const path = args.path?.replace(/^\/+|\/+$/g, "") ?? "";
+                return answer(await reads.tree(path), (data) =>
+                    formatTree(path, data),
                 );
-            const { path, start_line, end_line, side = "head" } = parsed.data;
-            const range = normaliseRange(start_line, end_line);
-            if (!range) return "Those line numbers aren't valid.";
-            const file = await reads.file(path, side);
-            if (!file.success) return toolError(file.error);
-            const total = file.data.file.content.split("\n").length;
-            if (range.end > total) return `The file only has ${total} lines.`;
+            },
+        ),
 
-            const diffPath =
-                mode === "repo"
-                    ? null
-                    : await diffShows(reads, path, side, range);
-            open(
-                diffPath
-                    ? { kind: "diff", path: diffPath }
-                    : { kind: "file", path, side },
-                range,
-                side,
-            );
+        search_code: validated(
+            searchCodeArgsSchema,
+            "a query of 1 to 200 characters",
+            async ({ query }) =>
+                answer(await reads.search(query), ({ matches }) =>
+                    formatSearch(query, matches),
+                ),
+        ),
 
-            if (!references.stopped) {
-                const recorded = await client.reference({
-                    path,
+        read_file: validated(readFileArgsSchema, "a file path", async (args) =>
+            answer(await reads.file(args.path, args.side), ({ file }) =>
+                formatFileLines(file, args.start_line, args.end_line),
+            ),
+        ),
+
+        show_code: validated(
+            showCodeArgsSchema,
+            "a file path, a start line and an end line",
+            async ({ path, side, start_line, end_line }) => {
+                const range = normaliseRange(start_line, end_line);
+                if (!range) return "Those line numbers aren't valid.";
+                const file = await reads.file(path, side);
+                if (!file.success) return toolError(file.error);
+                const total = file.data.file.content.split("\n").length;
+                if (range.end > total)
+                    return `The file only has ${total} lines.`;
+
+                const diffPath =
+                    mode === "repo"
+                        ? null
+                        : await diffShowing(reads, path, side, range);
+                open(
+                    diffPath
+                        ? { kind: "diff", path: diffPath }
+                        : { kind: "file", path, side },
+                    range,
                     side,
-                    start_line: range.start,
-                    end_line: range.end,
-                });
-                if (
-                    !recorded.success &&
-                    recorded.error.code === "highlight_limit_reached"
-                )
-                    references.stopped = true;
-            }
-            return "shown";
-        },
+                );
+                if (!references.stopped) {
+                    const recorded = await client.reference({
+                        path,
+                        side,
+                        start_line: range.start,
+                        end_line: range.end,
+                    });
+                    references.stopped =
+                        !recorded.success &&
+                        recorded.error.code === "highlight_limit_reached";
+                }
+                return "shown";
+            },
+        ),
 
-        list_changes: async () => {
-            if (mode === "repo")
-                return "This review is of the whole repository, so there are no changes to list.";
-            const changes = await reads.changes();
-            return changes.success
-                ? formatChanges(changes.data)
-                : toolError(changes.error);
-        },
+        list_changes: async () =>
+            mode === "repo"
+                ? notComparing
+                : answer(await reads.changes(), formatChanges),
 
-        read_diff: async (args) => {
-            const parsed = readDiffArgsSchema.safeParse(args);
-            if (!parsed.success)
-                return invalid("read_diff", "a changed file's path");
-            if (mode === "repo")
-                return "This review is of the whole repository, so there are no diffs.";
-            const diff = await reads.diff(parsed.data.path);
-            return diff.success ? formatDiff(diff.data) : toolError(diff.error);
-        },
+        read_diff: validated(
+            readDiffArgsSchema,
+            "a changed file's path",
+            async ({ path }) =>
+                mode === "repo"
+                    ? notComparing
+                    : answer(await reads.diff(path), formatDiff),
+        ),
 
         end_review: async () => {
             onEndRequested();
             return "Ending the review.";
         },
 
-        submit_review_summary: async (args) => {
-            const parsed = summarySchema.safeParse(args);
-            if (!parsed.success)
-                return "The summary needs overview, topics, suggestions and open_questions.";
-            onSummary(parsed.data);
-            return "Summary received.";
-        },
+        submit_review_summary: validated(
+            summarySchema,
+            "overview, topics, suggestions and open_questions",
+            async (summary) => {
+                onSummary(summary);
+                return "Summary received.";
+            },
+        ),
     };
 };
 

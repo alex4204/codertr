@@ -66,6 +66,7 @@ Prettier decides. Do not hand-format or fight it.
 - Strict. No `any`, no non-null `!` to silence a real problem, no `@ts-ignore`.
 - Use types the library already provides (`PageProps<…>`, `LayoutProps<…>`, an SDK's message types) instead of redefining them.
 - Define data contracts as Zod schemas and derive types with `z.infer`. Never maintain a handwritten copy of a type a schema already describes.
+- A fixed set of names or codes is a Zod enum (`z.enum`, with `.extract` for a subset and `safeParse` to test membership), not a `Set` or a union typed by hand.
 - Parse and validate anything from outside the program (user input, request bodies, files, env vars) with `safeParse`, and fail with a message that names the file or field. Never let a raw `ZodError` reach the UI. Responses from your own typed backend are trusted as typed, not revalidated on every request.
 - Keep comments for _why_, not _what_. No commented-out code. Explain every non-trivial regular expression in a comment: what it matches and its edge cases.
 - Secrets are read from the environment on the server only. Never log them, ship them to the client or commit them. Only intentionally public values use `NEXT_PUBLIC_`.
@@ -85,6 +86,8 @@ Prettier decides. Do not hand-format or fight it.
 | `src/hooks/`                | Client hooks.                                                                                                                                                                                                                 |
 
 - Files are kebab-case. Components are PascalCase, **one component per file**. A small helper component used only inside its file may stay there when a file of its own would be overkill.
+- Component and hook files hold the component or hook and nothing else: no helper functions, constants or standalone types beside it. Those go in `lib/utils/` and `lib/types/`. Keep hooks to wiring state and effects; put the steps they run in `lib/utils/<area>/`.
+- Name things for what they are or do (`useViewer`, `viewerDocuments`), never for a mechanism (`useLoaded`).
 - A primitive made of several parts gets a subfolder with one file per part: `ui/panel/panel.tsx`, `ui/panel/panel-header.tsx`, `ui/panel/panel-title.tsx`. A single-file primitive stays flat: `ui/badge.tsx`. A primitive's own CVA variants, context and tightly coupled helpers live beside it (`ui/button/button-variants.ts`), not in `lib/utils/`.
 - Once a feature has more than one component, group them in a folder under `src/components/` named after the feature. A feature with a single component stays in the most fitting shared folder.
 - A feature that opens in a panel or modal has two components: the frame (`<Feature>Panel`: the panel, its header and title) and what goes inside it (`<Feature>PanelContent`), like a layout and its page.

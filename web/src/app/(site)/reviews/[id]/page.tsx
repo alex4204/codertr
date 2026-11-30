@@ -1,19 +1,23 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ReviewOverview } from "@/components/reviews/review-overview";
 import { ReviewRoom } from "@/components/reviews/room/review-room";
 import { ErrorAlert } from "@/components/ui/error-alert";
-import { reviewParamsSchema } from "@/lib/types/reviews";
-import { verifySession } from "@/services/auth/session";
+import {
+    finalReviewStateSchema,
+    reviewParamsSchema,
+} from "@/lib/types/reviews";
+import { getUser, verifySession } from "@/services/auth/session";
 import { getReviewById } from "@/services/reviews/reviews";
 
 const metadata: Metadata = { title: "Review" };
 
-// An id that can't be a review, or one that doesn't exist or is someone
-// else's (`review_not_found`), is not found. An expired review offers a new
-// one, GitHub access that needs renewing offers sign-in, and anything else
-// (the API being down) is shown inline with a way back to the list.
+// The review room. An id that can't be a review, or one that doesn't exist
+// or is someone else's (`review_not_found`), is not found, and a review whose
+// call has ended opens its results. An expired review offers a new one,
+// GitHub access that needs renewing offers sign-in, and anything else (the
+// API being down) is shown inline with a way back to the list.
 const failureActions: Record<string, { href: string; label: string }> = {
     review_expired: { href: "/reviews/new", label: "Start a new review" },
     github_reauthorization_required: {
@@ -21,13 +25,22 @@ const failureActions: Record<string, { href: string; label: string }> = {
         label: "Sign in with GitHub again",
     },
 };
+
 const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
     await verifySession();
     const parsed = reviewParamsSchema.safeParse(await params);
     if (!parsed.success) notFound();
 
-    const result = await getReviewById(parsed.data.id);
+    const [result, user] = await Promise.all([
+        getReviewById(parsed.data.id),
+        getUser(),
+    ]);
     if (!result.success && result.error.code === "review_not_found") notFound();
+    if (
+        result.success &&
+        finalReviewStateSchema.safeParse(result.data.review.state).success
+    )
+        redirect(`/reviews/${parsed.data.id}/results`);
     const action = result.success
         ? undefined
         : failureActions[result.error.code];
@@ -40,7 +53,10 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
             {result.success ? (
                 <>
                     <ReviewOverview review={result.data.review} />
-                    <ReviewRoom review={result.data.review} />
+                    <ReviewRoom
+                        review={result.data.review}
+                        githubLogin={user?.github_login}
+                    />
                 </>
             ) : (
                 <ErrorAlert
