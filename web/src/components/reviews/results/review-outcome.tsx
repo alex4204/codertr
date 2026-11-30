@@ -9,10 +9,12 @@ import type { Review, ReviewResults } from "@/lib/types/reviews";
 
 // The results as a report: the header, then the summary and the code
 // discussed, with the transcript beside them (stacked below on narrow
-// screens). On wide screens the transcript is never taller than the screen,
-// so it can be scrolled without scrolling the page, and it stays in view as
-// the report scrolls. Its box is taken out of the flow and fills the row, so
-// its length never stretches the row and both columns end level.
+// screens). On wide screens both columns always end level:
+// - the transcript is out of the flow, so its length never sets the row's
+//   height; it is at least 40rem (or a screen) tall, so it scrolls
+//   comfortably, but never taller than the screen, sticking in view while a
+//   long report scrolls;
+// - when the report is shorter, its last card stretches to meet it.
 // Until the results are final they are checked again every few seconds, so
 // a summary still being saved appears by itself.
 const ReviewOutcome = ({
@@ -28,11 +30,11 @@ const ReviewOutcome = ({
         <div className="mx-auto max-w-6xl space-y-8">
             <ResultsHeader review={review} state={results.state} />
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
-                <div className="space-y-6">
+                <div className="grid gap-6 lg:grid-rows-[auto_1fr]">
                     <ReviewSummary results={results} />
                     <FilesDiscussed files={results.files_discussed} />
                 </div>
-                <div className="lg:relative lg:min-h-96">
+                <div className="lg:relative lg:min-h-[min(40rem,calc(100dvh-3rem))]">
                     <div className="lg:absolute lg:inset-0">
                         <ReviewTranscript
                             turns={results.transcript}
