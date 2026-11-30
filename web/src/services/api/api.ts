@@ -21,11 +21,19 @@ const failure = (code: string, message: string): ApiResponse<never> => ({
     error: { code, message },
 });
 
+// The visitor's IP, for FastAPI's per-visitor limits: FastAPI only sees this
+// server's address otherwise. Next.js fills X-Forwarded-For with the socket
+// address when a request arrives without one, and a reverse proxy appends the
+// address it saw. Only the last entry comes from something we run; earlier
+// ones are whatever the visitor sent.
+const visitorIp = (incoming: Headers) =>
+    incoming.get("x-forwarded-for")?.split(",").at(-1)?.trim() || undefined;
+
 // The headers FastAPI needs to treat this call as the visitor's own: their
 // session and sign-in attempt cookies (and nothing else from their cookie
-// jar), and for mutations the browser's Origin plus the marker. Server actions
-// only run after Next.js has checked that Origin against the host, so it is
-// forwarded as it came.
+// jar), their IP, and for mutations the browser's Origin plus the marker.
+// Server actions only run after Next.js has checked that Origin against the
+// host, so it is forwarded as it came.
 const visitorHeaders = async (method: string) => {
     const [store, incoming] = await Promise.all([cookies(), requestHeaders()]);
     const forwarded = forwardedCookieNames
@@ -34,9 +42,11 @@ const visitorHeaders = async (method: string) => {
         .map(({ name, value }) => `${name}=${value}`)
         .join("; ");
     const origin = incoming.get("origin");
+    const ip = visitorIp(incoming);
     const mutation = !["GET", "HEAD"].includes(method);
     return [
         ...(forwarded ? [["Cookie", forwarded]] : []),
+        ...(ip ? [["X-Forwarded-For", ip]] : []),
         ...(mutation && origin ? [["Origin", origin]] : []),
         ...(mutation ? [["X-Requested-With", requestedWith]] : []),
     ] as [string, string][];

@@ -139,6 +139,23 @@ describe("apiFetch", () => {
         expect(headers.get("X-Requested-With")).toBeNull();
     });
 
+    test("forwards the visitor's IP, trusting only the last hop", async () => {
+        requestContext.headers.set("x-forwarded-for", "6.6.6.6, 203.0.113.7");
+        const fetch = respondWith(envelope({}));
+        await apiFetch("/reviews");
+        expect(
+            new Headers(lastRequest(fetch)[1].headers).get("X-Forwarded-For"),
+        ).toBe("203.0.113.7");
+    });
+
+    test("sends no X-Forwarded-For when the visitor's IP is unknown", async () => {
+        const fetch = respondWith(envelope({}));
+        await apiFetch("/reviews");
+        expect(
+            new Headers(lastRequest(fetch)[1].headers).has("X-Forwarded-For"),
+        ).toBe(false);
+    });
+
     test("sends no Cookie header without a session", async () => {
         const fetch = respondWith(envelope({}));
         await apiFetch("/reviews");

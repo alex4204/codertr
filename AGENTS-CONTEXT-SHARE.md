@@ -45,7 +45,6 @@ The stock shadcn components will be restyled later.
 
 The API side of these is done. The web app still needs to change. The [review API contract](api/app/routes/reviews/AGENTS.md) is authoritative.
 
-- **Forward the visitor IP.** The sign-in start rate limit is per visitor IP. `apiFetch` must send the browser's address in `X-Forwarded-For`; until it does, every visitor shares the Next.js server's bucket of 60 starts a minute. FastAPI trusts the header only from `TRUSTED_PROXY_IPS` (default `127.0.0.1`).
 - **Review states.** The states are `ready`, `connecting`, `active`, `completed`, `interrupted` and `failed`. Drop `ending`, `processing` and `expired` from `reviewStateSchema` and the state labels. `completed`, `interrupted` and `failed` are final.
 - **Renamed error codes.** The web does not branch on these yet, so nothing breaks, but new screens must use the new names:
   - `session_expired` is now `review_expired` (410).
