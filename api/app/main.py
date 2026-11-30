@@ -81,20 +81,22 @@ def create_healthy_app(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
+    review_service = ReviewService(transaction=transaction, github=github, settings=config)
     services: AppServices = {
         "auth_service": AuthService(
             transaction=transaction,
             settings=config,
             oauth=GitHubOAuth(client=client, settings=config),
         ),
-        "review_service": ReviewService(transaction=transaction, github=github, settings=config),
+        "review_service": review_service,
         "voice_service": VoiceService(
             transaction=transaction,
+            reviews=review_service,
             github=github,
             realtime=ElevenLabsRealtime(settings=config, client=elevenlabs),
             settings=config,
         ),
-        "code_service": CodeService(transaction=transaction, github=github),
+        "code_service": CodeService(reviews=review_service, github=github),
     }
 
     @asynccontextmanager

@@ -15,13 +15,12 @@ from app.integrations.elevenlabs.elevenlabs_sdk_realtime import (
 from app.integrations.github.github import GitHub
 from app.repositories.reviews.reviews_map import ReviewRecord
 from app.services.reviews.review_records import (
-    get_live_review,
     get_pinned_file_location,
     is_finished,
     now,
-    read_live_review,
     to_review,
 )
+from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import EndReview, FileReference, Highlight, Review
 from app.services.voice.voice_prompt import voice_instructions, voice_tools
 from app.utils.errors import AppError
@@ -48,11 +47,13 @@ class VoiceService:
         self,
         *,
         transaction: TransactionFactory,
+        reviews: ReviewService,
         github: GitHub,
         realtime: ElevenLabsRealtime,
         settings: Settings,
     ) -> None:
         self._transaction = transaction
+        self._reviews = reviews
         self._github = github
         self._realtime = realtime
         self.settings = settings
@@ -71,7 +72,7 @@ class VoiceService:
             await self._mark_call_failed(review_id, owner)
             raise
         async with self._transaction() as tx:
-            record = await get_live_review(tx, review_id, owner, lock=True)
+            record = await self._reviews.lock_record(tx, review_id, owner)
             if is_finished(record):
                 raise already_ended()
             record.connect_until = connect_until
@@ -81,7 +82,7 @@ class VoiceService:
     async def confirm_connected(self, review_id: UUID, owner: UUID) -> Review:
         """Mark the call active once the browser has connected within the connection window."""
         async with self._transaction() as tx:
-            record = await get_live_review(tx, review_id, owner, lock=True)
+            record = await self._reviews.lock_record(tx, review_id, owner)
             if record.state == "active":
                 return to_review(record)
             if (
@@ -96,7 +97,7 @@ class VoiceService:
     async def end_call(self, review_id: UUID, owner: UUID, result: EndReview) -> Review:
         """Store the call's outcome. Ending a finished review again returns it unchanged."""
         async with self._transaction() as tx:
-            record = await get_live_review(tx, review_id, owner, lock=True)
+            record = await self._reviews.lock_record(tx, review_id, owner)
             if is_finished(record):
                 return to_review(record)
             if record.state not in {"connecting", "active"}:
@@ -113,7 +114,7 @@ class VoiceService:
         self, review_id: UUID, owner: UUID, highlight: Highlight, *, token: SecretStr
     ) -> FileReference:
         """Record code the viewer highlighted, checked against the pinned file."""
-        record = await read_live_review(self._transaction, review_id, owner)
+        record = await self._reviews.get_record(review_id, owner)
         revision, path = get_pinned_file_location(record, highlight.path, highlight.side)
         file = await self._github.file(revision, path, token=token)
         start, end = highlight.start_line, highlight.end_line
@@ -130,7 +131,7 @@ class VoiceService:
         )
         payload = reference.model_dump(mode="json")
         async with self._transaction() as tx:
-            record = await get_live_review(tx, review_id, owner, lock=True)
+            record = await self._reviews.lock_record(tx, review_id, owner)
             if payload in record.references:
                 return reference
             if is_finished(record):
@@ -144,7 +145,7 @@ class VoiceService:
         """Move a ready review to connecting and hold a call slot until the latest connect time."""
         async with self._transaction() as tx:
             await tx.reviews.lock_call_slots()
-            record = await get_live_review(tx, review_id, owner, lock=True)
+            record = await self._reviews.lock_record(tx, review_id, owner)
             if record.state != "ready":
                 raise AppError("session_already_started", "Review cannot be started again", 409)
             if not self._realtime.ready:
@@ -182,7 +183,7 @@ class VoiceService:
 
     async def _mark_call_failed(self, review_id: UUID, owner: UUID) -> None:
         async with self._transaction() as tx:
-            record = await get_live_review(tx, review_id, owner, lock=True)
+            record = await self._reviews.lock_record(tx, review_id, owner)
             if not is_finished(record):
                 record.state = "failed"
                 record.ended_at = now()

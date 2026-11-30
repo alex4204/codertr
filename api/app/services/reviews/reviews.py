@@ -12,7 +12,6 @@ from app.repositories.reviews.reviews_map import ReviewRecord
 from app.services.reviews.review_records import (
     is_finished,
     now,
-    read_live_review,
     to_review,
 )
 from app.services.reviews.reviews_models import (
@@ -28,7 +27,7 @@ from app.services.reviews.reviews_models import (
     TranscriptTurn,
 )
 from app.utils.errors import AppError
-from app.utils.transaction import TransactionFactory
+from app.utils.transaction import Transaction, TransactionFactory
 
 CREATION_LEASE = timedelta(seconds=30)
 CREATION_RATE_WINDOW = timedelta(minutes=1)
@@ -67,10 +66,19 @@ class ReviewService:
         return [to_review(record) for record in records]
 
     async def get_review(self, review_id: UUID, owner: UUID) -> Review:
-        return to_review(await read_live_review(self._transaction, review_id, owner))
+        return to_review(await self.get_record(review_id, owner))
+
+    async def get_record(self, review_id: UUID, owner: UUID) -> ReviewRecord:
+        """The owner's unexpired review as stored, read in its own transaction."""
+        async with self._transaction() as tx:
+            return await self._find_record(tx, review_id, owner, lock=False)
+
+    async def lock_record(self, tx: Transaction, review_id: UUID, owner: UUID) -> ReviewRecord:
+        """The owner's unexpired review, row-locked in the caller's transaction for an update."""
+        return await self._find_record(tx, review_id, owner, lock=True)
 
     async def get_results(self, review_id: UUID, owner: UUID) -> ReviewResults:
-        record = await read_live_review(self._transaction, review_id, owner)
+        record = await self.get_record(review_id, owner)
         finished = is_finished(record)
         status: SummaryStatus = "pending"
         if finished:
@@ -92,6 +100,18 @@ class ReviewService:
             await tx.reviews.delete_expired()
             await tx.reviews.interrupt_overdue_calls()
             await tx.reviews.delete_creations_before(now() - CREATION_RATE_WINDOW)
+
+    async def _find_record(
+        self, tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool
+    ) -> ReviewRecord:
+        await tx.reviews.interrupt_overdue_calls(owner)
+        find = tx.reviews.lock_owned if lock else tx.reviews.find_owned
+        record = await find(review_id, owner)
+        if record is None:
+            raise AppError("review_not_found", "Review not found", 404)
+        if record.expires_at <= now():
+            raise AppError("session_expired", "Review session has expired", 410)
+        return record
 
     async def _claim_idempotency_key(
         self, owner: UUID, key: UUID, request: CreateReview

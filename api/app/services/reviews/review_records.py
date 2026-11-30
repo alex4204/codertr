@@ -1,14 +1,12 @@
-"""Reading stored reviews, shared by the review, voice and code services."""
+"""Pure helpers on stored reviews, shared by the review, voice and code services."""
 
 from datetime import UTC, datetime
-from uuid import UUID
 
 from app.integrations.github.github import path_parts
 from app.integrations.github.github_models import Comparison, Repo, Revision, Side
 from app.repositories.reviews.reviews_map import ReviewRecord
 from app.services.reviews.reviews_models import Review, ReviewTarget
 from app.utils.errors import AppError
-from app.utils.transaction import Transaction, TransactionFactory
 
 FINISHED_STATES = frozenset({"completed", "interrupted", "failed"})
 
@@ -56,25 +54,3 @@ def get_pinned_file_location(record: ReviewRecord, path: str, side: Side) -> tup
         raise AppError("comparison_unavailable", "This review has no before revision", 409)
     change = next((f.change for f in get_comparison(record).files if f.change.path == path), None)
     return target.merge_base, (change.previous_path or path) if change else path
-
-
-async def get_live_review(
-    tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool = False
-) -> ReviewRecord:
-    """Return the owner's unexpired review, locking its row when the caller will update it."""
-    await tx.reviews.interrupt_overdue_calls(owner)
-    find = tx.reviews.lock_owned if lock else tx.reviews.find_owned
-    record = await find(review_id, owner)
-    if record is None:
-        raise AppError("review_not_found", "Review not found", 404)
-    if record.expires_at <= now():
-        raise AppError("session_expired", "Review session has expired", 410)
-    return record
-
-
-async def read_live_review(
-    transaction: TransactionFactory, review_id: UUID, owner: UUID
-) -> ReviewRecord:
-    """Read the owner's unexpired review in its own transaction, without locking it."""
-    async with transaction() as tx:
-        return await get_live_review(tx, review_id, owner)
