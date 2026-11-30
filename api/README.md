@@ -1,6 +1,6 @@
 ﻿# CodeRTR API
 
-FastAPI backend for hands-free reviews of public GitHub repositories, branches and pull requests. The existing PostgreSQL database stores authentication and review sessions in the `auth` and `reviews` schemas.
+FastAPI backend for hands-free reviews of GitHub repositories, branches and pull requests: any public repository, and private ones the user can read through the GitHub App. PostgreSQL stores sign-in, reviews and calls in the `auth`, `reviews` and `voice` schemas.
 
 ## Local setup
 
@@ -17,7 +17,7 @@ Configure `api/.env` before starting:
 
 - `DATABASE_URL` points to the local PostgreSQL instance. The example matches the default Docker Compose settings.
 - For local plain HTTP use `AUTH_COOKIE_SECURE=false`. Set `CORS_ORIGINS` to the exact frontend origin, normally `["http://localhost:3000"]`.
-- Register a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with expiring user tokens enabled. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` to its OAuth credentials. Set `GITHUB_OAUTH_CALLBACK_URL` to the exact registered Next.js callback, normally `http://localhost:3000/auth/github/callback`. Public repo reviews use the GitHub App's implicit public read access.
+- Register a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with expiring user tokens enabled. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` to its OAuth credentials. Set `GITHUB_OAUTH_CALLBACK_URL` to the exact registered Next.js callback, normally `http://localhost:3000/auth/github/callback`. Give the app read-only **Contents**, **Pull requests** and **Metadata** repository permissions. Public repositories need no installation; private ones need the app installed on them. Set `GITHUB_APP_SLUG` to the app's URL name (`github.com/apps/<slug>`) so the repository picker can link to the installation page. After changing permissions, users approve them on GitHub before private reads work.
 - Generate `GITHUB_TOKEN_ENCRYPTION_KEY` once with `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and keep it in the backend env. All workers share this key.
 - Set `ELEVENLABS_API_KEY` for [standalone Eleven Realtime](https://elevenlabs.io/docs/eleven-agents/guides/openai-realtime-compatibility). FastAPI requests a short-lived credential, and the browser connects directly to ElevenLabs.
 
@@ -67,7 +67,7 @@ The API removes expired sessions, OAuth attempts, rate counters and reviews in a
 
 - `app/main.py` composes the app and owns resource lifetimes.
 - `app/routes/` defines HTTP routes and DTOs.
-- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, reading and expiring reviews), `code` (browsing pinned code and checking highlights) and `voice` (the call on a review, its highlights and results).
+- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, reading and expiring reviews), `code` (browsing pinned code and checking highlights), `repositories` (the user's repositories, branches and pull requests for the picker) and `voice` (the call on a review, its highlights and results).
 - `app/repositories/` holds database access, and `app/integrations/` the GitHub and ElevenLabs clients.
 - `migrations/` owns the PostgreSQL `auth` and `reviews` schemas.
 - `tests/` covers API and integration behaviour through mocked providers.

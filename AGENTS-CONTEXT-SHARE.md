@@ -2,7 +2,7 @@
 
 The current state of CodeRTR, shared between the API and web agents. Keep it to what is true now. History belongs in git commits, and API contracts live in the `AGENTS.md` beside the routes that implement them.
 
-CodeRTR is a hands-free review tool for public GitHub repositories, branches and pull requests. FastAPI owns auth, access control, GitHub reads and review storage. Next.js owns the browser experience, including audio and the review tools.
+CodeRTR is a hands-free review tool for GitHub repositories, branches and pull requests: any public repository, and private ones the user can read through the GitHub App. FastAPI owns auth, access control, GitHub reads and review storage. Next.js owns the browser experience, including audio and the review tools.
 
 ## Catching up
 
@@ -10,6 +10,7 @@ CodeRTR is a hands-free review tool for public GitHub repositories, branches and
 2. Run `git log --oneline -20` to see what changed recently, and `git show <commit>` for detail.
 3. Read the contract for the area you are touching:
    - [GitHub sign-in contract](api/app/routes/auth/AGENTS.md)
+   - [Repository picker contract](api/app/routes/github/AGENTS.md)
    - [Review API contract and Realtime tools](api/app/routes/reviews/AGENTS.md)
 
 ## Local workspace
@@ -28,6 +29,7 @@ CodeRTR is a hands-free review tool for public GitHub repositories, branches and
 | Realtime credentials          | Implemented in the API, and live issuance passed. No browser audio, tool callbacks or finalisation yet.                                                                                                                                         |
 | Code and diff viewer          | Implemented on `/reviews/[id]`: file tree, changed files, tabs, Shiki highlighting, highlight and selection. Not yet tried against a live review.                                                                                               |
 | Realtime room and results     | The room is built on `/reviews/[id]` (call controls, tiles, captions, layouts, the call through `@openai/agents-realtime` and `wavtools`). `start` now returns `realtime.session` for the client to resend unchanged. The results page is next. |
+| Private repositories          | Implemented in the API: access through the GitHub App and the `/github` picker endpoints. The GitHub App still needs read-only Contents, Pull requests and Metadata permissions, and `GITHUB_APP_SLUG` set. The web picker is not built.        |
 | Review retention              | Every review expires after two hours. Owner deletion is not implemented.                                                                                                                                                                        |
 
 The stock shadcn components will be restyled later.
@@ -42,14 +44,14 @@ The stock shadcn components will be restyled later.
 
 ## API handoffs from the web
 
-The web app needs these API changes. Move each into the [review API contract](api/app/routes/reviews/AGENTS.md) when it is implemented, and remove it from here.
+The web app needs these API changes. Move each into the relevant contract when it is implemented, and remove it from here.
 
-- **Private repositories and a repository picker (user decision, 2026-11-30).** Reviews must cover the user's private repositories as well as public ones, and the new-review form gets a "My repositories / Any public repository" choice with dropdowns instead of pasted links. The web side waits for these:
-  - **Access.** Give the GitHub App read-only `Contents`, `Pull requests` and `Metadata` permissions, and let users install it on their account or chosen repositories. A repository the signed-in user can read through the app (installed and visible to them) is reviewable; anything else keeps returning `repo_not_found`, so existence still isn't leaked. Apply the same rule to fork heads, every read and every reference, using the user's token, and keep private code out of storage as now.
-  - **`GET /github/repos`** → `{repos: [{full_name, owner, name, private, default_branch, html_url, pushed_at}], install_url}`: repositories the user can review through the app, most recently pushed first. `install_url` is where they add or change the app's repositories; the web shows it when the list is empty or a repository is missing.
-  - **`GET /github/repos/{owner}/{repo}/branches`** → `{branches: [{name}], truncated}` and **`GET /github/repos/{owner}/{repo}/pulls`** → `{pull_requests: [{number, title, head_ref, base_ref, html_url}], truncated}` (open pull requests), for the branch and pull request dropdowns. Both owner-scoped through the user's access, bounded, and with the existing GitHub error codes.
-  - **Creation stays as it is.** The form builds the existing `repo_url` or `pull_request_url` from the picked repository, so `POST /reviews` keeps its three modes; it only has to accept private repositories the user can read.
-  - **Say where the line is.** Note in the contract that private code is sent to ElevenLabs during a call (the reviewer reads files through tools), so the product scope and any privacy copy can say so.
+None open.
+
+## Web handoffs from the API
+
+- **Repository picker.** Build the "My repositories / Any public repository" choice from the [repository picker contract](api/app/routes/github/AGENTS.md). `/github/repos` also returns `truncated`, and `install_url` can be null when the API has no `GITHUB_APP_SLUG`. Creation keeps its three `POST /reviews` bodies, built from the picked repository.
+- **Private code notice.** For private repositories the comparison, including patches, is stored with the review, and code is sent to ElevenLabs during a call. Say so wherever the product describes privacy.
 
 ## Building the review room
 

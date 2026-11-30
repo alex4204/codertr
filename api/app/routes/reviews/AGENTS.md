@@ -82,11 +82,13 @@ FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
 
 - Repo mode pins the default branch.
 - Branch mode accepts exact branch names, including slashes, and defaults the base to the default branch.
-- PR mode resolves `/owner/repo/pull/{number}` and uses GitHub's base and head, including a public fork head.
+- PR mode resolves `/owner/repo/pull/{number}` and uses GitHub's base and head, including a fork head the user can read.
 - Expired reviews return `review_expired` (410) rather than a state.
 - `repo_url` is the repository root with an optional `.git` suffix. Branches use separate fields so no URL suffix is silently ignored.
 
-`repo` is the target repository, and `repo.commit_sha` is the commit browsed by default. `review.target` holds `mode`, a `head` revision, `base` and `merge_base` revisions for comparisons and `pull_request_number` for PR mode. A revision has `repo_full_name` and `commit_sha`. The base records the target branch tip; the merge base is the before side of the diff. All revisions are pinned at creation and used for every read. Public visibility is checked for every repository served, including fork heads.
+`repo` is the target repository, and `repo.commit_sha` is the commit browsed by default. `review.target` holds `mode`, a `head` revision, `base` and `merge_base` revisions for comparisons and `pull_request_number` for PR mode. A revision has `repo_full_name` and `commit_sha`. The base records the target branch tip; the merge base is the before side of the diff. All revisions are pinned at creation and used for every read. Every repository served, including fork heads, is checked with the user's GitHub App token on each read: public repositories, and private ones with the app installed that the user can read. Anything else returns `repo_not_found`, so existence is not leaked.
+
+**Private code leaves GitHub.** For a private repository, the pinned comparison (including patches) is stored in PostgreSQL until the review expires, transcripts and summaries may quote code, and the reviewer reads files through tools, so code is sent to ElevenLabs during a call.
 
 ## Realtime start and end
 

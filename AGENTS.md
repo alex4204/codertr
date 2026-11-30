@@ -2,7 +2,7 @@
 
 ## Product and scope
 
-- CodeRTR is a proof of concept for hands-free reviews of public GitHub repositories, branches and pull requests.
+- CodeRTR is a proof of concept for hands-free reviews of GitHub repositories, branches and pull requests: any public repository, and private ones the user can read through the GitHub App.
 - Product name and architecture details remain provisional. Keep changes focused on the agreed flow.
 - FastAPI owns application business logic and external service integrations. Next.js owns the browser experience.
 
@@ -13,7 +13,7 @@
 - Keep framework-specific code and tooling inside its project folder. Do not introduce an `apps/` wrapper.
 - This file applies across the repository. Read the relevant project's `AGENTS.md` before changing it.
 - Read [AGENTS-CONTEXT-SHARE.md](AGENTS-CONTEXT-SHARE.md) and run `git log --oneline -20` before starting. The context file holds current state, next work and known issues; git holds history. Current user instructions and applicable `AGENTS.md` rules take precedence over it.
-- Cross-project contracts live in the `AGENTS.md` beside the routes that implement them: the [GitHub sign-in contract](api/app/routes/auth/AGENTS.md) and the [review API contract](api/app/routes/reviews/AGENTS.md), which includes the Realtime tools. Keep permanent documentation in `AGENTS.md` files in the relevant folder; do not add a `docs` folder or other standalone documents. FastAPI owns GitHub OAuth and PostgreSQL-backed cookie sessions.
+- Cross-project contracts live in the `AGENTS.md` beside the routes that implement them: the [GitHub sign-in contract](api/app/routes/auth/AGENTS.md), the [repository picker contract](api/app/routes/github/AGENTS.md) and the [review API contract](api/app/routes/reviews/AGENTS.md), which includes the Realtime tools. Keep permanent documentation in `AGENTS.md` files in the relevant folder; do not add a `docs` folder or other standalone documents. FastAPI owns GitHub OAuth and PostgreSQL-backed cookie sessions.
 - Commit each finished piece of work on its own, with a message that says what changed and why, plus any checks that could not run. Change a contract `AGENTS.md` in the same commit as the code that changes the contract.
 - Update `AGENTS-CONTEXT-SHARE.md` only when status, next work, a known issue or the local setup changes. Replace outdated text instead of appending dated notes or verification logs.
 - Add deeper `AGENTS.md` files only when a directory needs distinct guidance. Add `SKILL.md` files only for a concrete reusable workflow; do not create placeholders.

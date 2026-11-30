@@ -4,6 +4,7 @@ from fastapi import Depends, Request
 
 from app.services.auth.auth import AuthService
 from app.services.code.code import CodeService
+from app.services.repositories.repositories import RepositoryService
 from app.services.reviews.reviews import ReviewService
 from app.services.voice.voice import VoiceService
 
@@ -13,6 +14,7 @@ class AppServices(TypedDict):
     review_service: ReviewService
     voice_service: VoiceService
     code_service: CodeService
+    repository_service: RepositoryService
 
 
 def get_auth_service(request: Request) -> AuthService:
@@ -31,7 +33,12 @@ def get_code_service(request: Request) -> CodeService:
     return cast(CodeService, request.state.code_service)
 
 
+def get_repository_service(request: Request) -> RepositoryService:
+    return cast(RepositoryService, request.state.repository_service)
+
+
 AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
 ReviewServiceDependency = Annotated[ReviewService, Depends(get_review_service)]
 VoiceServiceDependency = Annotated[VoiceService, Depends(get_voice_service)]
 CodeServiceDependency = Annotated[CodeService, Depends(get_code_service)]
+RepositoryServiceDependency = Annotated[RepositoryService, Depends(get_repository_service)]

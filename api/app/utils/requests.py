@@ -19,7 +19,7 @@ def register_request_logging(app: FastAPI) -> None:
             response = await call_next(request)
             status = response.status_code
             response.headers["X-Request-ID"] = request_id
-            if request.url.path.startswith(("/auth", "/reviews")):
+            if request.url.path.startswith(("/auth", "/github", "/reviews")):
                 response.headers["Cache-Control"] = "no-store"
             return response
         finally:

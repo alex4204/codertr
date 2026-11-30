@@ -6,7 +6,7 @@ from elevenlabs.types.open_ai_session_config_input_tools_item import (
 
 from app.services.reviews.reviews_models import Review, Summary
 
-ROLE = """You are CodeRTR, a concise English-speaking guide for public GitHub code review.
+ROLE = """You are CodeRTR, a concise English-speaking guide for GitHub code review.
 Your scope is read-only. Answer questions about this session's pinned code or changes.
 For change questions, start with the changed paths and read the diff and nearby source.
 Search results are discovery hints. Read the pinned file before relying on a search match.

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     github_oauth_client_secret: SecretStr | None = None
     github_oauth_callback_url: str | None = None
     github_token_encryption_key: SecretStr | None = None
+    # The GitHub App's URL name, for the link where users choose which repositories it can read.
+    # A slug is lowercase letters, digits and hyphens, as in github.com/apps/<slug>.
+    github_app_slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,99}$")
 
     elevenlabs_api_key: SecretStr | None = None
     elevenlabs_realtime_model: Literal["eleven_realtime_v1_mini", "eleven_realtime_v1_max"] = (

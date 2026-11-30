@@ -10,12 +10,15 @@ import httpx
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from app.integrations.github.github_models import (
+    BranchChoice,
     ChangedFile,
     Comparison,
     Diff,
     File,
     PinnedTarget,
+    PullRequestChoice,
     Repo,
+    RepositoryChoice,
     Revision,
     SearchMatch,
     TreeEntry,
@@ -23,13 +26,17 @@ from app.integrations.github.github_models import (
 )
 from app.integrations.github.github_payloads import (
     Branch,
+    BranchNames,
     GitBlob,
     GitCommit,
     GitComparison,
+    GitRepository,
     GitSearch,
     GitTree,
     GitTreeEntry,
-    PublicRepository,
+    InstallationRepositories,
+    Installations,
+    OpenPullRequests,
     PullRequest,
 )
 from app.utils.errors import AppError
@@ -43,6 +50,8 @@ MAX_TREE_ENTRIES = 2000
 MAX_COMPARISON_FILES = 100
 MAX_CACHE_BYTES = 16 * 1024 * 1024
 MAX_CACHE_ENTRIES = 128
+MAX_INSTALLATIONS = 10
+MAX_LISTED = 100
 
 
 def _name_part(value: str, punctuation: str) -> bool:
@@ -62,7 +71,7 @@ def _full_name_valid(value: str) -> bool:
 def parse_github_url(value: str, *, pull: bool = False) -> tuple[str, int | None]:
     error = AppError(
         "invalid_pull_request_url" if pull else "invalid_repo_url",
-        "Use a public GitHub pull request URL" if pull else "Use a GitHub repository root URL",
+        "Use a GitHub pull request URL" if pull else "Use a GitHub repository root URL",
         422,
     )
     try:
@@ -116,6 +125,13 @@ def blob_url(revision: Revision, path: str) -> str:
 
 
 class GitHub:
+    """GitHub reads with the signed-in user's GitHub App token.
+
+    GitHub answers only for repositories that are public, or private with the app installed and
+    readable by that user. Anything else is a 404, reported as not found. Every code read checks
+    the repository with the user's token before using the cache, which is shared between users.
+    """
+
     def __init__(self, client: httpx.AsyncClient) -> None:
         self._client = client
         self._cache: OrderedDict[str, bytes] = OrderedDict()
@@ -205,28 +221,118 @@ class GitHub:
         if status in {404, 409, 422} and missing == "comparison_unavailable":
             raise AppError(missing, "The selected revisions cannot be compared", 409)
         if status == 404 and missing != "github_unavailable":
-            raise AppError(missing, "The requested public GitHub resource was not found", 404)
+            raise AppError(missing, "The requested GitHub resource was not found", 404)
         if not response.is_success:
             raise AppError("github_unavailable", "GitHub could not return repository data", 502)
 
-    async def repository(self, full_name: str, *, token: SecretStr) -> PublicRepository:
+    async def repository(self, full_name: str, *, token: SecretStr) -> GitRepository:
+        """The repository, if the user can read it through the app."""
+        not_found = AppError("repo_not_found", "Repository not found", 404)
         if not _full_name_valid(full_name):
-            raise AppError("repo_not_found", "Public repository not found", 404)
+            raise not_found
         repo = await self._get(
-            f"/repos/{full_name}", PublicRepository, token=token, missing="repo_not_found"
+            f"/repos/{full_name}", GitRepository, token=token, missing="repo_not_found"
         )
         if (
-            repo.private
-            or repo.visibility not in {None, "public"}
-            or not _full_name_valid(repo.full_name)
+            not _full_name_valid(repo.full_name)
             or repo.full_name.casefold() != full_name.casefold()
         ):
-            raise AppError("repo_not_found", "Public repository not found", 404)
+            raise not_found
         return repo
 
-    async def branch(
-        self, repo: PublicRepository, branch_name: str, *, token: SecretStr
-    ) -> Revision:
+    async def installed_repositories(
+        self, *, token: SecretStr
+    ) -> tuple[list[RepositoryChoice], bool]:
+        """Repositories the user can read through the app's installations, most recently pushed
+        first, and whether the list was cut short."""
+        installations = await self._get(
+            "/user/installations",
+            Installations,
+            token=token,
+            params={"per_page": MAX_INSTALLATIONS},
+        )
+        pages = await asyncio.gather(
+            *(
+                self._get(
+                    f"/user/installations/{installation.id}/repositories",
+                    InstallationRepositories,
+                    token=token,
+                    params={"per_page": MAX_LISTED},
+                )
+                for installation in installations.installations[:MAX_INSTALLATIONS]
+            )
+        )
+        found = {
+            repo.full_name.casefold(): repo
+            for page in pages
+            for repo in page.repositories
+            if _full_name_valid(repo.full_name)
+        }
+        newest_first = sorted(
+            found.values(),
+            key=lambda repo: repo.pushed_at.timestamp() if repo.pushed_at else 0,
+            reverse=True,
+        )
+        truncated = installations.total_count > MAX_INSTALLATIONS or any(
+            page.total_count > len(page.repositories) for page in pages
+        )
+        return [
+            RepositoryChoice(
+                full_name=repo.full_name,
+                owner=repo.full_name.split("/")[0],
+                name=repo.full_name.split("/")[1],
+                private=repo.private,
+                default_branch=repo.default_branch,
+                html_url=f"https://github.com/{repo.full_name}",
+                pushed_at=repo.pushed_at,
+            )
+            for repo in newest_first
+        ], truncated
+
+    async def branches(
+        self, full_name: str, *, token: SecretStr
+    ) -> tuple[list[BranchChoice], bool]:
+        """Up to 100 branches, and whether there may be more."""
+        repo = await self.repository(full_name, token=token)
+        page = await self._get(
+            f"/repos/{repo.full_name}/branches",
+            BranchNames,
+            token=token,
+            params={"per_page": MAX_LISTED},
+        )
+        branches = [BranchChoice(name=branch.name) for branch in page.root]
+        return branches, len(branches) >= MAX_LISTED
+
+    async def open_pull_requests(
+        self, full_name: str, *, token: SecretStr
+    ) -> tuple[list[PullRequestChoice], bool]:
+        """Up to 100 open pull requests, most recently updated first, and whether there may be
+        more."""
+        repo = await self.repository(full_name, token=token)
+        page = await self._get(
+            f"/repos/{repo.full_name}/pulls",
+            OpenPullRequests,
+            token=token,
+            params={
+                "state": "open",
+                "sort": "updated",
+                "direction": "desc",
+                "per_page": MAX_LISTED,
+            },
+        )
+        pulls = [
+            PullRequestChoice(
+                number=pull.number,
+                title=pull.title,
+                head_ref=pull.head.ref,
+                base_ref=pull.base.ref,
+                html_url=pull.html_url,
+            )
+            for pull in page.root
+        ]
+        return pulls, len(pulls) >= MAX_LISTED
+
+    async def branch(self, repo: GitRepository, branch_name: str, *, token: SecretStr) -> Revision:
         branch = await self._get(
             f"/repos/{repo.full_name}/branches/{quote(branch_name, safe='')}",
             Branch,
@@ -236,7 +342,7 @@ class GitHub:
         return Revision(repo_full_name=repo.full_name, commit_sha=branch.commit.sha)
 
     async def pull_request(
-        self, repo: PublicRepository, number: int, *, token: SecretStr
+        self, repo: GitRepository, number: int, *, token: SecretStr
     ) -> tuple[Revision, Revision]:
         pull = await self._get(
             f"/repos/{repo.full_name}/pulls/{number}",
@@ -244,18 +350,19 @@ class GitHub:
             token=token,
             missing="pull_request_not_found",
         )
+        not_found = AppError("pull_request_not_found", "Pull request not found", 404)
         head_repo = pull.head.repo
-        if (
-            not pull.base.repo
-            or pull.base.repo.id != repo.id
-            or not head_repo
-            or head_repo.private
-            or head_repo.visibility not in {None, "public"}
-        ):
-            raise AppError("pull_request_not_found", "Public pull request not found", 404)
-        head = await self.repository(head_repo.full_name, token=token)
+        if not pull.base.repo or pull.base.repo.id != repo.id or not head_repo:
+            raise not_found
+        # A fork head must be readable by the user too.
+        try:
+            head = await self.repository(head_repo.full_name, token=token)
+        except AppError as error:
+            if error.code != "repo_not_found":
+                raise
+            raise not_found from None
         if head.id != head_repo.id:
-            raise AppError("pull_request_not_found", "Public pull request not found", 404)
+            raise not_found
         return (
             Revision(repo_full_name=repo.full_name, commit_sha=pull.base.sha),
             Revision(repo_full_name=head.full_name, commit_sha=pull.head.sha),
@@ -449,6 +556,5 @@ class GitHub:
                 html_url=blob_url(revision, item.path),
             )
             for item in result.items[:20]
-            if not item.repository.private
-            and item.repository.full_name.casefold() == repo.full_name.casefold()
+            if item.repository.full_name.casefold() == repo.full_name.casefold()
         ]

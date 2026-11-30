@@ -20,6 +20,7 @@ from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
 from app.services.code.code import CodeService
+from app.services.repositories.repositories import RepositoryService
 from app.services.reviews.reviews import ReviewService
 from app.services.voice.voice import VoiceService
 from app.utils.requests import register_request_logging
@@ -98,6 +99,7 @@ def create_healthy_app(
             settings=config,
         ),
         "code_service": code_service,
+        "repository_service": RepositoryService(github=github, settings=config),
     }
 
     @asynccontextmanager

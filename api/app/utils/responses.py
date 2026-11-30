@@ -70,6 +70,6 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.error("Unhandled request error", exc_info=exc)
         response = error_response(500, "internal_error", "Internal server error")
         # This handler runs outside the request middleware that normally adds no-store.
-        if request.url.path.startswith(("/auth", "/reviews")):
+        if request.url.path.startswith(("/auth", "/github", "/reviews")):
             response.headers["Cache-Control"] = "no-store"
         return response

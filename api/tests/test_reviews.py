@@ -41,21 +41,25 @@ REPO = {"mode": "repo", "repo_url": "https://github.com/demo/project"}
 PULL = {"mode": "pull_request", "pull_request_url": "https://github.com/demo/project/pull/42"}
 
 
-def repo(full_name="demo/project", private=False, pk=1):
+def repo(full_name="demo/project", private=False, pk=1, pushed_at=None):
     return {
         "id": pk,
         "full_name": full_name,
-        "visibility": "private" if private else "public",
         "private": private,
         "default_branch": "main",
+        "pushed_at": pushed_at,
     }
+
+
+NOT_FOUND = httpx.Response(404, json={"message": "Not Found"})
 
 
 class Provider:
     def __init__(self):
         self.requests = []
         self.rate_limited = False
-        self.private_fork = False
+        # GitHub hides a repository the user cannot read through the app behind a 404.
+        self.fork_readable = True
         self.issue_status = 200
         self.text = b"first\nsecond\nthird\n"
         self.branch_refs = []
@@ -83,15 +87,40 @@ class Provider:
         if path == "/repos/demo/project":
             return repo()
         if path == "/repos/contributor/project":
-            return repo("contributor/project", self.private_fork, 2)
+            return repo("contributor/project", False, 2) if self.fork_readable else NOT_FOUND
         if path == "/repos/demo/private":
             return repo("demo/private", True, 3)
+        if path == "/repos/demo/hidden":
+            return NOT_FOUND
+        if path == "/user/installations":
+            return {"total_count": 1, "installations": [{"id": 7}]}
+        if path == "/user/installations/7/repositories":
+            return {
+                "total_count": 2,
+                "repositories": [
+                    repo(pushed_at="2026-01-01T00:00:00Z"),
+                    repo("demo/private", True, 3, "2026-02-01T00:00:00Z"),
+                ],
+            }
+        if path == "/repos/demo/project/branches":
+            return [{"name": "main"}, {"name": "feature/x"}]
+        if path == "/repos/demo/project/pulls":
+            assert request.url.params["state"] == "open"
+            return [
+                {
+                    "number": 42,
+                    "title": "Add feature",
+                    "html_url": "https://github.com/demo/project/pull/42",
+                    "head": {"ref": "feature/x"},
+                    "base": {"ref": "main"},
+                }
+            ]
         if "/branches/" in path:
             self.branch_refs.append(request.url.raw_path)
             return {"commit": {"sha": BASE if path.endswith("/main") else HEAD}}
         if path.endswith("/pulls/42"):
             return {
-                "head": {"repo": repo("contributor/project", self.private_fork, 2), "sha": HEAD},
+                "head": {"repo": repo("contributor/project", False, 2), "sha": HEAD},
                 "base": {"repo": repo(), "sha": BASE},
             }
         if "/compare/" in path:
@@ -187,6 +216,7 @@ def settings(review_database):
         database_url=SecretStr(review_database),
         elevenlabs_api_key=SecretStr("eleven-key"),
         concurrent_reviews=1,
+        github_app_slug="codertr-test",
     )
 
 
@@ -359,7 +389,7 @@ def test_pull_review_uses_pinned_fork_head_and_before_references(client, provide
     monkeypatch.setattr("app.services.voice.voice.MAX_HIGHLIGHTS", 1)
     full = client.post(f"/reviews/{rid}/references", headers=ORIGIN, json=ref | {"end_line": 1})
     assert full.status_code == 409 and error_code(full) == "highlight_limit_reached"
-    provider.private_fork = True
+    provider.fork_readable = False
     assert client.get(f"/reviews/{rid}/changes").status_code == 404
     assert client.get(f"/reviews/{rid}/diff", params={"path": "src/new.py"}).status_code == 404
 
@@ -391,11 +421,59 @@ def test_rejects_invalid_urls_and_private_repositories(client, provider):
     assert not provider.requests
 
 
-@pytest.mark.parametrize("body", [REPO | {"repo_url": "https://github.com/demo/private"}, PULL])
-def test_private_repository_or_fork_is_rejected_without_code_read(client, provider, body):
-    provider.private_fork = True
-    assert create(client, body=body).status_code == 404
+@pytest.mark.parametrize("body", [REPO | {"repo_url": "https://github.com/demo/hidden"}, PULL])
+def test_unreadable_repository_or_fork_is_rejected_without_code_read(client, provider, body):
+    provider.fork_readable = False
+    response = create(client, body=body)
+    assert response.status_code == 404
+    assert error_code(response) in {"repo_not_found", "pull_request_not_found"}
     assert all("/git/" not in request.url.path for request in provider.requests)
+
+
+def test_private_repository_the_user_can_read_is_reviewable(client, provider):
+    response = create(client, body=REPO | {"repo_url": "https://github.com/demo/private"})
+    rid = review_id(response)
+    assert response.json()["data"]["review"]["repo"]["full_name"] == "demo/private"
+    file = client.get(f"/reviews/{rid}/file", params={"path": "src/new.py"})
+    assert file.status_code == 200, file.text
+
+
+def test_lists_repositories_branches_and_pull_requests_for_the_picker(client, provider):
+    response = client.get("/github/repos")
+    assert response.headers["cache-control"] == "no-store"
+    data = response.json()["data"]
+    assert [item["full_name"] for item in data["repos"]] == ["demo/private", "demo/project"]
+    assert data["repos"][0] == {
+        "full_name": "demo/private",
+        "owner": "demo",
+        "name": "private",
+        "private": True,
+        "default_branch": "main",
+        "html_url": "https://github.com/demo/private",
+        "pushed_at": "2026-02-01T00:00:00Z",
+    }
+    assert not data["truncated"]
+    assert data["install_url"] == "https://github.com/apps/codertr-test/installations/new"
+    branches = client.get("/github/repos/demo/project/branches").json()["data"]
+    assert branches == {"branches": [{"name": "main"}, {"name": "feature/x"}], "truncated": False}
+    pulls = client.get("/github/repos/demo/project/pulls").json()["data"]
+    assert pulls == {
+        "pull_requests": [
+            {
+                "number": 42,
+                "title": "Add feature",
+                "head_ref": "feature/x",
+                "base_ref": "main",
+                "html_url": "https://github.com/demo/project/pull/42",
+            }
+        ],
+        "truncated": False,
+    }
+    hidden = client.get("/github/repos/demo/hidden/pulls")
+    assert hidden.status_code == 404 and error_code(hidden) == "repo_not_found"
+    assert error_code(client.get("/github/repos/bad_owner/project/branches")) == "repo_not_found"
+    client.cookies.clear()
+    assert client.get("/github/repos").status_code == 401
 
 
 def test_search_limits_binary_and_path_validation(client, provider):

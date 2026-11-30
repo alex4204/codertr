@@ -1,5 +1,6 @@
 """What the GitHub client returns. These shapes are also part of the review API contract."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, StringConstraints
@@ -21,6 +22,30 @@ class Repo(BaseModel):
     language: str | None
     default_branch: str
     commit_sha: CommitSha
+    html_url: str
+
+
+class RepositoryChoice(BaseModel):
+    """A repository the user can review through the GitHub App."""
+
+    full_name: str
+    owner: str
+    name: str
+    private: bool
+    default_branch: str
+    html_url: str
+    pushed_at: datetime | None
+
+
+class BranchChoice(BaseModel):
+    name: str
+
+
+class PullRequestChoice(BaseModel):
+    number: int
+    title: str
+    head_ref: str
+    base_ref: str
     html_url: str
 
 

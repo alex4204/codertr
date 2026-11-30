@@ -1,20 +1,59 @@
 """Raw GitHub REST payloads. Only the GitHub client reads these; nothing outside it should."""
 
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, RootModel
 
 from app.integrations.github.github_models import CommitSha
 
 
-class PublicRepository(BaseModel):
+class GitRepository(BaseModel):
     id: int
     full_name: str
     private: bool
-    visibility: str | None = None
     description: str | None = None
     language: str | None = None
     default_branch: str
+    pushed_at: datetime | None = None
+
+
+class Installation(BaseModel):
+    id: int
+
+
+class Installations(BaseModel):
+    total_count: int
+    installations: list[Installation]
+
+
+class InstallationRepositories(BaseModel):
+    total_count: int
+    repositories: list[GitRepository]
+
+
+class BranchName(BaseModel):
+    name: str
+
+
+class BranchNames(RootModel[list[BranchName]]):
+    pass
+
+
+class PullRef(BaseModel):
+    ref: str
+
+
+class OpenPullRequest(BaseModel):
+    number: int
+    title: str
+    html_url: str
+    head: PullRef
+    base: PullRef
+
+
+class OpenPullRequests(RootModel[list[OpenPullRequest]]):
+    pass
 
 
 class GitObject(BaseModel):
@@ -30,7 +69,7 @@ class Branch(BaseModel):
 
 
 class PullSide(GitObject):
-    repo: PublicRepository | None
+    repo: GitRepository | None
 
 
 class PullRequest(BaseModel):
@@ -76,7 +115,6 @@ class SearchFragment(BaseModel):
 
 class SearchRepository(BaseModel):
     full_name: str
-    private: bool
 
 
 class GitSearchItem(BaseModel):

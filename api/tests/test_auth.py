@@ -96,4 +96,9 @@ def test_openapi_documents_cookie_security_and_no_bearer_scheme():
         assert schemes["Auth"] == {"type": "apiKey", "in": "cookie", "name": "__Host-session_id"}
         assert schema["paths"]["/reviews/readiness"]["get"]["security"] == [{"Auth": []}]
         assert not schema["paths"]["/health"]["get"].get("security")
-        assert {path.split("/")[1] for path in schema["paths"]} == {"auth", "health", "reviews"}
+        assert {path.split("/")[1] for path in schema["paths"]} == {
+            "auth",
+            "github",
+            "health",
+            "reviews",
+        }

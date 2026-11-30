@@ -70,7 +70,7 @@ class CodeService:
     async def list_changes(self, review_id: UUID, owner: UUID, *, token: SecretStr) -> Changes:
         code = await self._review_service.get_pinned_code(review_id, owner)
         comparison = require_comparison(code)
-        await self._ensure_repositories_still_public(code, token=token)
+        await self._ensure_repositories_still_readable(code, token=token)
         return Changes(changes=[f.change for f in comparison.files], truncated=comparison.truncated)
 
     async def read_diff(self, review_id: UUID, owner: UUID, path: str, *, token: SecretStr) -> Diff:
@@ -79,7 +79,7 @@ class CodeService:
         diff = next((f for f in require_comparison(code).files if f.change.path == path), None)
         if diff is None:
             raise AppError("path_not_found", "File is not in the pinned comparison", 404)
-        await self._ensure_repositories_still_public(code, token=token)
+        await self._ensure_repositories_still_readable(code, token=token)
         return diff
 
     async def link_lines(
@@ -102,10 +102,10 @@ class CodeService:
             html_url=file.html_url + anchor,
         )
 
-    async def _ensure_repositories_still_public(
+    async def _ensure_repositories_still_readable(
         self, code: PinnedCode, *, token: SecretStr
     ) -> None:
-        """Stored diffs are served without GitHub, so check their repositories are still public."""
+        """Stored diffs skip GitHub, so check the user can still read their repositories."""
         names = {code.target.head.repo_full_name}
         if code.target.base:
             names.add(code.target.base.repo_full_name)
