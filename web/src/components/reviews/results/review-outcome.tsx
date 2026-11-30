@@ -8,11 +8,13 @@ import { useReviewResults } from "@/hooks/use-review-results";
 import type { Review, ReviewResults } from "@/lib/types/reviews";
 
 // The results as a report: the header, then the summary and the code
-// discussed, with the transcript beside them, exactly as tall as they are
-// and scrolling inside (stacked below on narrow screens). The transcript is
-// positioned out of the flow so its length never stretches the row. Until the
-// results are final they are checked again every few seconds, so a summary
-// still being saved appears by itself.
+// discussed, with the transcript beside them (stacked below on narrow
+// screens). On wide screens the transcript is never taller than the screen,
+// so it can be scrolled without scrolling the page, and it stays in view as
+// the report scrolls. Its box is taken out of the flow and fills the row, so
+// its length never stretches the row and both columns end level.
+// Until the results are final they are checked again every few seconds, so
+// a summary still being saved appears by itself.
 const ReviewOutcome = ({
     review,
     initial,
@@ -31,10 +33,12 @@ const ReviewOutcome = ({
                     <FilesDiscussed files={results.files_discussed} />
                 </div>
                 <div className="lg:relative lg:min-h-96">
-                    <ReviewTranscript
-                        turns={results.transcript}
-                        className="max-h-[32rem] lg:absolute lg:inset-0 lg:max-h-none"
-                    />
+                    <div className="lg:absolute lg:inset-0">
+                        <ReviewTranscript
+                            turns={results.transcript}
+                            className="max-h-[32rem] lg:sticky lg:top-6 lg:h-full lg:max-h-[calc(100dvh-3rem)]"
+                        />
+                    </div>
                 </div>
             </div>
         </div>

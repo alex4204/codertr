@@ -14,9 +14,9 @@ import { MessageContent } from "@/components/ui/message/message-content";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TranscriptTurn } from "@/lib/types/reviews";
 
-// The conversation as chat bubbles, read-only. It scrolls itself to the
-// latest turn as new ones arrive, moving only its own scroll area, never the
-// page.
+// The conversation as chat bubbles, read-only. It opens at the start and
+// scrolls itself to the latest turn only as new ones arrive (during a call),
+// moving only its own scroll area, never the page.
 const ReviewTranscript = ({
     turns,
     className,
@@ -25,9 +25,12 @@ const ReviewTranscript = ({
     className?: string;
 }) => {
     const area = useRef<HTMLDivElement>(null);
+    const shownTurns = useRef(turns.length);
 
     useEffect(() => {
-        if (area.current) area.current.scrollTop = area.current.scrollHeight;
+        if (turns.length > shownTurns.current && area.current)
+            area.current.scrollTop = area.current.scrollHeight;
+        shownTurns.current = turns.length;
     }, [turns.length]);
 
     return (
