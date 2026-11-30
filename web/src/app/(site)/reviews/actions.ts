@@ -9,6 +9,7 @@ import {
     type CreateReviewInput,
 } from "@/lib/types/reviews";
 import { formatValidationErrors } from "@/lib/utils/validation-errors";
+import { wait } from "@/lib/utils/wait";
 import { createReview } from "@/services/reviews/reviews";
 
 // Every review action lives here, at the feature root. They stay thin: the API
@@ -29,9 +30,6 @@ type CreateReviewState = {
 // submit again. FastAPI asks for one second.
 const maxCreatingWaitSeconds = 5;
 
-const wait = (seconds: number) =>
-    new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-
 // One creation attempt with `idempotencyKey`. If an earlier submit with the
 // same key is still creating the review (`review_creating`), wait as asked and
 // try once more with the same key.
@@ -39,7 +37,9 @@ const createOnce = async (idempotencyKey: string, input: CreateReviewInput) => {
     const result = await createReview(idempotencyKey, input);
     if (result.success || result.error.code !== "review_creating")
         return result;
-    await wait(Math.min(result.error.retryAfter ?? 1, maxCreatingWaitSeconds));
+    await wait(
+        Math.min(result.error.retryAfter ?? 1, maxCreatingWaitSeconds) * 1000,
+    );
     return createReview(idempotencyKey, input);
 };
 

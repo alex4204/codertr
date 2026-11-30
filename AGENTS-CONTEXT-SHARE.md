@@ -40,6 +40,13 @@ The stock shadcn components will be restyled later.
 4. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
 5. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.
 
+## API handoffs from the web
+
+The web app needs these API changes. Move each into the [review API contract](api/app/routes/reviews/AGENTS.md) when it is implemented, and remove it from here.
+
+- **Return the Realtime session settings from `start`.** The browser connects with ElevenLabs' recommended client, `@openai/agents-realtime` over its WebSocket transport. On connect it always sends `session.update` with its own instructions, tools, turn detection, transcription and voice, built from the browser-side agent and SDK defaults (`gpt-4o-mini-transcribe`, default `semantic_vad`). That replaces the session FastAPI minted, so without these settings the reviewer would have no instructions or tools. Add `realtime.session` to the `POST /reviews/{id}/start` response: the same session object sent to `create_client_secret`, in the provider's snake_case wire shape, with `instructions`, `tools` (`[{type: "function", name, description, parameters}]` with JSON Schema parameters), `output_modalities` and `audio` (`input.format`, `input.turn_detection`, `input.transcription`, `output.format`, `output.voice`). The browser turns it into the SDK's agent and session config, so the SDK repeats FastAPI's session instead of replacing it. FastAPI still owns the prompt and tool definitions.
+- **Transcribe the user's speech if ElevenLabs supports it.** The minted session sets no `audio.input.transcription`, so the transcript may only contain the reviewer's turns. If ElevenLabs supports input transcription, include a supported model in the session above; if it doesn't, say so here and the transcript will be the reviewer's side only.
+
 ## Building the review room
 
 The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form already route `review_not_found`, `review_expired`, `github_reauthorization_required`, `idempotency_conflict`, `review_creating`, `capacity_exceeded` and `rate_limited`.

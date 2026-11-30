@@ -153,7 +153,9 @@ const highlightSchema = z.object({
 });
 
 // `start`: the provider credential (never logged or stored), its Unix-second
-// expiry, and how long the call may last.
+// expiry, and how long the call may last. `session` is the minted session's
+// settings, checked against realtimeSessionSchema (lib/types/realtime.ts)
+// before use; it is optional until the API returns it.
 const reviewStartSchema = z.object({
     review: reviewSchema,
     realtime: z.object({
@@ -161,6 +163,7 @@ const reviewStartSchema = z.object({
         expires_at: z.number(),
         model: z.string(),
         websocket_url: z.string(),
+        session: z.unknown().optional(),
     }),
     max_duration_seconds: z.number(),
 });
