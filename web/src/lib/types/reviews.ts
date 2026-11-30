@@ -185,6 +185,23 @@ const reviewEndSchema = z.object({
     summary: summarySchema.nullable(),
 });
 
+// The review endpoints the browser may reach through the review Route
+// Handler: reads by GET and the call's writes by POST.
+const reviewReadEndpointSchema = z.enum([
+    "tree",
+    "file",
+    "search",
+    "changes",
+    "diff",
+    "results",
+]);
+const reviewWriteEndpointSchema = z.enum([
+    "start",
+    "connected",
+    "end",
+    "references",
+]);
+
 // The review pages' route parameters.
 const reviewParamsSchema = z.object({ id: z.uuid() });
 
@@ -292,6 +309,8 @@ export {
     reviewStartSchema,
     reviewEndSchema,
     reviewParamsSchema,
+    reviewReadEndpointSchema,
+    reviewWriteEndpointSchema,
     createReviewFormSchema,
     type ReviewMode,
     type ReviewState,

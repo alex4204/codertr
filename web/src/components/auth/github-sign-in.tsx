@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 
-import { type SignInState, signInWithGithubAction } from "@/app/(auth)/actions";
+import { signInWithGithubAction } from "@/app/(auth)/actions";
 import { GitHubIcon } from "@/components/icons/github-icon";
 import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
@@ -14,27 +14,16 @@ import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
 import { Spinner } from "@/components/ui/spinner";
 import { useCountdown } from "@/hooks/use-countdown";
-import type { Countdown } from "@/lib/types/api";
-
-type State = (SignInState & { wait?: Countdown }) | null;
-
-// A failed start keeps its message, plus a countdown when rate limited.
-// Success leaves the page for GitHub, so it never returns here.
-const submit = async (): Promise<State> => {
-    const result = await signInWithGithubAction();
-    return result?.retryAfter
-        ? {
-              ...result,
-              wait: { startedAt: Date.now(), seconds: result.retryAfter },
-          }
-        : result;
-};
+import { withCountdown } from "@/lib/utils/with-countdown";
 
 // The sign-in page's one card: what signing in allows, and a button that goes
 // to GitHub. `error` is why the last attempt didn't finish, from the callback;
 // a new attempt's own failure replaces it.
 const GithubSignIn = ({ error }: { error?: string }) => {
-    const [state, dispatch, pending] = useActionState(submit, null);
+    const [state, dispatch, pending] = useActionState(
+        withCountdown(signInWithGithubAction),
+        null,
+    );
     const waitFor = useCountdown(state?.wait);
     const message = state ? state.message : error;
 

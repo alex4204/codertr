@@ -29,7 +29,7 @@ CodeRTR is a hands-free review tool for GitHub repositories, branches and pull r
 | Realtime credentials          | Implemented in the API, returning the minted `realtime.session`. Live issuance passed. The browser call is built but not yet tried live.                                                                                                                                                                                                        |
 | Code and diff viewer          | Implemented on `/reviews/[id]`: file tree, changed files, tabs, Shiki highlighting, highlight and selection. Not yet tried against a live review.                                                                                                                                                                                               |
 | Realtime room and results     | The room is built on `/reviews/[id]` (call controls, tiles, captions, layouts, the call through `@openai/agents-realtime` and `wavtools`). `start` now returns `realtime.session` for the client to resend unchanged. `/reviews/[id]/results` shows the summary, code discussed and transcript, polling until final. Neither is tried live yet. |
-| Private repositories          | Implemented in the API: access through the GitHub App and the `/github` picker endpoints. The GitHub App still needs read-only Contents, Pull requests and Metadata permissions, and `GITHUB_APP_SLUG` set. The web picker is not built.                                                                                                        |
+| Private repositories          | Implemented in the API: access through the GitHub App and the `/github` picker endpoints. The GitHub App still needs read-only Contents, Pull requests and Metadata permissions, and `GITHUB_APP_SLUG` set. The web picker is built on `/reviews/new` with the private code notice; not tried against real installations.                       |
 | Review retention              | Every review expires after two hours. Owner deletion is not implemented.                                                                                                                                                                                                                                                                        |
 
 The stock shadcn components will be restyled later.
@@ -37,10 +37,9 @@ The stock shadcn components will be restyled later.
 ## Next work
 
 1. **Web: try a live call and the results page.** `start` now returns `realtime.session`. Check that the reviewer gets FastAPI's instructions and tools, that the client sends `audio.input.transcription: {language: "en"}` rather than the SDK's `gpt-4o-mini-transcribe` default, and that the user's speech reaches the transcript. Report anything the API must change under "API handoffs from the web".
-2. **Web: build the repository picker** from the "Web handoffs from the API" below, including the private code notice.
-3. **Both: run end to end.** Review one public repository, one private repository and one pull request or branch. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions. Check that two GitHub accounts see only their own reviews.
-4. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
-5. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.
+2. **Both: run end to end.** Review one public repository, one private repository and one pull request or branch. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions. Check that two GitHub accounts see only their own reviews.
+3. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
+4. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.
 
 ## API handoffs from the web
 
@@ -50,8 +49,7 @@ None open.
 
 ## Web handoffs from the API
 
-- **Repository picker.** Build the "My repositories / Any public repository" choice from the [repository picker contract](api/app/routes/github/AGENTS.md). `/github/repos` also returns `truncated`, and `install_url` can be null when the API has no `GITHUB_APP_SLUG`. Creation keeps its three `POST /reviews` bodies, built from the picked repository.
-- **Private code notice.** For private repositories the comparison, including patches, is stored with the review, and code is sent to ElevenLabs during a call. Say so wherever the product describes privacy.
+None open.
 
 ## Building the review room
 

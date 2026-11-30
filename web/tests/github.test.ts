@@ -1,0 +1,97 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+import { GET } from "@/app/api/github/repos/[owner]/[repo]/[list]/route";
+import { githubChoices } from "@/lib/utils/github/github-choices";
+import { withCountdown } from "@/lib/utils/with-countdown";
+import { listRepositories } from "@/services/github/github";
+
+const envelope = (data: unknown) =>
+    Response.json({ success: true, data, error: null });
+
+const respondWith = (response: Response) => {
+    const fetch = vi.fn(() => Promise.resolve(response));
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+};
+
+const firstUrl = (fetch: ReturnType<typeof respondWith>) =>
+    String((fetch.mock.calls[0] as unknown as [URL | string])[0]);
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+describe("repository services", () => {
+    test("lists the user's repositories without caching", async () => {
+        const fetch = respondWith(
+            envelope({ repos: [], truncated: false, install_url: null }),
+        );
+        await listRepositories();
+        const [url, init] = fetch.mock.calls[0] as unknown as [
+            URL,
+            RequestInit,
+        ];
+        expect(url.pathname).toBe("/github/repos");
+        expect(init.cache).toBe("no-store");
+    });
+});
+
+describe("GitHub Route Handler", () => {
+    const get = (list: string, owner = "acme", repo = "api") =>
+        GET(new Request("http://localhost:3000/"), {
+            params: Promise.resolve({ owner, repo, list }),
+        });
+
+    test("forwards branches and pull requests for the repository", async () => {
+        const fetch = respondWith(envelope({ branches: [], truncated: false }));
+        const response = await get("branches", "acme", "my api");
+        expect(response.status).toBe(200);
+        expect(new URL(firstUrl(fetch)).pathname).toBe(
+            "/github/repos/acme/my%20api/branches",
+        );
+
+        const pulls = respondWith(
+            envelope({ pull_requests: [], truncated: false }),
+        );
+        await get("pulls");
+        expect(new URL(firstUrl(pulls)).pathname).toBe(
+            "/github/repos/acme/api/pulls",
+        );
+    });
+
+    test("never forwards anything else", async () => {
+        const fetch = respondWith(envelope({}));
+        expect((await get("collaborators")).status).toBe(404);
+        expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe("githubChoices", () => {
+    test("reads each repository's branches once, through the Route Handler", async () => {
+        const fetch = respondWith(envelope({ branches: [], truncated: false }));
+        const choices = githubChoices();
+        await Promise.all([
+            choices.branches("acme/api"),
+            choices.branches("acme/api"),
+        ]);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(firstUrl(fetch)).toBe("/api/github/repos/acme/api/branches");
+    });
+});
+
+describe("withCountdown", () => {
+    test("adds a countdown from now when the result says to wait", async () => {
+        vi.useFakeTimers({ now: 1_000 });
+        const limited = withCountdown(async () => ({
+            message: "Slow down",
+            retryAfter: 30,
+        }));
+        expect(await limited()).toEqual({
+            message: "Slow down",
+            retryAfter: 30,
+            wait: { startedAt: 1_000, seconds: 30 },
+        });
+        expect(await withCountdown(async () => null)()).toBeNull();
+    });
+});
