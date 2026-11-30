@@ -14,8 +14,9 @@ import { MessageContent } from "@/components/ui/message/message-content";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { TranscriptTurn } from "@/lib/types/reviews";
 
-// Chat-style sidebar. Read-only for now; it follows the conversation as new
-// turns arrive.
+// The conversation as chat bubbles, read-only. It scrolls itself to the
+// latest turn as new ones arrive, moving only its own scroll area, never the
+// page.
 const ReviewTranscript = ({
     turns,
     className,
@@ -23,10 +24,10 @@ const ReviewTranscript = ({
     turns: Pick<TranscriptTurn, "role" | "message">[];
     className?: string;
 }) => {
-    const end = useRef<HTMLDivElement>(null);
+    const area = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        end.current?.scrollIntoView({ block: "end" });
+        if (area.current) area.current.scrollTop = area.current.scrollHeight;
     }, [turns.length]);
 
     return (
@@ -36,8 +37,8 @@ const ReviewTranscript = ({
                     <h2>Transcript</h2>
                 </CardTitle>
             </CardHeader>
-            <CardContent className="min-h-0 flex-1">
-                <ScrollArea className="h-full">
+            <CardContent className="flex min-h-0 flex-1 flex-col">
+                <ScrollArea ref={area} className="min-h-0 flex-1">
                     {turns.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
                             The conversation will appear here.
@@ -81,7 +82,6 @@ const ReviewTranscript = ({
                             ))}
                         </ul>
                     )}
-                    <div ref={end} />
                 </ScrollArea>
             </CardContent>
         </Card>

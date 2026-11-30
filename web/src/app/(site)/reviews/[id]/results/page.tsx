@@ -37,7 +37,7 @@ const ReviewResultsPage = async ({
     const action = failure ? reviewFailureActions[failure.code] : undefined;
 
     return (
-        <div className="mx-auto max-w-3xl space-y-8">
+        <div className="mx-auto max-w-3xl space-y-6">
             <h1 className="text-4xl font-semibold tracking-tight text-balance">
                 Results.
             </h1>
