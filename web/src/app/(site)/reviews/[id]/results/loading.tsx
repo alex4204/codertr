@@ -4,7 +4,8 @@ import { CardHeader } from "@/components/ui/card/card-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // Mirrors the loaded page: the header, the summary and the code discussed,
-// and the transcript panel beside them (below on narrow screens).
+// and the transcript panel beside them, as tall as they are (below on
+// narrow screens).
 const Loading = () => (
     <div role="status" aria-busy="true" className="mx-auto max-w-6xl space-y-8">
         <span className="sr-only">Loading the results…</span>
@@ -22,7 +23,7 @@ const Loading = () => (
         </div>
         <div
             aria-hidden="true"
-            className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]"
+            className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]"
         >
             <div className="space-y-6">
                 <Card>
@@ -54,7 +55,7 @@ const Loading = () => (
                     </CardContent>
                 </Card>
             </div>
-            <Card className="h-[32rem] lg:h-[calc(100dvh-3rem)]">
+            <Card className="h-[32rem] overflow-hidden lg:h-auto">
                 <CardHeader>
                     <Skeleton className="h-5 w-28" />
                 </CardHeader>
