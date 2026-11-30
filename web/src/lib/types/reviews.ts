@@ -8,16 +8,15 @@ import { z } from "zod";
 
 const reviewModeSchema = z.enum(["repo", "branch", "pull_request"]);
 
+// completed, interrupted and failed are final. An expired review isn't a
+// state: reading one returns `review_expired` (410).
 const reviewStateSchema = z.enum([
     "ready",
     "connecting",
     "active",
-    "ending",
-    "processing",
     "completed",
     "interrupted",
     "failed",
-    "expired",
 ]);
 
 const sideSchema = z.enum(["head", "before"]);

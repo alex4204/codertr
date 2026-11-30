@@ -5,12 +5,9 @@ const reviewStateLabels = {
     ready: "Not started",
     connecting: "Connecting",
     active: "In progress",
-    ending: "Ending",
-    processing: "Summarising",
     completed: "Completed",
     interrupted: "Interrupted",
     failed: "Failed",
-    expired: "Expired",
 } satisfies Record<ReviewState, string>;
 
 // GitHub's usual seven-character short commit.

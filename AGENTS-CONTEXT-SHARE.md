@@ -45,7 +45,6 @@ The stock shadcn components will be restyled later.
 
 The API side of these is done. The web app still needs to change. The [review API contract](api/app/routes/reviews/AGENTS.md) is authoritative.
 
-- **Review states.** The states are `ready`, `connecting`, `active`, `completed`, `interrupted` and `failed`. Drop `ending`, `processing` and `expired` from `reviewStateSchema` and the state labels. `completed`, `interrupted` and `failed` are final.
 - **Renamed error codes.** The web does not branch on these yet, so nothing breaks, but new screens must use the new names:
   - `session_expired` is now `review_expired` (410).
   - `session_already_started` is now `review_already_started` (409).
@@ -53,7 +52,6 @@ The API side of these is done. The web app still needs to change. The [review AP
   - The reference limit is now `highlight_limit_reached` (409, permanent). `capacity_exceeded` (429, `Retry-After`) now only means the review store or the call slots are full.
   - The contract's error table says what the web app should do for each code.
 - **Overlapping creation.** `POST /reviews` returns `review_creating` (409, `Retry-After: 1`) while another request with the same `Idempotency-Key` is still creating the review. Retry with the same key.
-- **Stale comment.** `web/src/services/reviews/reviews.ts` still says `GET /reviews` is being added. It exists.
 
 ## Building the review room
 

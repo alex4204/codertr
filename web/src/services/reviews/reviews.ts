@@ -7,8 +7,7 @@ import { apiFetch } from "@/services/api/api";
 // and FastAPI checks ownership on every call. Nothing here is cached, because
 // a review's state changes during and after the call.
 
-// GET /reviews is being added by the backend; the shape follows the API's
-// collection rule (a named field).
+// The signed-in user's retained reviews, newest first.
 const listReviews = () =>
     apiFetch<{ reviews: Review[] }>("/reviews", { cache: "no-store" });
 
