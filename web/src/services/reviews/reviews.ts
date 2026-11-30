@@ -1,6 +1,10 @@
 import "server-only";
 
-import type { CreateReviewInput, Review } from "@/lib/types/reviews";
+import type {
+    CreateReviewInput,
+    Review,
+    ReviewResults,
+} from "@/lib/types/reviews";
 import { apiFetch } from "@/services/api/api";
 
 // Reviews belong to the signed-in user: apiFetch forwards the session cookie
@@ -24,4 +28,12 @@ const getReviewById = (reviewId: string) =>
         cache: "no-store",
     });
 
-export { listReviews, createReview, getReviewById };
+// The call's transcript, summary and the code it showed. Pending is a
+// success: the summary arrives once the call has ended.
+const getReviewResults = (reviewId: string) =>
+    apiFetch<ReviewResults>(
+        `/reviews/${encodeURIComponent(reviewId)}/results`,
+        { cache: "no-store" },
+    );
+
+export { listReviews, createReview, getReviewById, getReviewResults };

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { createReviewAction } from "@/app/(site)/reviews/actions";
 import { createReviewFormSchema, type Review } from "@/lib/types/reviews";
 import { describeTarget } from "@/lib/utils/reviews/describe-review";
-import { listReviews } from "@/services/reviews/reviews";
+import { reviewFailureTitle } from "@/lib/utils/reviews/review-failures";
+import { getReviewResults, listReviews } from "@/services/reviews/reviews";
 
 // redirect() ends a server action by throwing; the tests see where it was
 // going.
@@ -278,5 +279,24 @@ describe("describeTarget", () => {
             "Branch at aaaaaaa",
         );
         expect(describeTarget(review({}))).toBe("Whole repo at aaaaaaa");
+    });
+});
+
+describe("review results", () => {
+    test("reads the results without caching", async () => {
+        const fetch = respondWith(envelope({ final: false }));
+        await getReviewResults(reviewId);
+        const [url, init] = lastRequest(fetch);
+        expect(url.pathname).toBe(`/reviews/${reviewId}/results`);
+        expect(init.cache).toBe("no-store");
+    });
+
+    test("titles an expired review differently from other failures", () => {
+        expect(reviewFailureTitle("review_expired")).toBe(
+            "This review has expired",
+        );
+        expect(reviewFailureTitle("github_unavailable")).toBe(
+            "This review couldn't be loaded",
+        );
     });
 });

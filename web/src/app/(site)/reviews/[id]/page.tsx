@@ -8,6 +8,10 @@ import {
     finalReviewStateSchema,
     reviewParamsSchema,
 } from "@/lib/types/reviews";
+import {
+    reviewFailureActions,
+    reviewFailureTitle,
+} from "@/lib/utils/reviews/review-failures";
 import { getUser, verifySession } from "@/services/auth/session";
 import { getReviewById } from "@/services/reviews/reviews";
 
@@ -15,17 +19,7 @@ const metadata: Metadata = { title: "Review" };
 
 // The review room. An id that can't be a review, or one that doesn't exist
 // or is someone else's (`review_not_found`), is not found, and a review whose
-// call has ended opens its results. An expired review offers a new one,
-// GitHub access that needs renewing offers sign-in, and anything else (the
-// API being down) is shown inline with a way back to the list.
-const failureActions: Record<string, { href: string; label: string }> = {
-    review_expired: { href: "/reviews/new", label: "Start a new review" },
-    github_reauthorization_required: {
-        href: "/login",
-        label: "Sign in with GitHub again",
-    },
-};
-
+// call has ended opens its results. Anything else that fails is shown inline.
 const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
     await verifySession();
     const parsed = reviewParamsSchema.safeParse(await params);
@@ -43,7 +37,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
         redirect(`/reviews/${parsed.data.id}/results`);
     const action = result.success
         ? undefined
-        : failureActions[result.error.code];
+        : reviewFailureActions[result.error.code];
 
     return (
         <div className="space-y-8">
@@ -60,11 +54,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
                 </>
             ) : (
                 <ErrorAlert
-                    title={
-                        result.error.code === "review_expired"
-                            ? "This review has expired"
-                            : "This review couldn't be loaded"
-                    }
+                    title={reviewFailureTitle(result.error.code)}
                     message={result.error.message}
                     retryHref={action?.href ?? "/reviews"}
                     retryLabel={action?.label}
