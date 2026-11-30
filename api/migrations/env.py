@@ -13,7 +13,7 @@ from app.repositories.voice import voice_map  # noqa: F401
 def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:
     # Never compare or propose deletion of Better Auth/public-schema tables.
     if type_ == "schema":
-        return name in {"auth", "reviews"}
+        return name in {"auth", "reviews", "voice"}
     return True
 
 

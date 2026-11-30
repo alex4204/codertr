@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
 
-# Matches ck_reviews_calls_state.
+# Matches ck_voice_calls_state.
 CallState = Literal["connecting", "active", "completed", "interrupted", "failed"]
 
 
@@ -19,13 +19,13 @@ class CallRecord(Base):
     __table_args__ = (
         CheckConstraint(
             "state IN ('connecting', 'active', 'completed', 'interrupted', 'failed')",
-            name="ck_reviews_calls_state",
+            name="ck_voice_calls_state",
         ),
-        {"schema": "reviews"},
+        {"schema": "voice"},
     )
 
     review_id: Mapped[UUID] = mapped_column(
-        ForeignKey("reviews.sessions.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("reviews.reviews.id", ondelete="CASCADE"), primary_key=True
     )
     state: Mapped[CallState] = mapped_column(String(16))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -48,13 +48,13 @@ class FileReferenceRecord(Base):
             "side",
             "start_line",
             "end_line",
-            name="uq_reviews_file_references_lines",
+            name="uq_voice_file_references_lines",
         ),
-        {"schema": "reviews"},
+        {"schema": "voice"},
     )
 
     review_id: Mapped[UUID] = mapped_column(
-        ForeignKey("reviews.sessions.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("reviews.reviews.id", ondelete="CASCADE"), primary_key=True
     )
     position: Mapped[int] = mapped_column(primary_key=True)
     path: Mapped[str] = mapped_column(String(1024))

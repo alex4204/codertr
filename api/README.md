@@ -21,7 +21,7 @@ Configure `api/.env` before starting:
 - Generate `GITHUB_TOKEN_ENCRYPTION_KEY` once with `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and keep it in the backend env. All workers share this key.
 - Set `ELEVENLABS_API_KEY` for [standalone Eleven Realtime](https://elevenlabs.io/docs/eleven-agents/guides/openai-realtime-compatibility). FastAPI requests a short-lived credential, and the browser connects directly to ElevenLabs.
 
-The GitHub cutover rewrites `0001_auth_sessions`. If your local database previously ran the OTP migration, reset the project database before running the commands below. Resetting it clears existing local accounts, sessions and reviews.
+Migrations create one schema per area: `0001_auth`, `0002_reviews` and `0003_voice`. They replaced earlier revisions, so a database migrated before them must be reset with `docker compose down -v` and `docker compose up -d --wait db` from the repository root. That clears local accounts, sign-ins and reviews.
 
 Then run from `api/`:
 
@@ -46,8 +46,8 @@ Review settings have code defaults. Add an override to `api/.env` only when you 
 | `ELEVENLABS_REALTIME_VOICE`      | `brian`                   |
 | `REVIEW_MAX_DURATION_SECONDS`    | `600`                     |
 | `CONCURRENT_REVIEWS`             | `5`                       |
-| `SESSION_TTL_SECONDS`            | `7200`                    |
-| `SESSION_CAPACITY`               | `100`                     |
+| `REVIEW_TTL_SECONDS`             | `7200`                    |
+| `REVIEW_CAPACITY`                | `100`                     |
 | `CREATIONS_PER_MINUTE`           | `20`                      |
 | `CREATIONS_PER_OWNER_PER_MINUTE` | `3`                       |
 

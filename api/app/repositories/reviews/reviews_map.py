@@ -12,11 +12,11 @@ from app.database import Base
 class ReviewRecord(Base):
     """A review: who owns it, its pinned target and when it expires."""
 
-    __tablename__ = "sessions"
+    __tablename__ = "reviews"
     __table_args__ = (
-        UniqueConstraint("user_id", "idempotency_key", name="uq_reviews_sessions_owner_key"),
+        UniqueConstraint("user_id", "idempotency_key", name="uq_reviews_reviews_owner_key"),
         # A review is a placeholder until its target resolves, then has both repo and target.
-        CheckConstraint("(repo IS NULL) = (target IS NULL)", name="ck_reviews_sessions_resolved"),
+        CheckConstraint("(repo IS NULL) = (target IS NULL)", name="ck_reviews_reviews_resolved"),
         {"schema": "reviews"},
     )
 

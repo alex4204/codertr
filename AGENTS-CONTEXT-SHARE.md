@@ -16,7 +16,7 @@ CodeRTR is a hands-free review tool for public GitHub repositories, branches and
 
 - Open `codertr.code-workspace` from the repository root. It has separate repository, API and web roots.
 - Start PostgreSQL with `docker compose up -d --wait db`. The Compose project is `codertr` and the volume is `codertr_db-data`.
-- Run migrations from `api/` with `uv run alembic upgrade head`. Use `py -3.13 -m uv` if uv is missing from PATH on Windows.
+- Run migrations from `api/` with `uv run alembic upgrade head`. Use `py -3.13 -m uv` if uv is missing from PATH on Windows. The migrations were rewritten as `0001_auth`, `0002_reviews` and `0003_voice`; a database migrated before that must be reset with `docker compose down -v` and `docker compose up -d --wait db`.
 - Run `uv run python dev.py` from `api/` (port 8080) and `pnpm dev` from `web/` (port 3000). Browse through `http://localhost:3000` so the origin matches the backend configuration.
 
 ## Status
@@ -43,18 +43,37 @@ The stock shadcn components will be restyled later.
 
 ## Web handoffs from the API
 
-The API side of these is done. The web app still needs to change.
+The API side of these is done. The web app still needs to change. The [review API contract](api/app/routes/reviews/AGENTS.md) is authoritative.
 
-- **Forward the visitor IP.** The sign-in start rate limit is now per visitor IP. `apiFetch` must send the browser's address in `X-Forwarded-For`; until it does, every visitor shares the Next.js server's bucket. FastAPI trusts the header only from `TRUSTED_PROXY_IPS` (default `127.0.0.1`).
-- **Review states.** `ending`, `processing` and `expired` were removed from the contract. Drop them from `reviewStateSchema`. Expired reviews return `session_expired` (410).
-- **Overlapping creation.** `POST /reviews` now returns `review_creating` (409, `Retry-After: 1`) at once while another request with the same `Idempotency-Key` is still creating the review. Retry with the same key.
+- **Forward the visitor IP.** The sign-in start rate limit is per visitor IP. `apiFetch` must send the browser's address in `X-Forwarded-For`; until it does, every visitor shares the Next.js server's bucket of 60 starts a minute. FastAPI trusts the header only from `TRUSTED_PROXY_IPS` (default `127.0.0.1`).
+- **Review states.** The states are `ready`, `connecting`, `active`, `completed`, `interrupted` and `failed`. Drop `ending`, `processing` and `expired` from `reviewStateSchema` and the state labels. `completed`, `interrupted` and `failed` are final.
+- **Renamed error codes.** The web does not branch on these yet, so nothing breaks, but new screens must use the new names:
+  - `session_expired` is now `review_expired` (410).
+  - `session_already_started` is now `review_already_started` (409).
+  - `invalid_session_state` is split into `review_not_started`, `review_ended` and `connection_window_closed` (all 409).
+  - The reference limit is now `highlight_limit_reached` (409, permanent). `capacity_exceeded` (429, `Retry-After`) now only means the review store or the call slots are full.
+  - The contract's error table says what the web app should do for each code.
+- **Overlapping creation.** `POST /reviews` returns `review_creating` (409, `Retry-After: 1`) while another request with the same `Idempotency-Key` is still creating the review. Retry with the same key.
+- **Stale comment.** `web/src/services/reviews/reviews.ts` still says `GET /reviews` is being added. It exists.
+
+## Building the review room
+
+The order of calls for one review, all through Next.js:
+
+1. `POST /reviews/{id}/start` once, only on a user action, never retried automatically. It returns `realtime.client_secret`, `realtime.websocket_url`, `realtime.model`, Unix-second `realtime.expires_at` and `max_duration_seconds`. Treat the secret as a credential: never log, store or send it anywhere but the provider.
+2. Connect the browser to `websocket_url` with the secret before `realtime.expires_at`, then `POST /reviews/{id}/connected`. The review becomes `active`. After that deadline `connected` returns `connection_window_closed`.
+3. Handle the Realtime tools from the contract, calling the read endpoints (`tree`, `file`, `search`, `changes`, `diff`). Return short sentences for tool errors instead of throwing. After `show_code` highlights lines, `POST /reviews/{id}/references`; a repeat of the same range is accepted and returns the same reference.
+4. End the call within `max_duration_seconds`: request `submit_review_summary`, wait a bounded time, close the socket, then `POST /reviews/{id}/end` with `{outcome, transcript, summary}`. `end` is accepted once; a repeat returns the review unchanged.
+5. Show `GET /reviews/{id}/results`. `summary_status` is `pending` until the call ends, then `available` or `unavailable`; `final` is true once the review is in a final state. `files_discussed` links to GitHub at the pinned commits.
+
+If the tab never calls `end`, the review reads as `interrupted` about 30 seconds after the call's maximum duration, keeping the references already recorded.
 
 ## Known issues
 
-- **Cookie relay crash risk.** The web `apiFetch` relays `Set-Cookie` on every call, including Server Component reads, where Next.js forbids setting cookies.
+- **Cookie relay crash risk.** The web `apiFetch` relays `Set-Cookie` on every call, including Server Component reads, where Next.js forbids setting cookies. The API sets no cookies on reads today, so it cannot fire yet.
 - **Hand-copied web types.** They mirror the Pydantic models instead of being generated from OpenAPI.
 - **No web CI.** Only `.github/workflows/api.yml` exists.
-- **Legacy "session" naming for reviews.** The review table is `reviews.sessions`, the settings are `SESSION_TTL_SECONDS` and `SESSION_CAPACITY`, and the error codes `session_expired`, `session_already_started` and `invalid_session_state` all mean a review or its call. Renaming the codes is a contract change.
+- **Production proxy headers.** Run the API with Uvicorn's `--no-proxy-headers` and set `TRUSTED_PROXY_IPS` to the Next.js server, or the sign-in rate limit can be fooled with a forged `X-Forwarded-For`.
 
 ## Maintaining this file
 

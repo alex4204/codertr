@@ -223,6 +223,10 @@ def create(client, body=None, key=None):
     )
 
 
+def error_code(response):
+    return response.json()["error"]["code"]
+
+
 def review_id(response):
     assert response.status_code == 201, response.text
     return response.json()["data"]["review"]["id"]
@@ -256,6 +260,8 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     assert review_id(create(client, key=key)) == rid
     assert create(client, body=PULL, key=key).json()["error"]["code"] == "idempotency_conflict"
     assert client.get(f"/reviews/{rid}/results").json()["data"]["final"] is False
+    not_started = client.post(f"/reviews/{rid}/connected", headers=ORIGIN)
+    assert not_started.status_code == 409 and error_code(not_started) == "review_not_started"
     start = client.post(f"/reviews/{rid}/start", headers=ORIGIN)
     assert start.status_code == 200, start.text
     assert start.headers["cache-control"] == "no-store"
@@ -271,13 +277,16 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
         "end_review",
         "submit_review_summary",
     }
-    assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 409
+    assert error_code(client.post(f"/reviews/{rid}/start", headers=ORIGIN)) == (
+        "review_already_started"
+    )
     assert (
         client.post(f"/reviews/{rid}/connected", headers=ORIGIN).json()["data"]["review"]["state"]
         == "active"
     )
     another = review_id(create(client))
-    assert client.post(f"/reviews/{another}/start", headers=ORIGIN).status_code == 429
+    busy = client.post(f"/reviews/{another}/start", headers=ORIGIN)
+    assert busy.status_code == 429 and error_code(busy) == "capacity_exceeded"
     payload = {
         "outcome": "completed",
         "transcript": [{"role": "user", "message": "Show the config.", "time_in_call_seconds": 2}],
@@ -296,10 +305,11 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     assert results["state"] == "completed"
     assert results["summary_status"] == "available" and results["final"]
     assert len(results["transcript"]) == 1
+    assert error_code(client.post(f"/reviews/{rid}/connected", headers=ORIGIN)) == "review_ended"
     assert client.post(f"/reviews/{another}/start", headers=ORIGIN).status_code == 200
 
 
-def test_pull_review_uses_pinned_fork_head_and_before_references(client, provider):
+def test_pull_review_uses_pinned_fork_head_and_before_references(client, provider, monkeypatch):
     response = create(client, body=PULL)
     rid = review_id(response)
     target = response.json()["data"]["review"]["target"]
@@ -337,6 +347,9 @@ def test_pull_review_uses_pinned_fork_head_and_before_references(client, provide
     assert (
         sum(request.url.path.endswith(f"/git/blobs/{BLOB}") for request in provider.requests) == 2
     )
+    monkeypatch.setattr("app.services.voice.voice.MAX_HIGHLIGHTS", 1)
+    full = client.post(f"/reviews/{rid}/references", headers=ORIGIN, json=ref | {"end_line": 1})
+    assert full.status_code == 409 and error_code(full) == "highlight_limit_reached"
     provider.private_fork = True
     assert client.get(f"/reviews/{rid}/changes").status_code == 404
     assert client.get(f"/reviews/{rid}/diff", params={"path": "src/new.py"}).status_code == 404
@@ -481,11 +494,11 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                     return_exceptions=True,
                 )
                 failures = [result for result in starts if isinstance(result, AppError)]
-                assert len(failures) == 1 and failures[0].code == "session_already_started"
+                assert len(failures) == 1 and failures[0].code == "review_already_started"
                 assert sum(req.url.host == "api.elevenlabs.io" for req in provider.requests) == 1
                 with psycopg.connect(review_database) as connection:
                     connection.execute(
-                        "UPDATE reviews.calls "
+                        "UPDATE voice.calls "
                         "SET finalisation_until = now() - interval '1 second' WHERE review_id = %s",
                         (first.id,),
                     )
@@ -553,8 +566,8 @@ def test_review_survives_app_restart(stub_identity, provider, settings, review_d
         assert third.get(f"/reviews/{rid}/changes").status_code == 200
     with psycopg.connect(review_database) as connection:
         stored = connection.execute(
-            "SELECT to_jsonb(s)::text || to_jsonb(c)::text FROM reviews.sessions AS s "
-            "JOIN reviews.calls AS c ON c.review_id = s.id WHERE s.id = %s",
+            "SELECT to_jsonb(s)::text || to_jsonb(c)::text FROM reviews.reviews AS s "
+            "JOIN voice.calls AS c ON c.review_id = s.id WHERE s.id = %s",
             (rid,),
         ).fetchone()
         assert stored is not None and "example-ephemeral" not in stored[0]
@@ -564,7 +577,7 @@ def test_reads_do_not_wait_for_a_locked_review(client, review_database):
     rid = review_id(create(client))
     with psycopg.connect(review_database) as connection:
         # Hold the row lock an /end or /start would take, for as long as this block runs.
-        connection.execute("SELECT 1 FROM reviews.sessions WHERE id = %s FOR UPDATE", (rid,))
+        connection.execute("SELECT 1 FROM reviews.reviews WHERE id = %s FOR UPDATE", (rid,))
         assert client.get(f"/reviews/{rid}").status_code == 200
         assert client.get(f"/reviews/{rid}/results").status_code == 200
 
@@ -576,7 +589,7 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
     assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).is_success
     with psycopg.connect(review_database) as connection:
         connection.execute(
-            "UPDATE reviews.sessions SET expires_at = now() - interval '1 second' WHERE id = %s",
+            "UPDATE reviews.reviews SET expires_at = now() - interval '1 second' WHERE id = %s",
             (rid,),
         )
         connection.execute(
@@ -606,7 +619,7 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
             0,
         )
         for table in ("calls", "file_references"):
-            assert connection.execute(f"SELECT count(*) FROM reviews.{table}").fetchone() == (0,)
+            assert connection.execute(f"SELECT count(*) FROM voice.{table}").fetchone() == (0,)
 
 
 def test_review_requires_configured_database(stub_identity, provider):

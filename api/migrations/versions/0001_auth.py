@@ -1,9 +1,9 @@
-"""Create CodeRTR's GitHub OAuth and cookie session tables."""
+"""Create the auth schema: GitHub users, sign-in sessions, OAuth attempts and rate limits."""
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0001_auth_sessions"
+revision = "0001_auth"
 down_revision = None
 branch_labels = None
 depends_on = None

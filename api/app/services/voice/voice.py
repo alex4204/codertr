@@ -42,7 +42,7 @@ def now() -> datetime:
 
 
 def already_ended() -> AppError:
-    return AppError("invalid_session_state", "Review has already ended", 409)
+    return AppError("review_ended", "Review has already ended", 409)
 
 
 def to_file_reference(record: FileReferenceRecord) -> FileReference:
@@ -95,9 +95,13 @@ class VoiceService:
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             if review.state == "active":
                 return review
-            call = await tx.voice.find_call(review_id)
-            if review.state != "connecting" or call is None or call.connect_until <= now():
-                raise AppError("invalid_session_state", "Review is not awaiting connection", 409)
+            if review.state in FINISHED_STATES:
+                raise already_ended()
+            call = await self._require_call(tx, review)
+            if call.connect_until <= now():
+                raise AppError(
+                    "connection_window_closed", "The call was not connected in time", 409
+                )
             call.state = "active"
         return await self._review_service.get_review(review_id, owner)
 
@@ -129,7 +133,7 @@ class VoiceService:
             if review.state in FINISHED_STATES:
                 raise already_ended()
             if len(saved) >= MAX_HIGHLIGHTS:
-                raise AppError("capacity_exceeded", "Review reference limit reached", 429)
+                raise AppError("highlight_limit_reached", "Review highlight limit reached", 409)
             tx.voice.add_reference(
                 FileReferenceRecord(
                     review_id=review_id, position=len(saved), **reference.model_dump()
@@ -164,7 +168,7 @@ class VoiceService:
             await tx.voice.lock_call_slots()
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             if review.state != "ready":
-                raise AppError("session_already_started", "Review cannot be started again", 409)
+                raise AppError("review_already_started", "Review cannot be started again", 409)
             if not self._elevenlabs.ready:
                 raise AppError(
                     "integration_unavailable", "ElevenLabs Realtime is not configured", 503
@@ -215,7 +219,7 @@ class VoiceService:
     async def _require_call(self, tx: Transaction, review: Review) -> CallRecord:
         call = await tx.voice.find_call(review.id)
         if call is None:
-            raise AppError("invalid_session_state", "Review has not started", 409)
+            raise AppError("review_not_started", "Review has not started", 409)
         return call
 
     async def _set_call_deadlines(

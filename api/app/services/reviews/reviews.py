@@ -122,7 +122,7 @@ class ReviewService:
         if found is None:
             raise AppError("review_not_found", "Review not found", 404)
         if found[0].expires_at <= datetime.now(UTC):
-            raise AppError("session_expired", "Review session has expired", 410)
+            raise AppError("review_expired", "Review has expired", 410)
         return found
 
     async def _claim_idempotency_key(
@@ -151,7 +151,7 @@ class ReviewService:
                 return existing
             if existing is not None:
                 await tx.reviews.delete(existing)
-            if await tx.reviews.count_unexpired() >= self._settings.session_capacity:
+            if await tx.reviews.count_unexpired() >= self._settings.review_capacity:
                 raise AppError("capacity_exceeded", "Review capacity reached", 429, retry_after=60)
             everyone, own = await tx.reviews.count_creations_since(
                 owner, created_at - CREATION_RATE_WINDOW
@@ -193,7 +193,7 @@ class ReviewService:
         async with self._transaction() as tx:
             record = await tx.reviews.lock(review_id)
             if record is None or record.expires_at <= datetime.now(UTC):
-                raise AppError("session_expired", "Review creation has expired", 410)
+                raise AppError("review_expired", "Review creation has expired", 410)
             record.repo = pinned.repo.model_dump(mode="json")
             record.target = target.model_dump(mode="json")
             record.comparison = (
@@ -201,7 +201,7 @@ class ReviewService:
             )
             record.created_at = datetime.now(UTC)
             record.expires_at = record.created_at + timedelta(
-                seconds=self._settings.session_ttl_seconds
+                seconds=self._settings.review_ttl_seconds
             )
             return to_review(record, None)
 

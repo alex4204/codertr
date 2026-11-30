@@ -39,8 +39,8 @@ class Settings(BaseSettings):
     elevenlabs_realtime_voice: str = Field(default="brian", min_length=1)
     review_max_duration_seconds: int = Field(default=600, ge=60, le=7200)
     concurrent_reviews: int = Field(default=5, ge=1, le=100)
-    session_ttl_seconds: int = Field(default=7200, ge=1800, le=86400)
-    session_capacity: int = Field(default=100, ge=1, le=10000)
+    review_ttl_seconds: int = Field(default=7200, ge=1800, le=86400)
+    review_capacity: int = Field(default=100, ge=1, le=10000)
     creations_per_minute: int = Field(default=20, ge=1, le=1000)
     creations_per_owner_per_minute: int = Field(default=3, ge=1, le=20)
 

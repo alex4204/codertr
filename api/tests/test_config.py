@@ -12,7 +12,7 @@ def test_unprefixed_project_environment_file(tmp_path: Path) -> None:
         "ELEVENLABS_API_KEY=test-api-key\n"
         "GITHUB_OAUTH_CLIENT_ID=test-client-id\n"
         "ELEVENLABS_REALTIME_VOICE=brian\n"
-        "SESSION_CAPACITY=12\n",
+        "REVIEW_CAPACITY=12\n",
         encoding="utf-8",
     )
     settings = Settings(_env_file=env)
@@ -23,17 +23,17 @@ def test_unprefixed_project_environment_file(tmp_path: Path) -> None:
     assert settings.elevenlabs_api_key.get_secret_value() == "test-api-key"
     assert settings.github_oauth_client_id == "test-client-id"
     assert settings.elevenlabs_realtime_voice == "brian"
-    assert settings.session_capacity == 12
+    assert settings.review_capacity == 12
 
 
 def test_process_environment_overrides_project_file(tmp_path: Path, monkeypatch) -> None:
     env = tmp_path / ".env"
-    env.write_text("APP_NAME=From file\nSESSION_CAPACITY=10\n", encoding="utf-8")
+    env.write_text("APP_NAME=From file\nREVIEW_CAPACITY=10\n", encoding="utf-8")
     monkeypatch.setenv("APP_NAME", "From process")
-    monkeypatch.setenv("SESSION_CAPACITY", "25")
+    monkeypatch.setenv("REVIEW_CAPACITY", "25")
     settings = Settings(_env_file=env)
     assert settings.app_name == "From process"
-    assert settings.session_capacity == 25
+    assert settings.review_capacity == 25
 
 
 def test_blank_optional_credentials_are_unconfigured(tmp_path: Path) -> None:

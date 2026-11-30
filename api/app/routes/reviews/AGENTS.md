@@ -83,7 +83,7 @@ FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
 - Repo mode pins the default branch.
 - Branch mode accepts exact branch names, including slashes, and defaults the base to the default branch.
 - PR mode resolves `/owner/repo/pull/{number}` and uses GitHub's base and head, including a public fork head.
-- Expired reviews return `session_expired` (410) rather than a state.
+- Expired reviews return `review_expired` (410) rather than a state.
 - `repo_url` is the repository root with an optional `.git` suffix. Branches use separate fields so no URL suffix is silently ignored.
 
 `repo` is the target repository, and `repo.commit_sha` is the commit browsed by default. `review.target` holds `mode`, a `head` revision, `base` and `merge_base` revisions for comparisons and `pull_request_number` for PR mode. A revision has `repo_full_name` and `commit_sha`. The base records the target branch tip; the merge base is the before side of the diff. All revisions are pinned at creation and used for every read. Public visibility is checked for every repository served, including fork heads.
@@ -97,7 +97,7 @@ The browser ends a call by submitting `{outcome: "completed" | "interrupted", tr
 - For an explicit end, the browser stops the microphone and requests the summary through the `submit_review_summary` tool, waits within a bounded deadline, closes the audio connection and submits.
 - A missing summary yields `summary_status: "unavailable"` and keeps any valid transcript.
 - A drop before submission leaves the server-recorded references, and the review becomes interrupted when its deadline passes.
-- Results are terminal after the first accepted finalisation. Transcript and summary are browser-submitted session data without provider attestation.
+- Results are terminal after the first accepted finalisation. Transcript and summary are browser-submitted call data without provider attestation.
 
 ## References
 
@@ -117,8 +117,22 @@ Search caveat: GitHub code search indexes default branches only and allows about
 
 - **Access and integrations:** `unauthenticated`, `rate_limited`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `storage_unavailable` (503, the database is unavailable).
 - **Targets:** `invalid_repo_url` and `invalid_pull_request_url` (422), `repo_not_found` (also for private repos, so existence is not leaked), `ref_not_found` and `pull_request_not_found` (404), `comparison_unavailable` (409).
-- **Reviews:** `review_not_found`, `session_expired`, `capacity_exceeded`, `idempotency_conflict`, `review_creating` (409 with `Retry-After`, returned at once while another request with the same key is still creating the review; retry with the same key), `session_already_started`, `invalid_session_state`.
 - **Reads and payloads:** `invalid_path`, `path_not_found`, `binary_file`, `file_too_large`, `tree_incomplete`, `invalid_line_range`, `payload_too_large`.
+- **Reviews and calls:**
+
+| Code                       | Status                 | When                                                                                   | Web app                                                                 |
+| -------------------------- | ---------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `review_not_found`         | 404                    | The review does not exist or belongs to someone else.                                  | Show not found.                                                         |
+| `review_expired`           | 410                    | The review is past `expires_at`.                                                       | Say it expired and offer a new review.                                  |
+| `capacity_exceeded`        | 429, `Retry-After: 60` | Creation: the review store is full. Start: every call slot is in use.                  | Say the service is busy. Never retry start automatically.               |
+| `rate_limited`             | 429, `Retry-After: 60` | Too many reviews created in the last minute.                                           | Ask the user to wait.                                                   |
+| `idempotency_conflict`     | 409                    | The `Idempotency-Key` was used for a different target.                                 | Generate a new key for the new form submission.                         |
+| `review_creating`          | 409, `Retry-After: 1`  | Another request with the same key is still creating the review.                        | Retry with the same key after `Retry-After`.                            |
+| `review_already_started`   | 409                    | `start` on a review whose call has already started.                                    | Reload the review and route by its `state`.                             |
+| `review_not_started`       | 409                    | `connected` or `end` before `start`.                                                   | Reload the review and route by its `state`.                             |
+| `review_ended`             | 409                    | `connected` or a new reference after the call ended. `end` returns the review instead. | Show the results page.                                                  |
+| `connection_window_closed` | 409                    | `connected` after the connection deadline from `start` passed.                         | Close the provider socket, submit `end` as `interrupted`, show results. |
+| `highlight_limit_reached`  | 409                    | The review already has 100 distinct references.                                        | Keep showing the code; stop recording references for this review.       |
 
 Missing summaries are a result status, not an error.
 
