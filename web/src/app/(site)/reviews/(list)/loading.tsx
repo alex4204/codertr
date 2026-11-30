@@ -1,13 +1,15 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Mirrors the loaded list: review rows down to the bottom of the screen.
-// More rows than fit are drawn and the rest clipped, so any screen height
-// is filled without pushing the footer down.
+// Mirrors the loaded list: as many review rows as fit above the footer
+// without making the page scroll. Extra rows are clipped. 24.5rem is
+// everything else on the page: the navigation bar (5rem), the main padding
+// (up to 8rem), the heading and its gap (about 7rem) and the footer (about
+// 4.5rem). Short screens still get two rows.
 const Loading = () => (
     <div
         role="status"
         aria-busy="true"
-        className="flex max-h-[calc(100dvh-16rem)] flex-col gap-4 overflow-hidden"
+        className="flex max-h-[max(9rem,calc(100dvh-24.5rem))] flex-col gap-4 overflow-hidden"
     >
         <span className="sr-only">Loading your reviews…</span>
         {Array.from({ length: 12 }, (_, index) => (
