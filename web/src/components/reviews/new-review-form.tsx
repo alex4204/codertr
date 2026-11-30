@@ -1,15 +1,15 @@
 "use client";
 
-import { CodeBracketSquareIcon } from "@heroicons/react/24/outline";
-import { useActionState, useMemo, useState } from "react";
+import { Suspense, useActionState, useMemo, useState } from "react";
 
 import { createReviewAction } from "@/app/(site)/reviews/actions";
+import { AvailableSubmitButton } from "@/components/reviews/available-submit-button";
 import { MicrophoneCheck } from "@/components/reviews/microphone-check";
 import { PublicTargetFields } from "@/components/reviews/public-target-fields";
 import { RepositoryPicker } from "@/components/reviews/repository-picker";
+import { ReviewSubmitButton } from "@/components/reviews/review-submit-button";
 import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
-import { Button } from "@/components/ui/button/button";
 import { Card } from "@/components/ui/card/card";
 import { CardContent } from "@/components/ui/card/card-content";
 import { CardDescription } from "@/components/ui/card/card-description";
@@ -17,7 +17,6 @@ import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
 import { RadioCard } from "@/components/ui/radio-group/radio-card";
 import { RadioGroup } from "@/components/ui/radio-group/radio-group";
-import { Spinner } from "@/components/ui/spinner";
 import { Tabs } from "@/components/ui/tabs/tabs";
 import { TabsContent } from "@/components/ui/tabs/tabs-content";
 import { TabsList } from "@/components/ui/tabs/tabs-list";
@@ -37,10 +36,13 @@ import { targetSources } from "@/lib/utils/reviews/target-sources";
 import { withCountdown } from "@/lib/utils/with-countdown";
 
 // Choose what to review, from the user's repositories or any public one by
-// URL, check the microphone, then create the review and go to its room. Only
-// the selected tab's fields are mounted, so the form submits just those. The
-// microphone check is local only and never starts a call. The idempotency
-// key comes from the page load, unless the action had to replace it.
+// URL, check the microphone, then create the review and go to its room. One
+// panel serves every review type, so what was picked or typed carries over
+// when the type changes, and only the current type's fields are mounted, so
+// the form submits just those. Continue stays disabled while the type can't
+// be used on the picked repository. The microphone check is local only and
+// never starts a call. The idempotency key comes from the page load, unless
+// the action had to replace it.
 const NewReviewForm = ({
     idempotencyKey,
     repositories,
@@ -59,6 +61,17 @@ const NewReviewForm = ({
             ? "mine"
             : "public",
     );
+    const [repositoryName, setRepositoryName] = useState(
+        repositories.success
+            ? repositories.data.repos[0]?.full_name
+            : undefined,
+    );
+    const repository =
+        source === "mine" && repositories.success
+            ? repositories.data.repos.find(
+                  (repo) => repo.full_name === repositoryName,
+              )
+            : undefined;
     const choices = useMemo(() => githubChoices(), []);
     const microphone = useMicrophoneCheck();
     const microphoneReady =
@@ -117,26 +130,22 @@ const NewReviewForm = ({
                                 </TabsTrigger>
                             ))}
                         </TabsList>
-                        {reviewModeSchema.options.map((option) => (
-                            <TabsContent
-                                key={option}
-                                id={option}
-                                className="space-y-4 pt-2"
-                            >
-                                <p className="text-muted-foreground">
-                                    {reviewModes[option].description}
-                                </p>
-                                {source === "mine" ? (
-                                    <RepositoryPicker
-                                        mode={option}
-                                        repositories={repositories}
-                                        choices={choices}
-                                    />
-                                ) : (
-                                    <PublicTargetFields mode={option} />
-                                )}
-                            </TabsContent>
-                        ))}
+                        <TabsContent id={mode} className="space-y-4 pt-2">
+                            <p className="text-muted-foreground">
+                                {reviewModes[mode].description}
+                            </p>
+                            {source === "mine" ? (
+                                <RepositoryPicker
+                                    mode={mode}
+                                    repositories={repositories}
+                                    repository={repository}
+                                    onRepositoryChange={setRepositoryName}
+                                    choices={choices}
+                                />
+                            ) : (
+                                <PublicTargetFields mode={mode} />
+                            )}
+                        </TabsContent>
                     </Tabs>
                     <MicrophoneCheck
                         status={microphone.status}
@@ -149,21 +158,24 @@ const NewReviewForm = ({
                             <AlertDescription>{state.message}</AlertDescription>
                         </Alert>
                     )}
-                    <Button
-                        type="submit"
-                        isDisabled={
-                            !microphoneReady || isPending || waitFor > 0
+                    <Suspense
+                        fallback={
+                            <ReviewSubmitButton
+                                isDisabled
+                                isPending={isPending}
+                                waitFor={waitFor}
+                            />
                         }
                     >
-                        {isPending ? (
-                            <Spinner aria-hidden="true" />
-                        ) : (
-                            <CodeBracketSquareIcon aria-hidden="true" />
-                        )}
-                        {waitFor > 0
-                            ? `Try again in ${waitFor}s`
-                            : "Continue to review"}
-                    </Button>
+                        <AvailableSubmitButton
+                            mode={mode}
+                            repository={repository}
+                            choices={choices}
+                            isDisabled={!microphoneReady}
+                            isPending={isPending}
+                            waitFor={waitFor}
+                        />
+                    </Suspense>
                 </form>
             </CardContent>
         </Card>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense } from "react";
 
 import { BranchFields } from "@/components/reviews/branch-fields";
 import { PrivateCodeNotice } from "@/components/reviews/private-code-notice";
@@ -12,25 +12,32 @@ import { FieldDescription } from "@/components/ui/field/field-description";
 import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiResponse } from "@/lib/types/api";
-import type { GithubChoices, RepositoryList } from "@/lib/types/github";
+import type {
+    GithubChoices,
+    RepositoryChoice,
+    RepositoryList,
+} from "@/lib/types/github";
 import type { ReviewMode } from "@/lib/types/reviews";
 import { repositoryOptions } from "@/lib/utils/github/github-options";
 
 // The user's own repositories (those the GitHub App can read) in dropdowns:
 // the repository, then for a branch or pull request review the branches or
-// open pull requests it has. Submits the same fields as typing them in.
+// open pull requests it has. Submits the same fields as typing them in. The
+// form holds the picked repository, so it survives switching review type.
 const RepositoryPicker = ({
     mode,
     repositories,
+    repository,
+    onRepositoryChange,
     choices,
 }: {
     mode: ReviewMode;
     repositories: ApiResponse<RepositoryList>;
+    repository: RepositoryChoice | undefined;
+    onRepositoryChange: (fullName: string) => void;
     choices: GithubChoices;
 }) => {
     const list = repositories.success ? repositories.data : null;
-    const [fullName, setFullName] = useState(list?.repos[0]?.full_name);
-    const repository = list?.repos.find((repo) => repo.full_name === fullName);
 
     if (!repositories.success)
         return (
@@ -72,7 +79,9 @@ const RepositoryPicker = ({
                     searchLabel="Search your repositories"
                     options={repositoryOptions(list?.repos ?? [])}
                     selectedKey={repository.full_name}
-                    onSelectionChange={(key) => key && setFullName(String(key))}
+                    onSelectionChange={(key) =>
+                        key && onRepositoryChange(String(key))
+                    }
                 />
                 <FieldDescription>
                     {list?.truncated && "Not every repository is listed. "}
@@ -96,7 +105,7 @@ const RepositoryPicker = ({
                 {mode === "pull_request" && (
                     <PullRequestField
                         choices={choices}
-                        fullName={repository.full_name}
+                        repository={repository}
                     />
                 )}
             </Suspense>

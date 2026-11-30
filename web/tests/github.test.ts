@@ -2,6 +2,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { GET } from "@/app/api/github/repos/[owner]/[repo]/[list]/route";
 import { githubChoices } from "@/lib/utils/github/github-choices";
+import {
+    noOpenPullRequests,
+    onlyDefaultBranch,
+} from "@/lib/utils/github/mode-availability";
 import { withCountdown } from "@/lib/utils/with-countdown";
 import { listRepositories } from "@/services/github/github";
 
@@ -93,5 +97,37 @@ describe("withCountdown", () => {
             wait: { startedAt: 1_000, seconds: 30 },
         });
         expect(await withCountdown(async () => null)()).toBeNull();
+    });
+});
+
+describe("review type availability", () => {
+    test("a branch review needs a branch besides the default one", () => {
+        const branches = (...names: string[]) => ({
+            branches: names.map((name) => ({ name })),
+            truncated: false,
+        });
+
+        expect(onlyDefaultBranch(branches("main"), "main")).toBe(true);
+        expect(onlyDefaultBranch(branches(), "main")).toBe(true);
+        expect(onlyDefaultBranch(branches("main", "feature"), "main")).toBe(
+            false,
+        );
+    });
+
+    test("a pull request review needs an open pull request", () => {
+        const pull = {
+            number: 1,
+            title: "Add login",
+            head_ref: "feature",
+            base_ref: "main",
+            html_url: "https://github.com/octo/app/pull/1",
+        };
+
+        expect(
+            noOpenPullRequests({ pull_requests: [], truncated: false }),
+        ).toBe(true);
+        expect(
+            noOpenPullRequests({ pull_requests: [pull], truncated: false }),
+        ).toBe(false);
     });
 });
