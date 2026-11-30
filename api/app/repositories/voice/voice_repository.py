@@ -1,0 +1,46 @@
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord
+
+
+class VoiceRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def lock_call_slots(self) -> None:
+        """Serialise call starts so concurrent calls never exceed the slot limit.
+
+        A transaction-level advisory lock in this app's (8080, n) namespace, so hold it only
+        around that database work, never while calling a provider."""
+        await self._session.execute(select(func.pg_advisory_xact_lock(8080, 2)))
+
+    async def count_reserved_call_slots(self) -> int:
+        count = await self._session.scalar(
+            select(func.count())
+            .select_from(CallRecord)
+            .where(CallRecord.slot_until > datetime.now(UTC))
+        )
+        return count or 0
+
+    async def find_call(self, review_id: UUID) -> CallRecord | None:
+        return await self._session.get(CallRecord, review_id)
+
+    def add_call(self, call: CallRecord) -> None:
+        self._session.add(call)
+
+    async def list_references(self, review_id: UUID) -> Sequence[FileReferenceRecord]:
+        """Return the review's references in the order they were shown."""
+        references = await self._session.scalars(
+            select(FileReferenceRecord)
+            .where(FileReferenceRecord.review_id == review_id)
+            .order_by(FileReferenceRecord.position)
+        )
+        return references.all()
+
+    def add_reference(self, reference: FileReferenceRecord) -> None:
+        self._session.add(reference)

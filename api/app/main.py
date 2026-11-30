@@ -82,6 +82,7 @@ def create_healthy_app(
         httpx_client=client,
     )
     review_service = ReviewService(transaction=transaction, github=github, settings=config)
+    code_service = CodeService(review_service=review_service, github=github)
     services: AppServices = {
         "auth_service": AuthService(
             transaction=transaction,
@@ -92,11 +93,11 @@ def create_healthy_app(
         "voice_service": VoiceService(
             transaction=transaction,
             review_service=review_service,
-            github=github,
+            code_service=code_service,
             realtime=ElevenLabsRealtime(settings=config, client=elevenlabs),
             settings=config,
         ),
-        "code_service": CodeService(review_service=review_service, github=github),
+        "code_service": code_service,
     }
 
     @asynccontextmanager

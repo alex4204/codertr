@@ -7,6 +7,7 @@ from app.config import Settings
 from app.database import Base, Database
 from app.repositories.auth import auth_map  # noqa: F401
 from app.repositories.reviews import reviews_map  # noqa: F401
+from app.repositories.voice import voice_map  # noqa: F401
 
 
 def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:

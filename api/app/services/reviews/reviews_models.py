@@ -11,11 +11,12 @@ from pydantic import (
     field_validator,
 )
 
-from app.integrations.github.github_models import CommitSha, Repo, Revision, Side
+from app.integrations.github.github_models import CommitSha, Comparison, Repo, Revision, Side
 
 ReviewState = Literal["ready", "connecting", "active", "completed", "interrupted", "failed"]
 ReviewMode = Literal["repo", "branch", "pull_request"]
 SummaryStatus = Literal["pending", "available", "unavailable"]
+FINISHED_STATES: frozenset[ReviewState] = frozenset({"completed", "interrupted", "failed"})
 
 
 def reject_null_byte(value: str) -> str:
@@ -78,6 +79,13 @@ class ReviewTarget(BaseModel):
     base: Revision | None = None
     merge_base: Revision | None = None
     pull_request_number: int | None = None
+
+
+class PinnedCode(BaseModel):
+    """What every code read uses: the pinned revisions and, for comparisons, the stored diff."""
+
+    target: ReviewTarget
+    comparison: Comparison | None
 
 
 class Review(BaseModel):

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import Database
 from app.repositories.auth.auth_repository import AuthRepository
 from app.repositories.reviews.reviews_repository import ReviewRepository
+from app.repositories.voice.voice_repository import VoiceRepository
 
 
 class Transaction:
@@ -14,6 +15,7 @@ class Transaction:
     def __init__(self, session: AsyncSession) -> None:
         self.auth = AuthRepository(session)
         self.reviews = ReviewRepository(session)
+        self.voice = VoiceRepository(session)
 
 
 TransactionFactory = Callable[[], AbstractAsyncContextManager[Transaction]]

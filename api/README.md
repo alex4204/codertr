@@ -67,7 +67,7 @@ The API removes expired sessions, OAuth attempts, rate counters and reviews in a
 
 - `app/main.py` composes the app and owns resource lifetimes.
 - `app/routes/` defines HTTP routes and DTOs.
-- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, listing and expiring reviews, and their results), `voice` (the call on a review) and `code` (browsing pinned code).
+- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, reading and expiring reviews), `code` (browsing pinned code and checking highlights) and `voice` (the call on a review, its highlights and results).
 - `app/repositories/` holds database access, and `app/integrations/` the GitHub and ElevenLabs clients.
 - `migrations/` owns the PostgreSQL `auth` and `reviews` schemas.
 - `tests/` covers API and integration behaviour through mocked providers.

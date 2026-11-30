@@ -1,30 +1,24 @@
 import asyncio
 from contextlib import suppress
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from pydantic import SecretStr, TypeAdapter
+from pydantic import SecretStr
 
 from app.config import Settings
 from app.integrations.github.github import GitHub, parse_github_url
-from app.integrations.github.github_models import PinnedTarget
+from app.integrations.github.github_models import Comparison, PinnedTarget, Repo
 from app.repositories.reviews.reviews_map import ReviewRecord
-from app.services.reviews.review_records import (
-    is_finished,
-    now,
-    to_review,
-)
+from app.repositories.reviews.reviews_repository import ReviewWithCall
+from app.repositories.voice.voice_map import CallRecord
 from app.services.reviews.reviews_models import (
     BranchRequest,
     CreateReview,
-    FileReference,
+    PinnedCode,
     PullRequestTarget,
     Review,
-    ReviewResults,
+    ReviewState,
     ReviewTarget,
-    Summary,
-    SummaryStatus,
-    TranscriptTurn,
 )
 from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
@@ -32,12 +26,34 @@ from app.utils.transaction import Transaction, TransactionFactory
 CREATION_LEASE = timedelta(seconds=30)
 CREATION_RATE_WINDOW = timedelta(minutes=1)
 GITHUB_RESOLUTION_SECONDS = 25
-TRANSCRIPT = TypeAdapter(list[TranscriptTurn])
-REFERENCES = TypeAdapter(list[FileReference])
+
+
+def call_progress(call: CallRecord | None) -> tuple[ReviewState, datetime | None]:
+    """The review's state and end time, which come from its call once one has started."""
+    if call is None:
+        return "ready", None
+    if call.state in {"connecting", "active"} and call.finalisation_until <= datetime.now(UTC):
+        # A call that never submitted its results ends when its finalisation window closes.
+        return "interrupted", call.finalisation_until
+    return call.state, call.ended_at
+
+
+def to_review(record: ReviewRecord, call: CallRecord | None) -> Review:
+    state, ended_at = call_progress(call)
+    return Review(
+        id=record.id,
+        repo=Repo.model_validate(record.repo),
+        target=ReviewTarget.model_validate(record.target),
+        state=state,
+        created_at=record.created_at,
+        expires_at=record.expires_at,
+        started_at=call.started_at if call else None,
+        ended_at=ended_at,
+    )
 
 
 class ReviewService:
-    """Creating, listing and expiring reviews, and reading their results."""
+    """Creating, reading and expiring reviews. The voice and code services read reviews here."""
 
     def __init__(
         self, *, transaction: TransactionFactory, github: GitHub, settings: Settings
@@ -51,8 +67,8 @@ class ReviewService:
     ) -> Review:
         """Create a review for `key`, or return the one already created with it."""
         record = await self._claim_idempotency_key(owner, key, request)
-        if record.state != "creating":
-            return to_review(record)
+        if record.target is not None:
+            return await self.get_review(record.id, owner)
         try:
             return await self._save_resolved_target(record.id, request, token=token)
         except (Exception, asyncio.CancelledError):
@@ -61,57 +77,53 @@ class ReviewService:
 
     async def list_reviews(self, owner: UUID) -> list[Review]:
         async with self._transaction() as tx:
-            await tx.reviews.interrupt_overdue_calls(owner)
-            records = await tx.reviews.list_owned(owner)
-        return [to_review(record) for record in records]
+            rows = await tx.reviews.list_owned(owner)
+        return [to_review(record, call) for record, call in rows]
 
     async def get_review(self, review_id: UUID, owner: UUID) -> Review:
-        return to_review(await self.get_record(review_id, owner))
-
-    async def get_record(self, review_id: UUID, owner: UUID) -> ReviewRecord:
-        """The owner's unexpired review as stored, read in its own transaction."""
         async with self._transaction() as tx:
-            return await self._find_record(tx, review_id, owner, lock=False)
+            return await self.find_review(tx, review_id, owner)
 
-    async def lock_record(self, tx: Transaction, review_id: UUID, owner: UUID) -> ReviewRecord:
-        """The owner's unexpired review, row-locked in the caller's transaction for an update."""
-        return await self._find_record(tx, review_id, owner, lock=True)
+    async def find_review(
+        self, tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool = False
+    ) -> Review:
+        """Read the owner's unexpired review in the caller's transaction.
 
-    async def get_results(self, review_id: UUID, owner: UUID) -> ReviewResults:
-        record = await self.get_record(review_id, owner)
-        finished = is_finished(record)
-        status: SummaryStatus = "pending"
-        if finished:
-            status = "available" if record.summary is not None else "unavailable"
-        return ReviewResults(
-            review_id=review_id,
-            state=to_review(record).state,
-            transcript=TRANSCRIPT.validate_python(record.transcript),
-            summary=Summary.model_validate(record.summary) if record.summary else None,
-            summary_status=status,
-            files_discussed=REFERENCES.validate_python(record.references),
-            final=finished,
-            expires_at=record.expires_at,
+        `lock` holds the review until that transaction ends, so a caller can change the review's
+        call without racing another request for the same review."""
+        record, call = await self._find(tx, review_id, owner, lock=lock)
+        return to_review(record, call)
+
+    async def get_pinned_code(self, review_id: UUID, owner: UUID) -> PinnedCode:
+        """The revisions and stored comparison that every code read for this review uses."""
+        async with self._transaction() as tx:
+            record, _ = await self._find(tx, review_id, owner, lock=False)
+        return PinnedCode(
+            target=ReviewTarget.model_validate(record.target),
+            comparison=Comparison.model_validate(record.comparison) if record.comparison else None,
         )
 
+    async def extend_expiry(self, tx: Transaction, review_id: UUID, until: datetime) -> None:
+        """Keep a review, locked by `find_review`, until at least `until`."""
+        record = await tx.reviews.lock(review_id)
+        if record is not None:
+            record.expires_at = max(record.expires_at, until)
+
     async def clean_up_expired(self) -> None:
-        """Delete expired reviews and old creation counts, and interrupt overdue calls."""
+        """Delete expired reviews, with their calls, and old creation counts."""
         async with self._transaction() as tx:
             await tx.reviews.delete_expired()
-            await tx.reviews.interrupt_overdue_calls()
-            await tx.reviews.delete_creations_before(now() - CREATION_RATE_WINDOW)
+            await tx.reviews.delete_creations_before(datetime.now(UTC) - CREATION_RATE_WINDOW)
 
-    async def _find_record(
+    async def _find(
         self, tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool
-    ) -> ReviewRecord:
-        await tx.reviews.interrupt_overdue_calls(owner)
-        find = tx.reviews.lock_owned if lock else tx.reviews.find_owned
-        record = await find(review_id, owner)
-        if record is None:
+    ) -> ReviewWithCall:
+        found = await tx.reviews.find_owned(review_id, owner, lock=lock)
+        if found is None:
             raise AppError("review_not_found", "Review not found", 404)
-        if record.expires_at <= now():
+        if found[0].expires_at <= datetime.now(UTC):
             raise AppError("session_expired", "Review session has expired", 410)
-        return record
+        return found
 
     async def _claim_idempotency_key(
         self, owner: UUID, key: UUID, request: CreateReview
@@ -120,16 +132,16 @@ class ReviewService:
         payload = request.model_dump(mode="json")
         async with self._transaction() as tx:
             await tx.reviews.lock_creation_limits()
-            await tx.reviews.interrupt_overdue_calls(owner)
             existing = await tx.reviews.lock_by_idempotency_key(owner, key)
-            if existing is not None and existing.expires_at > now():
+            created_at = datetime.now(UTC)
+            if existing is not None and existing.expires_at > created_at:
                 if existing.request != payload:
                     raise AppError(
                         "idempotency_conflict",
                         "This key was used for a different review target",
                         409,
                     )
-                if existing.state == "creating":
+                if existing.target is None:
                     raise AppError(
                         "review_creating",
                         "Review creation is still in progress",
@@ -142,20 +154,18 @@ class ReviewService:
             if await tx.reviews.count_unexpired() >= self._settings.session_capacity:
                 raise AppError("capacity_exceeded", "Review capacity reached", 429, retry_after=60)
             everyone, own = await tx.reviews.count_creations_since(
-                owner, now() - CREATION_RATE_WINDOW
+                owner, created_at - CREATION_RATE_WINDOW
             )
             if (
                 everyone >= self._settings.creations_per_minute
                 or own >= self._settings.creations_per_owner_per_minute
             ):
                 raise AppError("rate_limited", "Too many review requests", 429, retry_after=60)
-            created_at = now()
             record = ReviewRecord(
                 id=uuid4(),
                 user_id=owner,
                 idempotency_key=key,
                 request=payload,
-                state="creating",
                 created_at=created_at,
                 expires_at=created_at + CREATION_LEASE,
             )
@@ -182,19 +192,18 @@ class ReviewService:
         )
         async with self._transaction() as tx:
             record = await tx.reviews.lock(review_id)
-            if record is None or record.expires_at <= now():
+            if record is None or record.expires_at <= datetime.now(UTC):
                 raise AppError("session_expired", "Review creation has expired", 410)
             record.repo = pinned.repo.model_dump(mode="json")
             record.target = target.model_dump(mode="json")
             record.comparison = (
                 pinned.comparison.model_dump(mode="json") if pinned.comparison else None
             )
-            record.state = "ready"
-            record.created_at = now()
+            record.created_at = datetime.now(UTC)
             record.expires_at = record.created_at + timedelta(
                 seconds=self._settings.session_ttl_seconds
             )
-            return to_review(record)
+            return to_review(record, None)
 
     async def _resolve_on_github(self, request: CreateReview, *, token: SecretStr) -> PinnedTarget:
         if isinstance(request, PullRequestTarget):
@@ -212,5 +221,5 @@ class ReviewService:
         with suppress(Exception):
             async with self._transaction() as tx:
                 record = await tx.reviews.lock(review_id)
-                if record is not None and record.state == "creating":
+                if record is not None and record.target is None:
                     await tx.reviews.delete(record)

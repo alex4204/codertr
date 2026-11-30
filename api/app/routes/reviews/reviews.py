@@ -141,9 +141,9 @@ async def end(
 
 @router.get("/{review_id}/results")
 async def results(
-    reviews: ReviewServiceDependency, review_id: UUID, identity: CurrentIdentity
+    voice: VoiceServiceDependency, review_id: UUID, identity: CurrentIdentity
 ) -> SuccessResponse[ReviewResults]:
-    return SuccessResponse(data=await reviews.get_results(review_id, identity.user_id))
+    return SuccessResponse(data=await voice.get_results(review_id, identity.user_id))
 
 
 @router.get("/{review_id}/tree")

@@ -17,6 +17,7 @@ from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealti
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
+from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import BranchRequest, Review
 from app.services.voice.voice import VoiceService
@@ -431,10 +432,11 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                 )
 
             def voice(database):
+                review_service = reviews(database)
                 return VoiceService(
                     transaction=transaction_factory(database),
-                    review_service=reviews(database),
-                    github=GitHub(client),
+                    review_service=review_service,
+                    code_service=CodeService(review_service=review_service, github=GitHub(client)),
                     realtime=ElevenLabsRealtime(
                         settings=settings,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
@@ -480,15 +482,15 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                 assert sum(req.url.host == "api.elevenlabs.io" for req in provider.requests) == 1
                 with psycopg.connect(review_database) as connection:
                     connection.execute(
-                        "UPDATE reviews.sessions "
-                        "SET finalisation_until = now() - interval '1 second' WHERE id = %s",
+                        "UPDATE reviews.calls "
+                        "SET finalisation_until = now() - interval '1 second' WHERE review_id = %s",
                         (first.id,),
                     )
                 listed = await other.list_reviews(owner)
                 assert [(review.id, review.state) for review in listed] == [
                     (first.id, "interrupted")
                 ]
-                interrupted = await other.get_results(first.id, owner)
+                interrupted = await voice(second_db).get_results(first.id, owner)
                 assert interrupted.state == "interrupted" and interrupted.final
             finally:
                 await first_db.close()
@@ -548,7 +550,9 @@ def test_review_survives_app_restart(stub_identity, provider, settings, review_d
         assert third.get(f"/reviews/{rid}/changes").status_code == 200
     with psycopg.connect(review_database) as connection:
         stored = connection.execute(
-            "SELECT to_jsonb(s)::text FROM reviews.sessions AS s WHERE id = %s", (rid,)
+            "SELECT to_jsonb(s)::text || to_jsonb(c)::text FROM reviews.sessions AS s "
+            "JOIN reviews.calls AS c ON c.review_id = s.id WHERE s.id = %s",
+            (rid,),
         ).fetchone()
         assert stored is not None and "example-ephemeral" not in stored[0]
 
@@ -564,6 +568,9 @@ def test_reads_do_not_wait_for_a_locked_review(client, review_database):
 
 def test_expired_review_and_creation_attempt_are_cleaned(client, settings, review_database):
     rid = review_id(create(client))
+    highlight = {"path": "src/new.py", "side": "head", "start_line": 1, "end_line": 1}
+    assert client.post(f"/reviews/{rid}/references", headers=ORIGIN, json=highlight).is_success
+    assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).is_success
     with psycopg.connect(review_database) as connection:
         connection.execute(
             "UPDATE reviews.sessions SET expires_at = now() - interval '1 second' WHERE id = %s",
@@ -595,6 +602,8 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
         assert connection.execute("SELECT count(*) FROM reviews.creation_attempts").fetchone() == (
             0,
         )
+        for table in ("calls", "file_references"):
+            assert connection.execute(f"SELECT count(*) FROM reviews.{table}").fetchone() == (0,)
 
 
 def test_review_requires_configured_database(stub_identity, provider):
