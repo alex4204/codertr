@@ -31,8 +31,8 @@ def oauth_settings():
 
 @pytest.fixture(autouse=True)
 def authenticated_feature_tests(request):
-    """Feature tests isolate business behavior; test_auth exercises real verification."""
-    if request.module.__name__.split(".")[-1].startswith("test_auth"):
+    """Stub sign-in and the browser-origin guard, unless a module sets REAL_GUARDS = True."""
+    if getattr(request.module, "REAL_GUARDS", False):
         yield
     else:
         with (

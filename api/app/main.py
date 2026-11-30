@@ -13,7 +13,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from app.config import Settings, get_settings
 from app.database import Database, StorageUnavailable
 from app.dependencies import AppServices
-from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
+from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.routes.health.health import router as health_router
@@ -94,7 +94,7 @@ def create_healthy_app(
             transaction=transaction,
             review_service=review_service,
             code_service=code_service,
-            realtime=ElevenLabsRealtime(settings=config, client=elevenlabs),
+            elevenlabs=ElevenLabs(settings=config, client=elevenlabs),
             settings=config,
         ),
         "code_service": code_service,

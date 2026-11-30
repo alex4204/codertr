@@ -11,24 +11,24 @@ from elevenlabs.types.open_ai_session_config_input_tools_item import (
 from pydantic import SecretStr
 
 from app.config import Settings
-from app.integrations.elevenlabs.elevenlabs_sdk_errors import NotConfiguredError, TokenRequestError
-from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
+from app.integrations.elevenlabs.elevenlabs import ElevenLabs
+from app.utils.errors import AppError
 
 
 async def issue(handler, key="test-key"):
     settings = Settings(_env_file=None, elevenlabs_api_key=SecretStr(key) if key else None)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        realtime = ElevenLabsRealtime(
+        elevenlabs = ElevenLabs(
             settings=settings,
             client=AsyncElevenLabs(api_key=key or "unused", httpx_client=client),
         )
-        return await realtime.create_client_secret(
+        return await elevenlabs.create_client_secret(
             "Review the pinned repository in English.",
             [OpenAiSessionConfigInputToolsItem_Function(name="list_files")],
         )
 
 
-def test_realtime_issues_credential_without_a_hosted_agent():
+def test_issues_realtime_credential_without_a_hosted_agent():
     expiry = int(time()) + 60
 
     def handle(request):
@@ -58,7 +58,7 @@ def test_realtime_issues_credential_without_a_hosted_agent():
         (200, {"value": None, "expires_at": "invalid"}),
     ],
 )
-def test_realtime_rejects_provider_failure_or_bad_credentials_without_retry(status, body):
+def test_rejects_provider_failure_or_bad_credentials_without_retry(status, body):
     calls = 0
 
     def handle(request):
@@ -66,12 +66,14 @@ def test_realtime_rejects_provider_failure_or_bad_credentials_without_retry(stat
         calls += 1
         return httpx.Response(status, json=body)
 
-    with pytest.raises(TokenRequestError) as failure:
+    with pytest.raises(AppError) as failure:
         asyncio.run(issue(handle))
-    assert "provider-detail" not in str(failure.value)
+    assert failure.value.code == "connection_failed"
+    assert "provider-detail" not in failure.value.message
     assert calls == 1
 
 
-def test_realtime_requires_configured_key():
-    with pytest.raises(NotConfiguredError):
+def test_requires_configured_key():
+    with pytest.raises(AppError) as failure:
         asyncio.run(issue(lambda request: pytest.fail("Unexpected network request"), key=None))
+    assert failure.value.code == "integration_unavailable"

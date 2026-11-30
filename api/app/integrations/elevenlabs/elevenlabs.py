@@ -20,7 +20,7 @@ from elevenlabs.types.open_ai_session_config_input_tools_item import (
 from pydantic import BaseModel, Field, SecretStr
 
 from app.config import Settings
-from app.integrations.elevenlabs.elevenlabs_sdk_errors import NotConfiguredError, TokenRequestError
+from app.utils.errors import AppError
 
 REALTIME_WEBSOCKET_URL = "wss://api.elevenlabs.io/v1/convai/realtime"
 CLIENT_SECRET_TTL_SECONDS = 60
@@ -31,8 +31,13 @@ class RealtimeCredential(BaseModel):
     expires_at: int = Field(strict=True, gt=0)
 
 
-class ElevenLabsRealtime:
-    """Issue browser credentials for standalone Realtime sessions."""
+def request_failed() -> AppError:
+    # Provider details stay out of the message, which reaches the browser.
+    return AppError("connection_failed", "Could not start the voice review", 502)
+
+
+class ElevenLabs:
+    """Issue browser credentials for standalone ElevenLabs Realtime sessions."""
 
     def __init__(self, *, settings: Settings, client: AsyncElevenLabs) -> None:
         self._settings = settings
@@ -47,7 +52,7 @@ class ElevenLabsRealtime:
     ) -> RealtimeCredential:
         settings = self._settings
         if not self.ready:
-            raise NotConfiguredError("ElevenLabs Realtime is not configured")
+            raise AppError("integration_unavailable", "ElevenLabs Realtime is not configured", 503)
         request = CreateClientSecretRequest(
             expires_after=ExpiresAfter(anchor="created_at", seconds=CLIENT_SECRET_TTL_SECONDS),
             session=OpenAiSessionConfigInput(
@@ -78,7 +83,7 @@ class ElevenLabsRealtime:
             )
             credential = RealtimeCredential.model_validate(response, from_attributes=True)
         except (ApiError, httpx.HTTPError, ValueError):
-            raise TokenRequestError("ElevenLabs Realtime credential request failed") from None
+            raise request_failed() from None
         if credential.expires_at <= time():
-            raise TokenRequestError("ElevenLabs returned an expired Realtime credential")
+            raise request_failed()
         return credential

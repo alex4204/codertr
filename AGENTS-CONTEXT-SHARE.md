@@ -54,6 +54,7 @@ The API side of these is done. The web app still needs to change.
 - **Cookie relay crash risk.** The web `apiFetch` relays `Set-Cookie` on every call, including Server Component reads, where Next.js forbids setting cookies.
 - **Hand-copied web types.** They mirror the Pydantic models instead of being generated from OpenAPI.
 - **No web CI.** Only `.github/workflows/api.yml` exists.
+- **Legacy "session" naming for reviews.** The review table is `reviews.sessions`, the settings are `SESSION_TTL_SECONDS` and `SESSION_CAPACITY`, and the error codes `session_expired`, `session_already_started` and `invalid_session_state` all mean a review or its call. Renaming the codes is a contract change.
 
 ## Maintaining this file
 

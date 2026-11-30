@@ -22,6 +22,9 @@ from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
 from tests.test_auth import HEADERS
 
+# Run the real browser-origin guard and session lookup (see conftest.py).
+REAL_GUARDS = True
+
 SESSION_COOKIE = "__Host-session_id"
 OAUTH_COOKIE = "__Host-github_oauth"
 START = "/auth/github/start"

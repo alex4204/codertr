@@ -13,7 +13,7 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.database import Database
-from app.integrations.elevenlabs.elevenlabs_sdk_realtime import ElevenLabsRealtime
+from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
@@ -23,6 +23,9 @@ from app.services.reviews.reviews_models import BranchRequest, Review
 from app.services.voice.voice import VoiceService
 from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
+
+# Run the real browser-origin guard and session lookup (see conftest.py).
+REAL_GUARDS = True
 
 HEAD = "a" * 40
 BASE = "b" * 40
@@ -437,7 +440,7 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
                     transaction=transaction_factory(database),
                     review_service=review_service,
                     code_service=CodeService(review_service=review_service, github=GitHub(client)),
-                    realtime=ElevenLabsRealtime(
+                    elevenlabs=ElevenLabs(
                         settings=settings,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
                     ),

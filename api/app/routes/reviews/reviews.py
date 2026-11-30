@@ -1,9 +1,7 @@
-from collections.abc import Callable, Coroutine
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query, Request, Response
-from fastapi.routing import APIRoute
+from fastapi import APIRouter, Header, Query
 
 from app.auth import CurrentIdentity
 from app.dependencies import (
@@ -11,7 +9,7 @@ from app.dependencies import (
     ReviewServiceDependency,
     VoiceServiceDependency,
 )
-from app.integrations.elevenlabs.elevenlabs_sdk_realtime import REALTIME_WEBSOCKET_URL
+from app.integrations.elevenlabs.elevenlabs import REALTIME_WEBSOCKET_URL
 from app.integrations.github.github_models import Changes, Diff, Side, TreeListing
 from app.routes.reviews.reviews_dto import (
     FileResponse,
@@ -24,38 +22,16 @@ from app.routes.reviews.reviews_dto import (
     StartResponse,
 )
 from app.services.reviews.reviews_models import CreateReview, EndReview, Highlight, ReviewResults
-from app.utils.responses import ErrorResponse, SuccessResponse, error_response
+from app.utils.body_limit import BoundedRoute
+from app.utils.responses import ErrorResponse, SuccessResponse
 
-MAX_REVIEW_BODY_BYTES = 1024 * 1024
 PathQuery = Annotated[str, Query(min_length=1, max_length=1024)]
-
-
-class BoundedReviewRoute(APIRoute):
-    def get_route_handler(self) -> Callable[[Request], Coroutine[object, object, Response]]:
-        handler = super().get_route_handler()
-
-        async def handle(request: Request) -> Response:
-            if request.method != "POST":
-                return await handler(request)
-            body = bytearray()
-            async for chunk in request.stream():
-                if len(body) + len(chunk) > MAX_REVIEW_BODY_BYTES:
-                    return error_response(413, "payload_too_large", "Review request exceeds 1 MiB")
-                body.extend(chunk)
-
-            # Replay the bounded bytes so FastAPI still validates the declared DTO.
-            async def receive() -> dict[str, object]:
-                return {"type": "http.request", "body": bytes(body), "more_body": False}
-
-            return await handler(Request(request.scope, receive))
-
-        return handle
 
 
 router = APIRouter(
     prefix="/reviews",
     tags=["reviews"],
-    route_class=BoundedReviewRoute,
+    route_class=BoundedRoute,
     responses={status: {"model": ErrorResponse} for status in (404, 409, 410, 413, 429, 502, 503)},
 )
 

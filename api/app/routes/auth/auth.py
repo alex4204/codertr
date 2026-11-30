@@ -13,13 +13,17 @@ from app.routes.auth.auth_dto import (
     UserResponse,
 )
 from app.services.auth.auth import OAUTH_ATTEMPT_SECONDS, Identity
+from app.utils.body_limit import BoundedRoute
 from app.utils.errors import AppError
 from app.utils.responses import ErrorResponse, SuccessResponse, error_response
 
 router = APIRouter(
     prefix="/auth",
     tags=["auth"],
-    responses={status: {"model": ErrorResponse} for status in (400, 401, 403, 415, 429, 502, 503)},
+    route_class=BoundedRoute,
+    responses={
+        status: {"model": ErrorResponse} for status in (400, 401, 403, 413, 415, 429, 502, 503)
+    },
 )
 
 

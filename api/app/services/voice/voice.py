@@ -6,11 +6,11 @@ from uuid import UUID
 from pydantic import SecretStr, TypeAdapter
 
 from app.config import Settings
-from app.integrations.elevenlabs.elevenlabs_sdk_errors import NotConfiguredError, TokenRequestError
-from app.integrations.elevenlabs.elevenlabs_sdk_realtime import (
+from app.integrations.elevenlabs.elevenlabs import (
     CLIENT_SECRET_TTL_SECONDS,
-    ElevenLabsRealtime,
+    ElevenLabs,
     RealtimeCredential,
+    request_failed,
 )
 from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord
 from app.services.code.code import CodeService
@@ -58,18 +58,18 @@ class VoiceService:
         transaction: TransactionFactory,
         review_service: ReviewService,
         code_service: CodeService,
-        realtime: ElevenLabsRealtime,
+        elevenlabs: ElevenLabs,
         settings: Settings,
     ) -> None:
         self._transaction = transaction
         self._review_service = review_service
         self._code_service = code_service
-        self._realtime = realtime
+        self._elevenlabs = elevenlabs
         self.settings = settings
 
     @property
     def available(self) -> bool:
-        return self._realtime.ready
+        return self._elevenlabs.ready
 
     async def start_call(self, review_id: UUID, owner: UUID) -> tuple[Review, RealtimeCredential]:
         """Reserve a call slot, issue a Realtime credential and hold the slot until it expires."""
@@ -165,7 +165,7 @@ class VoiceService:
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             if review.state != "ready":
                 raise AppError("session_already_started", "Review cannot be started again", 409)
-            if not self._realtime.ready:
+            if not self._elevenlabs.ready:
                 raise AppError(
                     "integration_unavailable", "ElevenLabs Realtime is not configured", 503
                 )
@@ -193,16 +193,16 @@ class VoiceService:
         """Issue a Realtime credential and return it with the time it stops working."""
         try:
             async with asyncio.timeout(CREDENTIAL_REQUEST_SECONDS):
-                credential = await self._realtime.create_client_secret(
+                credential = await self._elevenlabs.create_client_secret(
                     voice_instructions(review), voice_tools(review)
                 )
-        except (NotConfiguredError, TokenRequestError, TimeoutError):
-            raise AppError("connection_failed", "Could not start the voice review", 502) from None
+        except TimeoutError:
+            raise request_failed() from None
         with suppress(ValueError, OverflowError, OSError):
             expiry = datetime.fromtimestamp(credential.expires_at, UTC)
             if now() < expiry <= connect_by:
                 return credential, expiry
-        raise AppError("connection_failed", "Voice service returned an invalid expiry", 502)
+        raise request_failed()
 
     async def _mark_call_failed(self, review_id: UUID, owner: UUID) -> None:
         async with self._transaction() as tx:

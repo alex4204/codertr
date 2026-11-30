@@ -81,4 +81,4 @@ uv run mypy app
 uv run pytest
 ```
 
-For all PostgreSQL cases, set `TEST_DATABASE_URL` to a test admin connection that can create and drop disposable databases. Tests apply and check Alembic migrations against generated databases. CI supplies this connection. Tests mock email, GitHub and ElevenLabs calls.
+For all PostgreSQL cases, set `TEST_DATABASE_URL` to a test admin connection that can create and drop disposable databases. Tests apply and check Alembic migrations against generated databases. CI supplies this connection. Tests mock GitHub and ElevenLabs calls.

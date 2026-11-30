@@ -7,6 +7,9 @@ from pydantic import ValidationError
 from app.config import Settings
 from app.main import create_app
 
+# Run the real browser-origin guard and session lookup (see conftest.py).
+REAL_GUARDS = True
+
 HEADERS = {"Origin": "http://localhost:3000", "X-Requested-With": "codertr-web"}
 
 
@@ -51,6 +54,9 @@ def test_csrf_content_types_safe_methods_and_cors_preflight():
             == 415
         )
         assert client.post("/auth/logout", headers=HEADERS).status_code == 200
+        oversized = client.post("/auth/logout", headers=HEADERS, content="a" * (1024 * 1024 + 1))
+        assert oversized.status_code == 413
+        assert oversized.json()["error"]["code"] == "payload_too_large"
         preflight = {
             "Origin": "http://localhost:3000",
             "Access-Control-Request-Method": "POST",

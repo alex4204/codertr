@@ -22,7 +22,7 @@ Prefer straightforward, cohesive modules and explicit dependencies. Do not copy 
 - Services must not contain HTTP routers or depend on FastAPI's `HTTPException`.
 - Give each service one job, and name its methods for what they do (`create_review`, `start_call`, `read_diff`). Split a service when it grows unrelated groups of methods. Each service owns its tables, and only its repository methods write them. When a service needs another service's data or rules, inject that service and call its methods, which return models, never mapped records. To change its own data under another service's lock, a service passes its transaction in (`ReviewService.find_review(tx, …, lock=True)`).
 - Add integration clients, persistence modules, and migrations only when needed. Do not build generic repository/service base classes or empty layers.
-- Tests live under `tests/`, grouped by behaviour or feature as the project grows.
+- Tests live under `tests/`, grouped by behaviour or feature as the project grows. `conftest.py` stubs sign-in and the browser-origin guard by default; a module that tests routes end to end sets `REAL_GUARDS = True` so those guards run.
 
 ## Python fundamentals
 
@@ -62,4 +62,4 @@ uv run mypy app
 uv run pytest
 ```
 
-Use `py -3.13 -m uv` on this Windows machine if `uv` is unavailable on PATH. For documentation-only changes, verify formatting, links and preservation of the applicable rules; runtime tests are unnecessary. Report checks that could not run. Integration tests use a disposable PostgreSQL database when TEST_DATABASE_URL is supplied, never live external email or voice services.
+Use `py -3.13 -m uv` on this Windows machine if `uv` is unavailable on PATH. For documentation-only changes, verify formatting, links and preservation of the applicable rules; runtime tests are unnecessary. Report checks that could not run. Integration tests use a disposable PostgreSQL database when TEST_DATABASE_URL is supplied, never live GitHub or voice services.

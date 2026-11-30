@@ -107,7 +107,7 @@ Comparisons use the same immutable revisions for the changes list and patches. A
 
 - 2,000 entries per folder, 100 changed files, 16,000 characters per patch.
 - 256 KiB of displayed file content, 1 MiB blob read ceiling.
-- Review request bodies over the limit return `payload_too_large` (413).
+- Request bodies over 1 MiB return `payload_too_large` (413).
 - Finalisation allows 300 transcript turns and 100,000 total message characters, and `summary` may be null.
 - References use one-based inclusive lines in the returned file. A before-side rename returns the old path.
 
