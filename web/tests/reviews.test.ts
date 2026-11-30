@@ -164,7 +164,83 @@ describe("createReviewAction", () => {
                     repo_url: "https://github.com/acme/private",
                 }),
             ),
-        ).resolves.toEqual({ message: "That repository wasn't found" });
+        ).resolves.toEqual({
+            message: "That repository wasn't found",
+            retryAfter: undefined,
+        });
+    });
+
+    // Answers in order, one per call.
+    const respondInTurn = (...responses: Response[]) => {
+        const fetch = vi.fn(() =>
+            Promise.resolve(responses.shift() ?? envelope({})),
+        );
+        vi.stubGlobal("fetch", fetch);
+        return fetch;
+    };
+
+    const keyOf = (call: unknown) =>
+        new Headers((call as [URL, RequestInit])[1].headers).get(
+            "Idempotency-Key",
+        );
+
+    const repoForm = () =>
+        form({
+            mode: "repo",
+            idempotency_key: idempotencyKey,
+            repo_url: "https://github.com/acme/api",
+        });
+
+    test("uses a new key when the form's key was used for another target", async () => {
+        const fetch = respondInTurn(
+            failed("idempotency_conflict", "Key already used", 409),
+            envelope({ review: review({}) }, 201),
+        );
+        await expect(createReviewAction(null, repoForm())).rejects.toThrow(
+            `redirect:/reviews/${reviewId}`,
+        );
+        expect(keyOf(fetch.mock.calls[0])).toBe(idempotencyKey);
+        expect(keyOf(fetch.mock.calls[1])).not.toBe(idempotencyKey);
+    });
+
+    test("hands the new key back when the retry fails too", async () => {
+        respondInTurn(
+            failed("idempotency_conflict", "Key already used", 409),
+            failed("repo_not_found", "That repository wasn't found", 404),
+        );
+        const state = await createReviewAction(null, repoForm());
+        expect(state?.message).toBe("That repository wasn't found");
+        expect(state?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+        expect(state?.idempotencyKey).not.toBe(idempotencyKey);
+    });
+
+    test("waits for an overlapping creation and retries with the same key", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout"] });
+        const creating = failed("review_creating", "Still creating", 409);
+        creating.headers.set("Retry-After", "1");
+        const fetch = respondInTurn(
+            creating,
+            envelope({ review: review({}) }, 201),
+        );
+        const result = createReviewAction(null, repoForm());
+        const settled = expect(result).rejects.toThrow(
+            `redirect:/reviews/${reviewId}`,
+        );
+        await vi.advanceTimersByTimeAsync(1000);
+        await settled;
+        vi.useRealTimers();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(keyOf(fetch.mock.calls[1])).toBe(idempotencyKey);
+    });
+
+    test("passes on how long to wait when the API is busy", async () => {
+        const busy = failed("capacity_exceeded", "CodeRTR is busy", 429);
+        busy.headers.set("Retry-After", "60");
+        respondWith(busy);
+        await expect(createReviewAction(null, repoForm())).resolves.toEqual({
+            message: "CodeRTR is busy",
+            retryAfter: 60,
+        });
     });
 
     test("never calls the API for an invalid form", async () => {

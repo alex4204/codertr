@@ -11,17 +11,19 @@ import { EmptyTitle } from "@/components/ui/empty/empty-title";
 
 // Page-level handled error, shown in the same centred card as the empty
 // states. The title is an <h2> because it renders directly under the route's
-// <h1>. Pass retryHref to navigate, or onRetry from a client error boundary to
-// re-render the segment.
+// <h1>. Pass retryHref to navigate (labelled retryLabel, "Try again" by
+// default), or onRetry from a client error boundary to re-render the segment.
 const ErrorAlert = ({
     title,
     message,
     retryHref,
+    retryLabel = "Try again",
     onRetry,
 }: {
     title: string;
     message: string;
     retryHref?: string;
+    retryLabel?: string;
     onRetry?: () => void;
 }) => (
     // Theme tokens only: a faint destructive tint sets the card apart from the
@@ -46,7 +48,7 @@ const ErrorAlert = ({
             <EmptyContent>
                 {retryHref && (
                     <LinkButton variant="outline" href={retryHref}>
-                        Try again
+                        {retryLabel}
                     </LinkButton>
                 )}
                 {onRetry && (

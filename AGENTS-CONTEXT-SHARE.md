@@ -41,19 +41,9 @@ The stock shadcn components will be restyled later.
 5. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
 6. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.
 
-## Web handoffs from the API
-
-The API side of these is done. The web app still needs to change. The [review API contract](api/app/routes/reviews/AGENTS.md) is authoritative.
-
-- **Renamed error codes.** The web does not branch on these yet, so nothing breaks, but new screens must use the new names:
-  - `session_expired` is now `review_expired` (410).
-  - `session_already_started` is now `review_already_started` (409).
-  - `invalid_session_state` is split into `review_not_started`, `review_ended` and `connection_window_closed` (all 409).
-  - The reference limit is now `highlight_limit_reached` (409, permanent). `capacity_exceeded` (429, `Retry-After`) now only means the review store or the call slots are full.
-  - The contract's error table says what the web app should do for each code.
-- **Overlapping creation.** `POST /reviews` returns `review_creating` (409, `Retry-After: 1`) while another request with the same `Idempotency-Key` is still creating the review. Retry with the same key.
-
 ## Building the review room
+
+The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form already route `review_not_found`, `review_expired`, `github_reauthorization_required`, `idempotency_conflict`, `review_creating`, `capacity_exceeded` and `rate_limited`.
 
 The order of calls for one review, all through Next.js:
 
