@@ -12,12 +12,13 @@ import {
     formatReviewDate,
     reviewStateLabels,
 } from "@/lib/utils/reviews/describe-review";
+import { reviewHref } from "@/lib/utils/reviews/review-href";
 
 // One review in the list: what was reviewed, when, and its state. The whole
-// row links to the review.
+// row links to the review: its room, or its results once it has ended.
 const ReviewListItem = ({ review }: { review: Review }) => (
     <div role="listitem">
-        <Item variant="outline" href={`/reviews/${review.id}`}>
+        <Item variant="outline" href={reviewHref(review)}>
             <ItemContent>
                 <ItemTitle>
                     <h3>{review.repo.full_name}</h3>

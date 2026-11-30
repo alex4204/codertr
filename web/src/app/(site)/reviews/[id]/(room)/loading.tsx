@@ -2,7 +2,7 @@ import { Card } from "@/components/ui/card/card";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Mirrors the loaded page: the heading, the review's overview card and the
+// Mirrors the loaded room: the heading, the review's overview card and the
 // code viewer.
 const Loading = () => (
     <div role="status" aria-busy="true" className="space-y-8">
