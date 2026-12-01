@@ -241,11 +241,11 @@ describe("review results", () => {
 describe("deleteReviewAction", () => {
     const deleteForm = () => form({ review_id: reviewId });
 
-    test("deletes the review and goes back to the refreshed list", async () => {
+    test("deletes the review and refreshes the list", async () => {
         const fetch = respondWith(envelope({ review_id: reviewId }));
-        await expect(deleteReviewAction(null, deleteForm())).rejects.toThrow(
-            "redirect:/reviews",
-        );
+        await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
+            deleted: true,
+        });
         const [url, init] = lastRequest(fetch);
         expect(url.pathname).toBe(`/reviews/${reviewId}`);
         expect(init.method).toBe("DELETE");
@@ -254,9 +254,9 @@ describe("deleteReviewAction", () => {
 
     test("treats a review that is already gone as deleted", async () => {
         respondWith(failed("review_not_found", "Review not found", 404));
-        await expect(deleteReviewAction(null, deleteForm())).rejects.toThrow(
-            "redirect:/reviews",
-        );
+        await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
+            deleted: true,
+        });
     });
 
     test("stays put with the reason during a call", async () => {

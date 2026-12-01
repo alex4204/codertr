@@ -1,11 +1,11 @@
 "use client";
 
 import { EllipsisHorizontalIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
+import { toast } from "sonner";
 
 import { deleteReviewAction } from "@/app/(site)/reviews/actions";
-import { Alert } from "@/components/ui/alert/alert";
-import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { AlertDialogCancel } from "@/components/ui/alert-dialog/alert-dialog-cancel";
 import { AlertDialogContent } from "@/components/ui/alert-dialog/alert-dialog-content";
 import { AlertDialogDescription } from "@/components/ui/alert-dialog/alert-dialog-description";
@@ -18,12 +18,21 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu/dropdown-menu-it
 import { DropdownMenuTrigger } from "@/components/ui/dropdown-menu/dropdown-menu-trigger";
 
 // A review's "more" menu. Delete asks for confirmation, then deletes the
-// review and goes back to the list. If the API refuses (during a call, say),
-// the dialog stays open with its reason.
+// review, says so in a toast and goes back to the list. If the API refuses
+// (during a call, say), a toast gives its reason and the dialog stays open.
 const ReviewMenu = ({ reviewId }: { reviewId: string }) => {
+    const router = useRouter();
     const [isDeleting, setIsDeleting] = useState(false);
-    const [state, formAction, isPending] = useActionState(
-        deleteReviewAction,
+    const [, formAction, isPending] = useActionState(
+        async (...args: Parameters<typeof deleteReviewAction>) => {
+            const result = await deleteReviewAction(...args);
+            if (result?.deleted) {
+                toast.success("Review deleted");
+                router.push("/reviews");
+            }
+            if (result?.message) toast.error(result.message);
+            return result;
+        },
         null,
     );
 
@@ -56,11 +65,6 @@ const ReviewMenu = ({ reviewId }: { reviewId: string }) => {
                             are deleted for good.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
-                    {state && (
-                        <Alert variant="destructive">
-                            <AlertDescription>{state.message}</AlertDescription>
-                        </Alert>
-                    )}
                     <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
                         <Button

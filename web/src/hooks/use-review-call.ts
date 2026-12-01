@@ -1,5 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import {
     realtimeSessionSchema,
@@ -46,11 +47,12 @@ const useReviewCall = ({
     const router = useRouter();
     const [state, setState] = useState(initialCallState);
     const call = useRef(createLiveCall());
-    const update = useCallback(
-        (patch: Partial<CallState>) =>
-            setState((current) => ({ ...current, ...patch })),
-        [],
-    );
+    // Applies a change to the call's state. A message (why the call couldn't
+    // start, or went wrong) is shown as an error toast.
+    const update = useCallback((patch: Partial<CallState>) => {
+        if (patch.message) toast.error(patch.message);
+        setState((current) => ({ ...current, ...patch }));
+    }, []);
 
     // Ends the call once: the summary when it was live, then the connection,
     // the audio, `end` and the results page.
@@ -71,9 +73,12 @@ const useReviewCall = ({
                 transcript: boundTranscript(live.transcript),
                 summary: live.summary ?? null,
             });
-            if (ended.success || ended.error.code === "review_ended")
+            if (ended.success || ended.error.code === "review_ended") {
+                toast.success("Review ended", {
+                    description: "Your summary is on its way.",
+                });
                 router.push(`/reviews/${review.id}/results`);
-            else update({ phase: "failed", message: ended.error.message });
+            } else update({ phase: "failed", message: ended.error.message });
         },
         [client, review.id, router, update],
     );

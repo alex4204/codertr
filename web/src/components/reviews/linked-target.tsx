@@ -43,7 +43,7 @@ const LinkedTarget = ({
             >
                 <CheckCircleIcon
                     aria-hidden="true"
-                    className="size-4 text-emerald-600 dark:text-emerald-400"
+                    className="size-4 text-success"
                 />
                 Found {repository.full_name}
             </p>

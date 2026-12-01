@@ -45,12 +45,16 @@ const createReviewAction = async (
     redirect(`/reviews/${result.data.review.id}`);
 };
 
-// Why a review couldn't be deleted, or null before trying.
-type DeleteReviewState = { message: string } | null;
+// That the review was deleted, or why it couldn't be, or null before trying.
+type DeleteReviewState =
+    | { deleted: true; message?: undefined }
+    | { deleted?: undefined; message: string }
+    | null;
 
-// Delete the review and go back to the refreshed list. One already gone
-// counts as deleted. FastAPI refuses during a call (`review_in_progress`),
-// and its message says so.
+// Delete the review and refresh the list. One already gone counts as
+// deleted. The menu then says so and goes to the list (a server redirect
+// would leave it no chance to). FastAPI refuses during a call
+// (`review_in_progress`), and its message says so.
 const deleteReviewAction = async (
     _previous: DeleteReviewState,
     formData: FormData,
@@ -65,7 +69,7 @@ const deleteReviewAction = async (
         return { message: result.error.message };
 
     revalidatePath("/reviews");
-    redirect("/reviews");
+    return { deleted: true };
 };
 
 export {

@@ -1,6 +1,14 @@
 "use client";
 
-import { Suspense, useActionState, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+    startTransition,
+    Suspense,
+    useActionState,
+    useMemo,
+    useState,
+} from "react";
+import { toast } from "sonner";
 
 import { createReviewAction } from "@/app/(site)/reviews/actions";
 import { AvailableSubmitButton } from "@/components/reviews/available-submit-button";
@@ -8,14 +16,11 @@ import { MicrophoneCheck } from "@/components/reviews/microphone-check";
 import { PublicTargetFields } from "@/components/reviews/public-target-fields";
 import { RepositoryPicker } from "@/components/reviews/repository-picker";
 import { ReviewSubmitButton } from "@/components/reviews/review-submit-button";
-import { Alert } from "@/components/ui/alert/alert";
-import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Card } from "@/components/ui/card/card";
 import { CardContent } from "@/components/ui/card/card-content";
 import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
-import { TextLink } from "@/components/ui/link/text-link";
 import { RadioCard } from "@/components/ui/radio-group/radio-card";
 import { RadioGroup } from "@/components/ui/radio-group/radio-group";
 import { Tabs } from "@/components/ui/tabs/tabs";
@@ -45,15 +50,29 @@ import { withCountdown } from "@/lib/utils/with-countdown";
 // the form submits just those. A pasted link is checked once typing pauses,
 // then offers the same fields as a picked repository. Continue stays
 // disabled until there is a repository, and while the type can't be used
-// on it, and while the review is being created. The microphone check is local
-// only and never starts a call.
+// on it, and while the review is being created. A failure shows in a toast
+// (with a way to the list when every review is used). The microphone check
+// is local only and never starts a call.
 const NewReviewForm = ({
     repositories,
 }: {
     repositories: ApiResponse<RepositoryList>;
 }) => {
+    const router = useRouter();
     const [state, formAction, isPending] = useActionState(
-        withCountdown(createReviewAction),
+        async (...args: Parameters<typeof createReviewAction>) => {
+            const result = await withCountdown(createReviewAction)(...args);
+            if (result?.message)
+                toast.error(result.message, {
+                    ...(result.isFull && {
+                        action: {
+                            label: "Your reviews",
+                            onClick: () => router.push("/reviews"),
+                        },
+                    }),
+                });
+            return result;
+        },
         null,
     );
     const waitFor = useCountdown(state?.wait);
@@ -94,7 +113,18 @@ const NewReviewForm = ({
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <form action={formAction} className="space-y-6">
+                <form
+                    className="space-y-6"
+                    onSubmit={(event) => {
+                        // Submitted by hand rather than through `action`,
+                        // because React resets a form after its action, which
+                        // sends the React Aria fields back to their first
+                        // values after a failed submit.
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        startTransition(() => formAction(data));
+                    }}
+                >
                     <input type="hidden" name="mode" value={mode} />
                     <RadioGroup
                         aria-label="Review from"
@@ -158,18 +188,6 @@ const NewReviewForm = ({
                         onStart={microphone.start}
                         onStop={microphone.stop}
                     />
-                    {state && (
-                        <Alert variant="destructive">
-                            <AlertDescription>
-                                {state.message}{" "}
-                                {state.isFull && (
-                                    <TextLink href="/reviews">
-                                        Go to your reviews
-                                    </TextLink>
-                                )}
-                            </AlertDescription>
-                        </Alert>
-                    )}
                     <Suspense
                         fallback={
                             <ReviewSubmitButton

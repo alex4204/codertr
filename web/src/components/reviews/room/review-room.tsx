@@ -9,8 +9,6 @@ import { ReviewTranscript } from "@/components/reviews/review-transcript";
 import { CallControls } from "@/components/reviews/room/call-controls";
 import { UserTile } from "@/components/reviews/room/user-tile";
 import { VoiceOrb } from "@/components/reviews/voice-orb";
-import { Alert } from "@/components/ui/alert/alert";
-import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { ReviewViewer } from "@/components/viewer/review-viewer";
 import { useReviewCall } from "@/hooks/use-review-call";
 import { useViewer } from "@/hooks/use-viewer";
@@ -82,13 +80,6 @@ const ReviewRoom = ({
                 }
             />
             <section aria-label="Review room" className="space-y-6">
-                {call.state.message && (
-                    <Alert variant="destructive">
-                        <AlertDescription>
-                            {call.state.message}
-                        </AlertDescription>
-                    </Alert>
-                )}
                 <div
                     className={cn(
                         "grid gap-4",
