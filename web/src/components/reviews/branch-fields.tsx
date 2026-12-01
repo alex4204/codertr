@@ -2,6 +2,7 @@
 
 import { use } from "react";
 
+import { PrivateCodeNotice } from "@/components/reviews/private-code-notice";
 import { UnavailableModeNotice } from "@/components/reviews/unavailable-mode-notice";
 import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
@@ -16,7 +17,7 @@ import { branchOptions } from "@/lib/utils/github/github-options";
 // picked repository's branches. Suspends while they load. Leaving the
 // comparison empty sends no base, so the API uses the default branch. With
 // only the default branch there is nothing to review, so a notice saying why
-// replaces the fields.
+// replaces the fields and the private-repository notice.
 const BranchFields = ({
     choices,
     repository,
@@ -66,6 +67,7 @@ const BranchFields = ({
                     </FieldDescription>
                 )}
             </Field>
+            {repository.private && <PrivateCodeNotice />}
         </>
     );
 };

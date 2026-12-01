@@ -24,6 +24,9 @@ import { repositoryOptions } from "@/lib/utils/github/github-options";
 // the repository, then for a branch or pull request review the branches or
 // open pull requests it has. Submits the same fields as typing them in. The
 // form holds the picked repository, so it survives switching review type.
+// A private repository's notice shows here for a whole-repository review, and
+// in the branch or pull request fields otherwise, so it never sits beside a
+// notice that the review type can't be used.
 const RepositoryPicker = ({
     mode,
     repositories,
@@ -109,7 +112,7 @@ const RepositoryPicker = ({
                     />
                 )}
             </Suspense>
-            {repository.private && <PrivateCodeNotice />}
+            {mode === "repo" && repository.private && <PrivateCodeNotice />}
         </>
     );
 };
