@@ -46,6 +46,11 @@ The stock shadcn components will be restyled later.
 The web app needs these API changes. Move each into the relevant contract when it is implemented, and remove it from here.
 
 - **Python ignore rules in `api/.gitignore`.** `codertr.code-workspace` opens `api/` as its own folder, and VS Code search only reads `.gitignore` files inside that folder, so `.venv/`, `__pycache__/` and the tool caches show up in search there. Move the Python section of the root `.gitignore` (`__pycache__/`, `*.py[cod]`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/`, `*.egg-info/`, `.coverage`, `htmlcov/`, `dist/`, `build/`) into `api/.gitignore`, keeping `.mypy_cache/` at the root too since one is created there. `web/.gitignore` already does this for the web app.
+- **Show code without being asked.** In use, the reviewer often talks about a file or a change without calling `show_code`, so the user has to ask to see it. The browser opens and highlights whatever `show_code` sends; the gap is in `services/voice/voice_prompt.py`. The only rule is "Use show_code when discussing specific lines", in the middle of the instructions and limited to specific lines, and no tool description says reading shows the user nothing.
+  - Make showing a firm rule near the top of `ROLE`, for example: "The user is watching a code viewer. Before you describe any code (a function, a block, a change or a whole file), call show_code for the lines you mean, then talk. Do it every time without being asked. When you move to other code, show it again."
+  - `read_file` and `read_diff` descriptions: "Reads code for you only; the user sees nothing. Call show_code before discussing what you read."
+  - `show_code` description: "Show the user the lines you are about to discuss. Call this before describing code."
+  - Keep the existing side rule for changes: head side for added or changed lines, before side for removed code.
 
 ## Web handoffs from the API
 
