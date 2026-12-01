@@ -36,4 +36,18 @@ const getReviewResults = (reviewId: string) =>
         { cache: "no-store" },
     );
 
-export { listReviews, createReview, getReviewById, getReviewResults };
+// Deletes the review with its call, transcript, summary and references.
+// FastAPI refuses while a call is connecting or active.
+const deleteReview = (reviewId: string) =>
+    apiFetch<{ review_id: string }>(
+        `/reviews/${encodeURIComponent(reviewId)}`,
+        { method: "DELETE", cache: "no-store" },
+    );
+
+export {
+    listReviews,
+    createReview,
+    getReviewById,
+    getReviewResults,
+    deleteReview,
+};

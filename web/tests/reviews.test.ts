@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { createReviewAction } from "@/app/(site)/reviews/actions";
+import {
+    createReviewAction,
+    deleteReviewAction,
+} from "@/app/(site)/reviews/actions";
 import { createReviewFormSchema, type Review } from "@/lib/types/reviews";
 import { describeTarget } from "@/lib/utils/reviews/describe-review";
 import { getReviewResults, listReviews } from "@/services/reviews/reviews";
@@ -12,6 +15,8 @@ vi.mock("next/navigation", () => ({
         throw new Error(`redirect:${url}`);
     },
 }));
+const revalidatePath = vi.hoisted(() => vi.fn());
+vi.mock("next/cache", () => ({ revalidatePath }));
 
 const idempotencyKey = "123e4567-e89b-42d3-a456-426614174000";
 const reviewId = "7d1f3c52-8a4e-4b9a-9f0e-2c6d5b8a1e33";
@@ -287,5 +292,44 @@ describe("review results", () => {
         const [url, init] = lastRequest(fetch);
         expect(url.pathname).toBe(`/reviews/${reviewId}/results`);
         expect(init.cache).toBe("no-store");
+    });
+});
+
+describe("deleteReviewAction", () => {
+    const deleteForm = () => form({ review_id: reviewId });
+
+    test("deletes the review and goes back to the refreshed list", async () => {
+        const fetch = respondWith(envelope({ review_id: reviewId }));
+        await expect(deleteReviewAction(null, deleteForm())).rejects.toThrow(
+            "redirect:/reviews",
+        );
+        const [url, init] = lastRequest(fetch);
+        expect(url.pathname).toBe(`/reviews/${reviewId}`);
+        expect(init.method).toBe("DELETE");
+        expect(revalidatePath).toHaveBeenCalledWith("/reviews");
+    });
+
+    test("treats a review that is already gone as deleted", async () => {
+        respondWith(failed("review_not_found", "Review not found", 404));
+        await expect(deleteReviewAction(null, deleteForm())).rejects.toThrow(
+            "redirect:/reviews",
+        );
+    });
+
+    test("stays put with the reason during a call", async () => {
+        respondWith(
+            failed("review_in_progress", "End the call before deleting", 409),
+        );
+        await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
+            message: "End the call before deleting",
+        });
+    });
+
+    test("never calls the API without a valid review id", async () => {
+        const fetch = respondWith(envelope({}));
+        await expect(
+            deleteReviewAction(null, form({ review_id: "nope" })),
+        ).resolves.toEqual({ message: "That review doesn't exist." });
+        expect(fetch).not.toHaveBeenCalled();
     });
 });
