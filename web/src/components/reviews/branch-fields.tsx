@@ -15,8 +15,8 @@ import { branchOptions } from "@/lib/utils/github/github-options";
 // The branch to review and the one to compare with, searchable, from the
 // picked repository's branches. Suspends while they load. Leaving the
 // comparison empty sends no base, so the API uses the default branch. With
-// only the default branch there is nothing to review, so the fields are
-// disabled under a notice saying why.
+// only the default branch there is nothing to review, so a notice saying why
+// replaces the fields.
 const BranchFields = ({
     choices,
     repository,
@@ -32,6 +32,7 @@ const BranchFields = ({
                 <AlertDescription>{listing.error.message}</AlertDescription>
             </Alert>
         );
+    if (unavailable) return <UnavailableModeNotice message={unavailable} />;
     const options = branchOptions(
         listing.data.branches
             .map(({ name }) => name)
@@ -40,7 +41,6 @@ const BranchFields = ({
 
     return (
         <>
-            {unavailable && <UnavailableModeNotice message={unavailable} />}
             <Field>
                 <SearchableSelectField
                     label="Branch to review"
@@ -48,7 +48,6 @@ const BranchFields = ({
                     placeholder="Choose a branch"
                     searchLabel="Search branches"
                     options={options}
-                    isDisabled={unavailable !== null}
                     isRequired
                 />
             </Field>
@@ -59,7 +58,6 @@ const BranchFields = ({
                     placeholder={`${repository.default_branch} (the default branch)`}
                     searchLabel="Search branches"
                     options={options}
-                    isDisabled={unavailable !== null}
                 />
                 {listing.data.truncated && (
                     <FieldDescription>

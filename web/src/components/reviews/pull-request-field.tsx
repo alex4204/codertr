@@ -13,8 +13,8 @@ import type { GithubChoices, RepositoryChoice } from "@/lib/types/github";
 import { pullRequestOptions } from "@/lib/utils/github/github-options";
 
 // One of the picked repository's open pull requests, searchable, submitted
-// as its URL. Suspends while they load. With none open, the field is
-// disabled under a notice saying why.
+// as its URL. Suspends while they load. With none open, a notice saying why
+// replaces the field.
 const PullRequestField = ({
     choices,
     repository,
@@ -30,29 +30,25 @@ const PullRequestField = ({
                 <AlertDescription>{listing.error.message}</AlertDescription>
             </Alert>
         );
+    if (unavailable) return <UnavailableModeNotice message={unavailable} />;
     const { pull_requests: pulls, truncated } = listing.data;
 
     return (
-        <>
-            {unavailable && <UnavailableModeNotice message={unavailable} />}
-            <Field>
-                <SearchableSelectField
-                    label="Pull request"
-                    name="pull_request_url"
-                    placeholder="Choose a pull request"
-                    searchLabel="Search pull requests"
-                    options={pullRequestOptions(pulls)}
-                    isDisabled={unavailable !== null}
-                    isRequired
-                />
-                {truncated && (
-                    <FieldDescription>
-                        Only the 100 most recently updated pull requests are
-                        listed.
-                    </FieldDescription>
-                )}
-            </Field>
-        </>
+        <Field>
+            <SearchableSelectField
+                label="Pull request"
+                name="pull_request_url"
+                placeholder="Choose a pull request"
+                searchLabel="Search pull requests"
+                options={pullRequestOptions(pulls)}
+                isRequired
+            />
+            {truncated && (
+                <FieldDescription>
+                    Only the 100 most recently updated pull requests are listed.
+                </FieldDescription>
+            )}
+        </Field>
     );
 };
 
