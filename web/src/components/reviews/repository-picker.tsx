@@ -112,7 +112,9 @@ const RepositoryPicker = ({
                     />
                 )}
             </Suspense>
-            {mode === "repo" && repository.private && <PrivateCodeNotice />}
+            {mode === "repo" && repository.private && (
+                <PrivateCodeNotice storesChanges={false} />
+            )}
         </>
     );
 };

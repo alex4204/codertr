@@ -52,7 +52,7 @@ const PullRequestField = ({
                     </FieldDescription>
                 )}
             </Field>
-            {repository.private && <PrivateCodeNotice />}
+            {repository.private && <PrivateCodeNotice storesChanges />}
         </>
     );
 };

@@ -67,7 +67,7 @@ const BranchFields = ({
                     </FieldDescription>
                 )}
             </Field>
-            {repository.private && <PrivateCodeNotice />}
+            {repository.private && <PrivateCodeNotice storesChanges />}
         </>
     );
 };
