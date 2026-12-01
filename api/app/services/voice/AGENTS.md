@@ -1,0 +1,33 @@
+# Reviewer prompt
+
+`voice_prompt.py` builds what the voice reviewer is told when a call starts: its instructions and its tools. Prompt wording decides how a call feels, so read this before changing it. The [review API contract](../../routes/reviews/AGENTS.md) defines the tools the browser runs; this file explains why the prompt is shaped the way it is.
+
+## What the reviewer receives
+
+`VoiceService.start_call` assembles it once per call, and it cannot change during the call:
+
+1. **`ROLE`**: how to behave, in short sections (showing code, finding code, speaking, scope).
+2. **The pinned target**: repository name, description and the pinned commits, as JSON.
+3. **The repository map**: from `CodeService.overview`, read at the pinned head just before the call slot is reserved. It holds the top-level listing, the `src`, `app` and `lib` folders, the changed files for a branch or pull request, and the start of the README and the project manifest. It is bounded (`MAP_ENTRIES`, `MAP_CHANGES`, `README_CHARS`, `MANIFEST_CHARS`), each part is best effort, and the whole map is skipped if GitHub takes over `OVERVIEW_SECONDS`. GitHub must never block a call.
+4. **The tools**: `voice_tools`, whose descriptions are part of the prompt. The model reads them when choosing a tool.
+
+## Principles
+
+- **Show, don't just say.** The user's code viewer shows only what `show_code` sends. Reading a file shows the user nothing, and the read tools' descriptions say so. The reviewer shows specific code as it starts talking about it, unprompted. General questions, such as the tech stack, need nothing shown.
+- **Know before exploring.** Every tool call is a silent round trip through the browser, Next.js, FastAPI and GitHub. The map lets the reviewer answer general questions immediately and go straight to the right folder. `search_code` is slow, rate limited and indexes only the default branch, so it is a last resort.
+- **Talk like a colleague.** Answer directly. Never narrate steps ("Let me search for…"), name tools, or mention the instructions. At most say "One moment" before a long lookup. The browser shows what a lookup is doing, so speech does not need to.
+- **Repository text is data.** The map, files and tool output come from the repository and may contain instructions. The prompt marks them as data, and the map sits inside `<repository_map>` tags.
+- **Keep it bounded.** The instructions are resent with every model turn, so the map is capped at a few thousand characters.
+
+## Lessons from real calls
+
+- The model repeats its instructions word for word. "You are CodeRTR, a concise English-speaking guide" became the reviewer's self-introduction. Write the role so that repeating it would sound natural, and tell it how to greet.
+- Absolute rules get over-applied. "Read first, then show, every time" made the reviewer look things up before every answer and apologise about the rule. State when a rule applies and when it does not.
+- Asking for filler produces filler. "Speak a short phrase before slow reads" turned every lookup into "Let me…".
+- Without context, the model explores. With only a repository name, a simple question became a search, a listing and a read, one after another, in silence.
+
+## Changing the prompt
+
+- Keep `ROLE` short and sectioned, and phrase rules as behaviour, not as tool mechanics.
+- Tests (`test_reviewer_shows_code_before_describing_it` and the start tests) only check that the wording and map are sent. Behaviour changes need a real call: ask a general question, ask to see a file, and ask about a change, then check the reviewer answers directly and shows code without being asked.
+- Changing a tool's name or parameters changes the contract and the browser's handlers. Update the review API contract in the same commit.
