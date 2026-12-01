@@ -31,9 +31,13 @@ const branchListSchema = z.object({
     truncated: z.boolean(),
 });
 
+// The list only offers open pull requests; a pasted link can be any state.
+const pullRequestStateSchema = z.enum(["open", "closed", "merged"]);
+
 const pullRequestChoiceSchema = z.object({
     number: z.number(),
     title: z.string(),
+    state: pullRequestStateSchema,
     head_ref: z.string(),
     base_ref: z.string(),
     html_url: z.string(),
@@ -42,6 +46,13 @@ const pullRequestChoiceSchema = z.object({
 const pullRequestListSchema = z.object({
     pull_requests: z.array(pullRequestChoiceSchema),
     truncated: z.boolean(),
+});
+
+// A pasted link, checked by FastAPI: its repository, and the pull request
+// when it was a pull request link.
+const resolvedLinkSchema = z.object({
+    repository: repositoryChoiceSchema,
+    pull_request: pullRequestChoiceSchema.nullable(),
 });
 
 // What the browser may ask the GitHub Route Handler to list for a repository.
@@ -58,26 +69,33 @@ type RepositoryList = z.infer<typeof repositoryListSchema>;
 type BranchList = z.infer<typeof branchListSchema>;
 type PullRequestChoice = z.infer<typeof pullRequestChoiceSchema>;
 type PullRequestList = z.infer<typeof pullRequestListSchema>;
+type PullRequestState = z.infer<typeof pullRequestStateSchema>;
+type ResolvedLink = z.infer<typeof resolvedLinkSchema>;
 type TargetSource = z.infer<typeof targetSourceSchema>;
 type RepositoryListing = z.infer<typeof repositoryListingSchema>;
 
-// A repository's branches and open pull requests, each read once per form.
+// A repository's branches and open pull requests, searches of them, and
+// pasted links, each read once per form.
 type GithubChoices = ReturnType<typeof githubChoices>;
 
 export {
     branchListSchema,
     pullRequestChoiceSchema,
     pullRequestListSchema,
+    pullRequestStateSchema,
     repositoryChoiceSchema,
     repositoryListingSchema,
     repositoryListSchema,
+    resolvedLinkSchema,
     targetSourceSchema,
     type BranchList,
     type GithubChoices,
     type PullRequestChoice,
     type PullRequestList,
+    type PullRequestState,
     type RepositoryChoice,
     type RepositoryList,
     type RepositoryListing,
+    type ResolvedLink,
     type TargetSource,
 };

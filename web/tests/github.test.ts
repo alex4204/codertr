@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { GET } from "@/app/api/github/repos/[owner]/[repo]/[list]/route";
+import { GET as resolveGET } from "@/app/api/github/resolve/route";
 import { githubChoices } from "@/lib/utils/github/github-choices";
 import {
     baseBranchOptions,
@@ -46,8 +47,8 @@ describe("repository services", () => {
 });
 
 describe("GitHub Route Handler", () => {
-    const get = (list: string, owner = "acme", repo = "api") =>
-        GET(new Request("http://localhost:3000/"), {
+    const get = (list: string, owner = "acme", repo = "api", search = "") =>
+        GET(new Request(`http://localhost:3000/${search}`), {
             params: Promise.resolve({ owner, repo, list }),
         });
 
@@ -68,6 +69,34 @@ describe("GitHub Route Handler", () => {
         );
     });
 
+    test("forwards a search, trimmed, and nothing for an empty one", async () => {
+        const fetch = respondWith(envelope({ branches: [], truncated: false }));
+        await get("branches", "acme", "api", "?query=%20login%20");
+        expect(new URL(firstUrl(fetch)).searchParams.get("query")).toBe(
+            "login",
+        );
+
+        const plain = respondWith(envelope({ branches: [], truncated: false }));
+        await get("branches", "acme", "api", "?query=%20%20");
+        expect(new URL(firstUrl(plain)).search).toBe("");
+    });
+
+    test("forwards a pasted link to be resolved", async () => {
+        const fetch = respondWith(
+            envelope({ repository: {}, pull_request: null }),
+        );
+        const link = "https://github.com/acme/api/pull/12";
+        const response = await resolveGET(
+            new Request(
+                `http://localhost:3000/api/github/resolve?${new URLSearchParams({ url: link })}`,
+            ),
+        );
+        expect(response.status).toBe(200);
+        const url = new URL(firstUrl(fetch));
+        expect(url.pathname).toBe("/github/resolve");
+        expect(url.searchParams.get("url")).toBe(link);
+    });
+
     test("never forwards anything else", async () => {
         const fetch = respondWith(envelope({}));
         expect((await get("collaborators")).status).toBe(404);
@@ -85,6 +114,24 @@ describe("githubChoices", () => {
         ]);
         expect(fetch).toHaveBeenCalledTimes(1);
         expect(firstUrl(fetch)).toBe("/api/github/repos/acme/api/branches");
+    });
+
+    test("reads each search and pasted link once", async () => {
+        const fetch = respondWith(envelope({ branches: [], truncated: false }));
+        const choices = githubChoices();
+        await Promise.all([
+            choices.branches("acme/api", " login "),
+            choices.branches("acme/api", "login"),
+            choices.resolve("https://github.com/acme/api"),
+            choices.resolve("https://github.com/acme/api"),
+        ]);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(
+            (fetch.mock.calls as unknown as [string][]).map(([url]) => url),
+        ).toEqual([
+            "/api/github/repos/acme/api/branches?query=login",
+            "/api/github/resolve?url=https%3A%2F%2Fgithub.com%2Facme%2Fapi",
+        ]);
     });
 });
 
@@ -122,6 +169,7 @@ describe("review type availability", () => {
         const pull = {
             number: 1,
             title: "Add login",
+            state: "open" as const,
             head_ref: "feature",
             base_ref: "main",
             html_url: "https://github.com/octo/app/pull/1",
