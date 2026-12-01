@@ -1,11 +1,13 @@
 "use client";
 
 import { FilesDiscussed } from "@/components/reviews/results/files-discussed";
-import { ResultsHeader } from "@/components/reviews/results/results-header";
 import { ReviewSummary } from "@/components/reviews/results/review-summary";
+import { ReviewHeader } from "@/components/reviews/review-header";
+import { ReviewMenu } from "@/components/reviews/review-menu";
 import { ReviewTranscript } from "@/components/reviews/review-transcript";
 import { useReviewResults } from "@/hooks/use-review-results";
 import type { Review, ReviewResults } from "@/lib/types/reviews";
+import { reviewModes } from "@/lib/utils/reviews/review-modes";
 
 // The results, laid out like a pull request page: the summary and the whole
 // transcript in the main column, read by scrolling the page, and the code
@@ -24,7 +26,12 @@ const ReviewOutcome = ({
 
     return (
         <div className="space-y-8">
-            <ResultsHeader review={review} state={results.state} />
+            <ReviewHeader
+                review={review}
+                state={results.state}
+                label={`${reviewModes[review.target.mode].label} results`}
+                actions={<ReviewMenu reviewId={review.id} />}
+            />
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 <ReviewSummary results={results} />
                 <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">

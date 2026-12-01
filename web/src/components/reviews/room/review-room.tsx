@@ -3,7 +3,8 @@
 import { cn } from "cn";
 import { useMemo } from "react";
 
-import { ReviewOverview } from "@/components/reviews/review-overview";
+import { ReviewHeader } from "@/components/reviews/review-header";
+import { ReviewMenu } from "@/components/reviews/review-menu";
 import { ReviewTranscript } from "@/components/reviews/review-transcript";
 import { CallControls } from "@/components/reviews/room/call-controls";
 import { UserTile } from "@/components/reviews/room/user-tile";
@@ -15,12 +16,14 @@ import { useReviewCall } from "@/hooks/use-review-call";
 import { useViewer } from "@/hooks/use-viewer";
 import type { Review } from "@/lib/types/reviews";
 import { reviewClient } from "@/lib/utils/reviews/review-client";
+import { reviewModes } from "@/lib/utils/reviews/review-modes";
 import { reviewReads } from "@/lib/utils/reviews/review-reads";
 import { resolveLayout, roomLayout } from "@/lib/utils/reviews/room-layouts";
 import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 
-// The review room, laid out like a video call: the review's overview card
-// with the call controls at the top, then the reviewer's and the user's
+// The review room, laid out like a video call: the review's header with the
+// call controls and its menu beside the title (the menu hides during a call,
+// and the state badge follows the call), then the reviewer's and the user's
 // tiles (the same size), the code viewer and the live captions, which always
 // show so the layout doesn't shift. It owns the viewer state, the review's
 // reads and the call, so the viewer and the reviewer's tools share them.
@@ -50,23 +53,34 @@ const ReviewRoom = ({
     const side = layout === "side";
 
     return (
-        <section aria-label="Review room" className="space-y-4">
-            <ReviewOverview
+        <section aria-label="Review room" className="space-y-6">
+            <ReviewHeader
                 review={review}
-                canDelete={
-                    call.state.phase === "ready" ||
-                    call.state.phase === "failed"
+                state={
+                    call.state.phase === "live"
+                        ? "active"
+                        : call.state.phase === "connecting"
+                          ? "connecting"
+                          : review.state
                 }
-            >
-                <CallControls
-                    state={call.state}
-                    startable={review.state === "ready"}
-                    resultsHref={`/reviews/${review.id}/results`}
-                    onStart={call.start}
-                    onToggleMute={call.toggleMute}
-                    onEnd={call.end}
-                />
-            </ReviewOverview>
+                label={reviewModes[review.target.mode].label}
+                actions={
+                    <>
+                        <CallControls
+                            state={call.state}
+                            startable={review.state === "ready"}
+                            resultsHref={`/reviews/${review.id}/results`}
+                            onStart={call.start}
+                            onToggleMute={call.toggleMute}
+                            onEnd={call.end}
+                        />
+                        {(call.state.phase === "ready" ||
+                            call.state.phase === "failed") && (
+                            <ReviewMenu reviewId={review.id} />
+                        )}
+                    </>
+                }
+            />
             {call.state.message && (
                 <Alert variant="destructive">
                     <AlertDescription>{call.state.message}</AlertDescription>

@@ -1,3 +1,4 @@
+import { ReviewHeaderSkeleton } from "@/components/reviews/review-header-skeleton";
 import { Card } from "@/components/ui/card/card";
 import { CardContent } from "@/components/ui/card/card-content";
 import { CardHeader } from "@/components/ui/card/card-header";
@@ -9,18 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 const Loading = () => (
     <div role="status" aria-busy="true" className="space-y-8">
         <span className="sr-only">Loading the results…</span>
-        <div aria-hidden="true" className="space-y-4 border-b pb-6">
-            <Skeleton className="h-4 w-20" />
-            <div className="space-y-2">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-9 w-72" />
-                <Skeleton className="h-5 w-96 max-w-full" />
-            </div>
-            <div className="flex items-center gap-2">
-                <Skeleton className="h-5 w-20 rounded-4xl" />
-                <Skeleton className="h-4 w-56" />
-            </div>
-        </div>
+        <ReviewHeaderSkeleton />
         <div
             aria-hidden="true"
             className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]"

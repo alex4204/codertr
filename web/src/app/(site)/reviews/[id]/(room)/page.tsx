@@ -35,24 +35,22 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
         ? undefined
         : reviewFailureActions[result.error.code];
 
-    return (
+    return result.success ? (
+        <ReviewRoom
+            review={result.data.review}
+            githubLogin={user?.github_login}
+        />
+    ) : (
         <div className="space-y-8">
             <h1 className="text-4xl font-semibold tracking-tight text-balance">
                 Review.
             </h1>
-            {result.success ? (
-                <ReviewRoom
-                    review={result.data.review}
-                    githubLogin={user?.github_login}
-                />
-            ) : (
-                <ErrorAlert
-                    title="This review couldn't be loaded"
-                    message={result.error.message}
-                    retryHref={action?.href ?? "/reviews"}
-                    retryLabel={action?.label}
-                />
-            )}
+            <ErrorAlert
+                title="This review couldn't be loaded"
+                message={result.error.message}
+                retryHref={action?.href ?? "/reviews"}
+                retryLabel={action?.label}
+            />
         </div>
     );
 };
