@@ -64,9 +64,10 @@ def postgres():
     environment = os.environ | {"DATABASE_URL": url, "ENVIRONMENT": "test"}
     directory = Path(__file__).resolve().parents[1]
     try:
+        # A table the API does not own, which migrations must leave alone.
         with psycopg.connect(url) as connection:
-            connection.execute("CREATE TABLE public.better_auth_sentinel (id integer PRIMARY KEY)")
-            connection.execute("INSERT INTO public.better_auth_sentinel VALUES (1)")
+            connection.execute("CREATE TABLE public.unmanaged_sentinel (id integer PRIMARY KEY)")
+            connection.execute("INSERT INTO public.unmanaged_sentinel VALUES (1)")
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
             cwd=directory,
@@ -90,9 +91,13 @@ def postgres():
             capture_output=True,
         )
         with psycopg.connect(url) as connection:
-            assert connection.execute("SELECT id FROM public.better_auth_sentinel").fetchone() == (
-                1,
-            )
+            assert connection.execute("SELECT id FROM public.unmanaged_sentinel").fetchone() == (1,)
+            schemas = connection.execute(
+                "SELECT schema_name FROM information_schema.schemata "
+                "WHERE schema_name IN ('auth', 'reviews', 'voice', 'migrations')"
+            ).fetchall()
+            # Downgrading removes every app schema; only Alembic's version table remains.
+            assert schemas == [("migrations",)]
     finally:
         # The name is generated here, never derived from a production configuration value.
         assert name.startswith("codertr_test_")

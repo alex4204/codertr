@@ -53,29 +53,29 @@ FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
 
 ## Endpoints
 
-| Method and path                 | Request                                              | Success `data`                                                                                         | Notes                                                                                    |
-| ------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `GET /reviews`                  |                                                      | `{reviews: Review[]}`                                                                                  | The signed-in user's reviews, newest first. Empty list if none.                          |
-| `GET /reviews/readiness`        |                                                      | `{available, code}`                                                                                    | Checks ElevenLabs configuration.                                                         |
-| `POST /reviews`                 | A create mode body and UUID `Idempotency-Key` header | `{review}`                                                                                             | 201. See create modes below.                                                             |
-| `GET /reviews/{id}`             |                                                      | `{review}`                                                                                             |                                                                                          |
-| `DELETE /reviews/{id}`          |                                                      | `{review_id}`                                                                                          | Deletes the review with its call, transcript, summary and references. Not during a call. |
-| `POST /reviews/{id}/start`      |                                                      | `{review, realtime: {client_secret, expires_at, model, websocket_url, session}, max_duration_seconds}` | One start per review. Treat the client secret as a credential.                           |
-| `POST /reviews/{id}/connected`  |                                                      | `{review}`                                                                                             |                                                                                          |
-| `POST /reviews/{id}/end`        | `{outcome, transcript, summary}`                     | `{review}`                                                                                             | Finalise once. See the end request below.                                                |
-| `GET /reviews/{id}/tree?path=`  | `path` optional (root by default)                    | `{entries: TreeEntry[], truncated}`                                                                    | Direct children of `path`. `truncated` also covers the app's folder cap.                 |
-| `GET /reviews/{id}/file?path=`  | `path` required, `side=head` (default) or `before`   | `{file: File}`                                                                                         | Binary files return `binary_file`. `before` reads the merge base, old path.              |
-| `GET /reviews/{id}/search?q=`   | `q` required, 1–200 chars                            | `{matches: SearchMatch[]}`                                                                             | At most 20 matches. See the search caveat.                                               |
-| `GET /reviews/{id}/changes`     | PR or branch review                                  | `{changes, truncated}`                                                                                 | Each change has `path`, nullable `previous_path`, `status`, `additions`, `deletions`.    |
-| `GET /reviews/{id}/diff?path=`  | `path` from the changes list                         | `{change, patch, patch_status}`                                                                        | `patch` is unified diff text or null. Status: `available`, `truncated`, `unavailable`.   |
-| `POST /reviews/{id}/references` | `{path, side, start_line, end_line}`                 | `{reference}`                                                                                          | After a successful viewer highlight. Server generates the pinned URL.                    |
-| `GET /reviews/{id}/results`     |                                                      | `{review_id, state, transcript, summary, summary_status, files_discussed: FileDiscussed[], final}`     | Pending is success. `summary_status`: `pending`, `available`, `unavailable`.             |
+| Method and path                 | Request                                            | Success `data`                                                                                         | Notes                                                                                    |
+| ------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `GET /reviews`                  |                                                    | `{reviews: Review[]}`                                                                                  | The signed-in user's reviews, newest first. Empty list if none.                          |
+| `GET /reviews/readiness`        |                                                    | `{available, code}`                                                                                    | Checks ElevenLabs configuration.                                                         |
+| `POST /reviews`                 | A create mode body                                 | `{review}`                                                                                             | 201. See create modes below.                                                             |
+| `GET /reviews/{id}`             |                                                    | `{review}`                                                                                             |                                                                                          |
+| `DELETE /reviews/{id}`          |                                                    | `{review_id}`                                                                                          | Deletes the review with its call, transcript, summary and references. Not during a call. |
+| `POST /reviews/{id}/start`      |                                                    | `{review, realtime: {client_secret, expires_at, model, websocket_url, session}, max_duration_seconds}` | One start per review. Treat the client secret as a credential.                           |
+| `POST /reviews/{id}/connected`  |                                                    | `{review}`                                                                                             |                                                                                          |
+| `POST /reviews/{id}/end`        | `{outcome, transcript, summary}`                   | `{review}`                                                                                             | Finalise once. See the end request below.                                                |
+| `GET /reviews/{id}/tree?path=`  | `path` optional (root by default)                  | `{entries: TreeEntry[], truncated}`                                                                    | Direct children of `path`. `truncated` also covers the app's folder cap.                 |
+| `GET /reviews/{id}/file?path=`  | `path` required, `side=head` (default) or `before` | `{file: File}`                                                                                         | Binary files return `binary_file`. `before` reads the merge base, old path.              |
+| `GET /reviews/{id}/search?q=`   | `q` required, 1–200 chars                          | `{matches: SearchMatch[]}`                                                                             | At most 20 matches. See the search caveat.                                               |
+| `GET /reviews/{id}/changes`     | PR or branch review                                | `{changes, truncated}`                                                                                 | Each change has `path`, nullable `previous_path`, `status`, `additions`, `deletions`.    |
+| `GET /reviews/{id}/diff?path=`  | `path` from the changes list                       | `{change, patch, patch_status}`                                                                        | `patch` is unified diff text or null. Status: `available`, `truncated`, `unavailable`.   |
+| `POST /reviews/{id}/references` | `{path, side, start_line, end_line}`               | `{reference}`                                                                                          | After a successful viewer highlight. Server generates the pinned URL.                    |
+| `GET /reviews/{id}/results`     |                                                    | `{review_id, state, transcript, summary, summary_status, files_discussed: FileDiscussed[], final}`     | Pending is success. `summary_status`: `pending`, `available`, `unavailable`.             |
 
 Reviews never expire. A review, with its call, transcript, summary and references, stays until its owner deletes it.
 
 ## Create modes
 
-`POST /reviews` takes a user-scoped `Idempotency-Key` and one of:
+`POST /reviews` resolves and pins the target on GitHub, then saves the review. Each request creates a new review, so disable the submit button while one is pending. It takes one of:
 
 ```text
 { mode: "repo", repo_url }
@@ -119,25 +119,21 @@ Search caveat: GitHub code search indexes default branches only and allows about
 
 ## Error codes
 
-- **Access and integrations:** `unauthenticated`, `rate_limited`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `storage_unavailable` (503, the database is unavailable).
+- **Access and integrations:** `unauthenticated`, `integration_unavailable`, `github_unavailable`, `github_rate_limited` (with `Retry-After`), `connection_failed`, `storage_unavailable` (503, the database is unavailable).
 - **Targets:** `invalid_repo_url` and `invalid_pull_request_url` (422), `repo_not_found` (also for private repos, so existence is not leaked), `ref_not_found` and `pull_request_not_found` (404), `comparison_unavailable` (409).
 - **Reads and payloads:** `invalid_path`, `path_not_found`, `binary_file`, `file_too_large`, `tree_incomplete`, `invalid_line_range`, `payload_too_large`.
 - **Reviews and calls:**
 
-| Code                        | Status                 | When                                                                                   | Web app                                                                 |
-| --------------------------- | ---------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `review_not_found`          | 404                    | The review does not exist or belongs to someone else.                                  | Show not found.                                                         |
-| `capacity_exceeded`         | 429, `Retry-After: 60` | `start` when every call slot is in use.                                                | Say the service is busy. Never retry start automatically.               |
-| `rate_limited`              | 429, `Retry-After: 60` | Too many reviews created in the last minute.                                           | Ask the user to wait.                                                   |
-| `idempotency_conflict`      | 409                    | The `Idempotency-Key` was used for a different target.                                 | Generate a new key for the new form submission.                         |
-| `review_creating`           | 409, `Retry-After: 1`  | Another request with the same key is still creating the review.                        | Retry with the same key after `Retry-After`.                            |
-| `review_creation_timed_out` | 409                    | Resolving the target on GitHub outlasted the creation lease.                           | Submit again with the same key.                                         |
-| `review_in_progress`        | 409                    | `DELETE` while the call is `connecting` or `active`.                                   | End the call first, or wait until it reads as `interrupted`.            |
-| `review_already_started`    | 409                    | `start` on a review whose call has already started.                                    | Reload the review and route by its `state`.                             |
-| `review_not_started`        | 409                    | `connected` or `end` before `start`.                                                   | Reload the review and route by its `state`.                             |
-| `review_ended`              | 409                    | `connected` or a new reference after the call ended. `end` returns the review instead. | Show the results page.                                                  |
-| `connection_window_closed`  | 409                    | `connected` after the connection deadline from `start` passed.                         | Close the provider socket, submit `end` as `interrupted`, show results. |
-| `highlight_limit_reached`   | 409                    | The review already has 100 distinct references.                                        | Keep showing the code; stop recording references for this review.       |
+| Code                       | Status                 | When                                                                                   | Web app                                                                 |
+| -------------------------- | ---------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `review_not_found`         | 404                    | The review does not exist or belongs to someone else.                                  | Show not found.                                                         |
+| `capacity_exceeded`        | 429, `Retry-After: 60` | `start` when every call slot is in use.                                                | Say the service is busy. Never retry start automatically.               |
+| `review_in_progress`       | 409                    | `DELETE` while the call is `connecting` or `active`.                                   | End the call first, or wait until it reads as `interrupted`.            |
+| `review_already_started`   | 409                    | `start` on a review whose call has already started.                                    | Reload the review and route by its `state`.                             |
+| `review_not_started`       | 409                    | `connected` or `end` before `start`.                                                   | Reload the review and route by its `state`.                             |
+| `review_ended`             | 409                    | `connected` or a new reference after the call ended. `end` returns the review instead. | Show the results page.                                                  |
+| `connection_window_closed` | 409                    | `connected` after the connection deadline from `start` passed.                         | Close the provider socket, submit `end` as `interrupted`, show results. |
+| `highlight_limit_reached`  | 409                    | The review already has 100 distinct references.                                        | Keep showing the code; stop recording references for this review.       |
 
 Missing summaries are a result status, not an error.
 

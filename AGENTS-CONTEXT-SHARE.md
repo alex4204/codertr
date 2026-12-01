@@ -17,7 +17,7 @@ CodeRTR is a hands-free review tool for GitHub repositories, branches and pull r
 
 - Open `codertr.code-workspace` from the repository root. It has separate repository, API and web roots.
 - Start PostgreSQL with `docker compose up -d --wait db`. The Compose project is `codertr` and the volume is `codertr_db-data`.
-- Run migrations from `api/` with `uv run alembic upgrade head`. Use `py -3.13 -m uv` if uv is missing from PATH on Windows. The migrations were rewritten as `0001_auth`, `0002_reviews` and `0003_voice`, then `0004_keep_reviews` added; a database migrated before the rewrite must be reset with `docker compose down -v` and `docker compose up -d --wait db`.
+- Run migrations from `api/` with `uv run alembic upgrade head`. Use `py -3.13 -m uv` if uv is missing from PATH on Windows. The migrations are `0001_auth`, `0002_reviews` and `0003_voice`, with Alembic's version table in a `migrations` schema. They were rewritten on 1 December 2026, so reset a database migrated before then with `docker compose down -v` and `docker compose up -d --wait db`.
 - Run `uv run python dev.py` from `api/` (port 8080) and `pnpm dev` from `web/` (port 3000). Browse through `http://localhost:3000` so the origin matches the backend configuration.
 
 ## Status
@@ -49,11 +49,11 @@ None open.
 
 ## Web handoffs from the API
 
-None open.
+- **Simpler review creation.** `POST /reviews` no longer takes an `Idempotency-Key` and has no creation rate limit: each request resolves the target on GitHub and creates a new review. Stop generating and sending the key, remove the handling of `idempotency_conflict`, `review_creating`, `review_creation_timed_out` and creation's `rate_limited`, and disable the submit button while a creation is pending so a double-click cannot create two reviews. GitHub errors (`github_rate_limited` and the others) are unchanged.
 
 ## Building the review room
 
-The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form already route `review_not_found`, `github_reauthorization_required`, `idempotency_conflict`, `review_creating`, `capacity_exceeded` and `rate_limited`.
+The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form route `review_not_found`, `github_reauthorization_required` and `capacity_exceeded`.
 
 The order of calls for one review, all through Next.js:
 

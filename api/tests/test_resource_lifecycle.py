@@ -1,5 +1,3 @@
-from uuid import uuid4
-
 import httpx
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -42,7 +40,6 @@ def test_shared_transport_is_used_and_closed_on_shutdown(review_database: str) -
     with TestClient(app) as client:
         response = client.post(
             "/reviews",
-            headers={"Idempotency-Key": str(uuid4())},
             json={"mode": "repo", "repo_url": "https://github.com/example/project"},
         )
         assert response.status_code == 201

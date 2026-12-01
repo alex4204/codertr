@@ -10,6 +10,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.execute("CREATE SCHEMA IF NOT EXISTS auth")
     op.create_table(
         "users",
         sa.Column("id", sa.Uuid(), primary_key=True),
@@ -60,3 +61,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     for name in ("rate_limits", "github_oauth_attempts", "sessions", "users"):
         op.drop_table(name, schema="auth")
+    op.execute("DROP SCHEMA auth")

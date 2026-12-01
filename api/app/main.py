@@ -58,12 +58,11 @@ def _create_unhealthy_app() -> FastAPI:
 
 
 async def _clean_up_periodically(services: AppServices, database: Database) -> None:
-    """Delete expired sign-in data and abandoned review creations every 30 seconds."""
+    """Delete expired sign-in data every 30 seconds."""
     while database.engine is not None:
         await asyncio.sleep(30)
         try:
             await services["auth_service"].clean_up_expired()
-            await services["review_service"].clean_up()
         except StorageUnavailable:
             logger.warning("Cleanup skipped: storage unavailable")
 
@@ -80,7 +79,7 @@ def _create_healthy_app(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
-    review_service = ReviewService(transaction=transaction, github=github, settings=config)
+    review_service = ReviewService(transaction=transaction, github=github)
     code_service = CodeService(review_service=review_service, github=github)
     services: AppServices = {
         "auth_service": AuthService(

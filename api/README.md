@@ -21,7 +21,7 @@ Configure `api/.env` before starting:
 - Generate `GITHUB_TOKEN_ENCRYPTION_KEY` once with `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and keep it in the backend env. All workers share this key.
 - Set `ELEVENLABS_API_KEY` for [standalone Eleven Realtime](https://elevenlabs.io/docs/eleven-agents/guides/openai-realtime-compatibility). FastAPI requests a short-lived credential, and the browser connects directly to ElevenLabs.
 
-Migrations create one schema per area: `0001_auth`, `0002_reviews` and `0003_voice`. They replaced earlier revisions, so a database migrated before them must be reset with `docker compose down -v` and `docker compose up -d --wait db` from the repository root. That clears local accounts, sign-ins and reviews.
+Migrations create one schema per area: `0001_auth`, `0002_reviews` and `0003_voice`. Alembic keeps its version table in its own `migrations` schema. The migrations were last rewritten on 1 December 2026, so a database migrated before then must be reset with `docker compose down -v` and `docker compose up -d --wait db` from the repository root. That clears local accounts, sign-ins and reviews.
 
 Then run from `api/`:
 
@@ -34,20 +34,18 @@ The launcher starts Uvicorn with reload at `http://127.0.0.1:8080`. Stop it with
 
 ## Review flow
 
-The [review API contract](app/routes/reviews/AGENTS.md) defines review creation, pinned reads, tools and results. Creation requires a UUID `Idempotency-Key`. FastAPI issues a short-lived client credential once per review. The browser connects directly to ElevenLabs over WebSocket and submits results to FastAPI through Next.js when the call ends.
+The [review API contract](app/routes/reviews/AGENTS.md) defines review creation, pinned reads, tools and results. FastAPI issues a short-lived client credential once per review. The browser connects directly to ElevenLabs over WebSocket and submits results to FastAPI through Next.js when the call ends.
 
 `GET /reviews` returns the signed-in user's reviews in `data.reviews`, newest first. `DELETE /reviews/{id}` deletes one of them.
 
 Review settings have code defaults. Add an override to `api/.env` only when you need to change it.
 
-| Optional override                | Default                   |
-| -------------------------------- | ------------------------- |
-| `ELEVENLABS_REALTIME_MODEL`      | `eleven_realtime_v1_mini` |
-| `ELEVENLABS_REALTIME_VOICE`      | `brian`                   |
-| `REVIEW_MAX_DURATION_SECONDS`    | `600`                     |
-| `CONCURRENT_REVIEWS`             | `5`                       |
-| `CREATIONS_PER_MINUTE`           | `20`                      |
-| `CREATIONS_PER_OWNER_PER_MINUTE` | `3`                       |
+| Optional override             | Default                   |
+| ----------------------------- | ------------------------- |
+| `ELEVENLABS_REALTIME_MODEL`   | `eleven_realtime_v1_mini` |
+| `ELEVENLABS_REALTIME_VOICE`   | `brian`                   |
+| `REVIEW_MAX_DURATION_SECONDS` | `600`                     |
+| `CONCURRENT_REVIEWS`          | `5`                       |
 
 FastAPI requests a 60-second credential expiry. The database coordinates limits across API workers.
 
@@ -59,7 +57,7 @@ FastAPI owns GitHub OAuth and database-backed opaque sessions. See the [GitHub s
 
 The session cookie is HttpOnly and SameSite=Strict. HTTPS uses `__Host-session_id`; explicit local HTTP uses `session_id`. A separate five-minute SameSite=Lax cookie binds the OAuth callback to the initiating browser. Session TTL defaults to eight hours and ends at or before the GitHub access token's expiry. Sessions store the GitHub token with Fernet encryption and store only a hash of the opaque browser session ID.
 
-The API removes expired sessions, OAuth attempts, rate counters and abandoned review creations in a background task every 30 seconds. Sign-in starts are limited to 60 per minute per visitor IP. Next.js reports that IP in `X-Forwarded-For`, which FastAPI trusts only from `TRUSTED_PROXY_IPS` (default `["127.0.0.1"]`).
+The API removes expired sessions, OAuth attempts and sign-in rate counters in a background task every 30 seconds. Sign-in starts are limited to 60 per minute per visitor IP. Next.js reports that IP in `X-Forwarded-For`, which FastAPI trusts only from `TRUSTED_PROXY_IPS` (default `["127.0.0.1"]`).
 
 ## Structure and checks
 

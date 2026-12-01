@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Query
 
 from app.dependencies import (
     CodeServiceDependency,
@@ -49,12 +49,9 @@ async def readiness(voice: VoiceServiceDependency) -> SuccessResponse[ReadinessR
 async def create_review(
     reviews: ReviewServiceDependency,
     body: CreateReview,
-    idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
     identity: CurrentIdentity,
 ) -> SuccessResponse[ReviewResponse]:
-    review = await reviews.create_review(
-        identity.user_id, idempotency_key, body, token=identity.github_token
-    )
+    review = await reviews.create_review(identity.user_id, body, token=identity.github_token)
     return SuccessResponse(data=ReviewResponse(review=review))
 
 

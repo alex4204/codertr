@@ -17,7 +17,7 @@ def register_middleware(app: FastAPI, settings: Settings) -> None:
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-Requested-With", "Idempotency-Key"],
+        allow_headers=["Content-Type", "X-Requested-With"],
     )
     app.add_middleware(NoStore)
     app.add_middleware(RequestLog)

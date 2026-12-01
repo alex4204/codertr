@@ -3,7 +3,7 @@ import base64
 import json
 from datetime import UTC, datetime
 from time import time
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
 import psycopg
@@ -19,7 +19,7 @@ from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
-from app.services.reviews.reviews_models import BranchRequest, Review
+from app.services.reviews.reviews_models import BranchRequest
 from app.services.voice.voice import VoiceService
 from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
@@ -268,12 +268,8 @@ def client(stub_identity, provider, settings):
         yield browser
 
 
-def create(client, body=None, key=None):
-    return client.post(
-        "/reviews",
-        headers=ORIGIN | {"Idempotency-Key": str(key or uuid4())},
-        json=REPO if body is None else body,
-    )
+def create(client, body=None):
+    return client.post("/reviews", headers=ORIGIN, json=REPO if body is None else body)
 
 
 def error_code(response):
@@ -308,10 +304,8 @@ def test_lists_only_signed_in_users_reviews_newest_first(client, provider):
 
 
 def test_repo_review_lifecycle_and_idempotent_results(client, provider):
-    key = uuid4()
-    rid = review_id(create(client, key=key))
-    assert review_id(create(client, key=key)) == rid
-    assert create(client, body=PULL, key=key).json()["error"]["code"] == "idempotency_conflict"
+    rid = review_id(create(client))
+    assert review_id(create(client)) != rid
     assert client.get(f"/reviews/{rid}/results").json()["data"]["final"] is False
     not_started = client.post(f"/reviews/{rid}/connected", headers=ORIGIN)
     assert not_started.status_code == 409 and error_code(not_started) == "review_not_started"
@@ -635,7 +629,7 @@ def test_failed_issuance_does_not_retry_or_free_an_ambiguous_slot(client, provid
     assert sum(request.url.host == "api.elevenlabs.io" for request in provider.requests) == 1
 
 
-def test_slash_branch_and_overlapping_create_share_one_resolution(
+def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
     settings, provider, review_database
 ):
     async def run():
@@ -646,9 +640,7 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
 
             def reviews(database):
                 return ReviewService(
-                    transaction=transaction_factory(database),
-                    github=GitHub(client),
-                    settings=settings,
+                    transaction=transaction_factory(database), github=GitHub(client)
                 )
 
             def voice(database):
@@ -668,24 +660,10 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
             request = BranchRequest(
                 mode="branch", repo_url=REPO["repo_url"], head_branch="feature/review"
             )
-            key = uuid4()
             owner = OWNER_A
             token = SecretStr("ghu_one")
             try:
-                created = await asyncio.gather(
-                    service.create_review(owner, key, request, token=token),
-                    other.create_review(owner, key, request, token=token),
-                    return_exceptions=True,
-                )
-                # An overlapping request returns review_creating at once instead of waiting.
-                assert all(
-                    isinstance(result, Review)
-                    or (isinstance(result, AppError) and result.code == "review_creating")
-                    for result in created
-                )
-                first = next(result for result in created if isinstance(result, Review))
-                second = await other.create_review(owner, key, request, token=token)
-                assert first.id == second.id
+                first = await service.create_review(owner, request, token=token)
                 assert first.target.head.commit_sha == HEAD
                 assert first.target.merge_base.commit_sha == BEFORE
                 assert (
@@ -720,15 +698,12 @@ def test_slash_branch_and_overlapping_create_share_one_resolution(
 
 
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
-    settings = settings.model_copy(update={"creations_per_owner_per_minute": 1})
-
     def app():
         return TestClient(
             create_app(settings, transport=httpx.MockTransport(provider.handle)),
             base_url="https://localhost",
         )
 
-    key = uuid4()
     payload = {
         "outcome": "completed",
         "transcript": [
@@ -743,7 +718,7 @@ def test_review_survives_app_restart(stub_identity, provider, settings, review_d
     }
     with app() as first:
         first.cookies.set("__Host-session_id", "one")
-        rid = review_id(create(first, body=PULL, key=key))
+        rid = review_id(create(first, body=PULL))
         assert first.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 200
         ref = first.post(
             f"/reviews/{rid}/references",
@@ -753,8 +728,6 @@ def test_review_survives_app_restart(stub_identity, provider, settings, review_d
         assert ref.status_code == 200
     with app() as second:
         second.cookies.set("__Host-session_id", "one")
-        assert review_id(create(second, body=PULL, key=key)) == rid
-        assert create(second).json()["error"]["code"] == "rate_limited"
         assert second.post(f"/reviews/{rid}/start", headers=ORIGIN).status_code == 409
         assert second.post(f"/reviews/{rid}/connected", headers=ORIGIN).status_code == 200
         assert second.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
@@ -815,42 +788,6 @@ def test_owner_deletes_a_finished_review_with_its_call_data(client, review_datab
             assert connection.execute(f"SELECT count(*) FROM voice.{table}").fetchone() == (0,)
 
 
-def test_cleanup_keeps_reviews_and_removes_abandoned_creations(client, settings, review_database):
-    rid = review_id(create(client))
-    with psycopg.connect(review_database) as connection:
-        # A placeholder whose creation crashed before resolving or releasing its key.
-        connection.execute(
-            "INSERT INTO reviews.reviews "
-            "(id, user_id, idempotency_key, request, created_at, creating_until) "
-            "SELECT gen_random_uuid(), user_id, gen_random_uuid(), '{}', now(), "
-            "now() - interval '1 second' FROM reviews.reviews WHERE id = %s",
-            (rid,),
-        )
-        connection.execute(
-            "UPDATE reviews.creation_attempts SET created_at = now() - interval '1 minute'"
-        )
-
-    async def cleanup():
-        database = Database(settings)
-        try:
-            async with httpx.AsyncClient() as http:
-                await ReviewService(
-                    transaction=transaction_factory(database),
-                    github=GitHub(http),
-                    settings=settings,
-                ).clean_up()
-        finally:
-            await database.close()
-
-    asyncio.run(cleanup())
-    assert client.get(f"/reviews/{rid}").status_code == 200
-    with psycopg.connect(review_database) as connection:
-        assert connection.execute("SELECT count(*) FROM reviews.reviews").fetchone() == (1,)
-        assert connection.execute("SELECT count(*) FROM reviews.creation_attempts").fetchone() == (
-            0,
-        )
-
-
 def test_review_requires_configured_database(stub_identity, provider):
     settings = Settings(_env_file=None, environment="test")
     with TestClient(
@@ -861,4 +798,3 @@ def test_review_requires_configured_database(stub_identity, provider):
         response = create(browser)
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "storage_unavailable"
-    assert not provider.requests

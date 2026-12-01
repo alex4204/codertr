@@ -9,9 +9,12 @@ from app.repositories.auth import auth_map  # noqa: F401
 from app.repositories.reviews import reviews_map  # noqa: F401
 from app.repositories.voice import voice_map  # noqa: F401
 
+# Alembic records the applied revision in its own schema, apart from the app's tables.
+VERSION_SCHEMA = "migrations"
+
 
 def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:
-    # Never compare or propose deletion of Better Auth/public-schema tables.
+    # Compare only the API's own schemas, never tables anything else keeps elsewhere.
     if type_ == "schema":
         return name in {"auth", "reviews", "voice"}
     return True
@@ -24,12 +27,12 @@ def configure(connection: object = None) -> None:
         target_metadata=Base.metadata,
         include_schemas=True,
         include_name=include_name,
-        version_table_schema="auth",
+        version_table_schema=VERSION_SCHEMA,
         literal_binds=connection is None,
     )
     with context.begin_transaction():
         if connection is None:
-            context.execute("CREATE SCHEMA IF NOT EXISTS auth")
+            context.execute(f"CREATE SCHEMA IF NOT EXISTS {VERSION_SCHEMA}")
         context.run_migrations()
 
 
@@ -39,7 +42,7 @@ async def online() -> None:
         raise RuntimeError("Set DATABASE_URL before running migrations")
     try:
         async with database.engine.connect() as connection:
-            await connection.execute(text("CREATE SCHEMA IF NOT EXISTS auth"))
+            await connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {VERSION_SCHEMA}"))
             await connection.commit()
             await connection.run_sync(configure)
     finally:
