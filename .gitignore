@@ -1,24 +1,14 @@
-# Shared rules, plus the API's Python output until api/.gitignore holds it.
-# web/.gitignore ignores the web app's own output, so editors that open web/
-# as its own folder (codertr.code-workspace) skip it in search too.
+# Shared rules. api/.gitignore and web/.gitignore ignore each app's own output,
+# so editors that open either as its own folder (codertr.code-workspace) skip
+# it in search too.
 
 # Local secrets
 .env
 .env.*
 !.env.example
 
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-.ruff_cache/
+# A type check run from the repository root creates its cache here.
 .mypy_cache/
-*.egg-info/
-.coverage
-htmlcov/
-dist/
-build/
 
 # Editor / OS
 .idea/

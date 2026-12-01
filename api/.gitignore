@@ -1,2 +1,13 @@
-# Local secrets written by `elevenlabs onboard`
-/.env
+# The API's Python output. It lives here, not in the root .gitignore, so editors
+# that open api/ as its own folder (codertr.code-workspace) skip it in search.
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+.coverage
+htmlcov/
+dist/
+build/
