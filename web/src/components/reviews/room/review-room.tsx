@@ -3,8 +3,8 @@
 import { cn } from "cn";
 import { useMemo } from "react";
 
+import { ReviewHeader } from "@/components/reviews/review-header";
 import { ReviewMenu } from "@/components/reviews/review-menu";
-import { ReviewPage } from "@/components/reviews/review-page";
 import { ReviewTranscript } from "@/components/reviews/review-transcript";
 import { CallControls } from "@/components/reviews/room/call-controls";
 import { UserTile } from "@/components/reviews/room/user-tile";
@@ -53,33 +53,34 @@ const ReviewRoom = ({
     const side = layout === "side";
 
     return (
-        <ReviewPage
-            review={review}
-            state={
-                call.state.phase === "live"
-                    ? "active"
-                    : call.state.phase === "connecting"
-                      ? "connecting"
-                      : review.state
-            }
-            label={reviewModes[review.target.mode].label}
-            actions={
-                <>
-                    <CallControls
-                        state={call.state}
-                        startable={review.state === "ready"}
-                        resultsHref={`/reviews/${review.id}/results`}
-                        onStart={call.start}
-                        onToggleMute={call.toggleMute}
-                        onEnd={call.end}
-                    />
-                    {(call.state.phase === "ready" ||
-                        call.state.phase === "failed") && (
-                        <ReviewMenu reviewId={review.id} />
-                    )}
-                </>
-            }
-        >
+        <>
+            <ReviewHeader
+                review={review}
+                state={
+                    call.state.phase === "live"
+                        ? "active"
+                        : call.state.phase === "connecting"
+                          ? "connecting"
+                          : review.state
+                }
+                label={reviewModes[review.target.mode].label}
+                actions={
+                    <>
+                        <CallControls
+                            state={call.state}
+                            startable={review.state === "ready"}
+                            resultsHref={`/reviews/${review.id}/results`}
+                            onStart={call.start}
+                            onToggleMute={call.toggleMute}
+                            onEnd={call.end}
+                        />
+                        {(call.state.phase === "ready" ||
+                            call.state.phase === "failed") && (
+                            <ReviewMenu reviewId={review.id} />
+                        )}
+                    </>
+                }
+            />
             <section aria-label="Review room" className="space-y-6">
                 {call.state.message && (
                     <Alert variant="destructive">
@@ -156,7 +157,7 @@ const ReviewRoom = ({
                     />
                 </div>
             </section>
-        </ReviewPage>
+        </>
     );
 };
 

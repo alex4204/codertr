@@ -42,7 +42,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
             githubLogin={user?.github_login}
         />
     ) : (
-        <div className="space-y-8">
+        <>
             <PageHeader title="Review." />
             <ErrorAlert
                 title="This review couldn't be loaded"
@@ -50,7 +50,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
                 retryHref={action?.href ?? "/reviews"}
                 retryLabel={action?.label}
             />
-        </div>
+        </>
     );
 };
 

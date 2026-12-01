@@ -36,7 +36,7 @@ const ReviewResultsPage = async ({
     return review.success && results.success ? (
         <ReviewOutcome review={review.data.review} initial={results.data} />
     ) : (
-        <div className="space-y-8">
+        <>
             <PageHeader title="Results." />
             {failure && (
                 <ErrorAlert
@@ -46,7 +46,7 @@ const ReviewResultsPage = async ({
                     retryLabel={action?.label}
                 />
             )}
-        </div>
+        </>
     );
 };
 
