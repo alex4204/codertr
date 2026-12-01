@@ -79,7 +79,7 @@ const BranchFields = ({
                 )}
             </Field>
             <Button
-                variant="link"
+                variant="underline"
                 className="h-auto px-0"
                 isDisabled={head === null && base === defaultBranch}
                 onPress={() => {
