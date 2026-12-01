@@ -49,6 +49,10 @@ None open.
 
 ## Web handoffs from the API
 
+- **The reviewer still stops after a tool.** In a real call it said "Here is the rate limiting logic", showed code and then went silent until the user said "Hello?". The API's prompt now tells it to keep explaining after `show_code` returns, but the browser side needs checking too:
+  - Reproduce in development and read the `[review call] no reply … after <tool>'s result` warning. "The previous reply was never reported done" means ElevenLabs didn't send `response.done` for the reply that called the tool, so the Agents SDK is holding its `response.create`. "No reply was requested or the provider ignored it" means the request went out and nothing came back.
+  - Either way, add a fallback. If no reply starts within a few seconds of the last tool result, no lookups are running, and the user isn't speaking, send `response.create` once yourself. For the held case, check whether the SDK lets you release or skip its pending request, so the reply isn't doubled when `response.done` arrives late.
+  - Report what the warning said in this file, so the API side can tell whether the prompt change was enough.
 - **Content-Security-Policy.** Pages show untrusted repository code, pull request titles and transcripts, so add a CSP before the site goes public. It limits what injected script could load or contact if escaping ever fails. Set it per request in `src/proxy.ts` with a fresh nonce, following the Next.js CSP guide, so Next.js's own inline scripts carry the nonce. Roughly:
   - `default-src 'self'`
   - `script-src 'self' 'nonce-<n>' 'strict-dynamic'`, plus `'unsafe-eval'` in development only, which React needs there
