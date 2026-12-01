@@ -27,5 +27,6 @@ next-env.d.ts
 
 # Editor / OS
 .idea/
+.vscode/
 .DS_Store
 Thumbs.db
