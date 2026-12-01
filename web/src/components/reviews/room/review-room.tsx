@@ -27,7 +27,9 @@ import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 
 // The review room, laid out like a video call: the review's overview card
 // with the call controls at the top, then the reviewer's orb and the user's
-// tile, the code viewer and captions. It owns the
+// tile, the code viewer and captions. Side by side gives the tiles' column
+// the viewer's height: the live captions fill it under the tiles, or the
+// tiles share it when captions are off. Elsewhere captions go below. It owns the
 // viewer state, the review's reads and the call, so the viewer and the
 // reviewer's tools share them. Side by side puts the tiles beside the code,
 // code focus shrinks them above it, call focus hides the code; automatic
@@ -62,6 +64,9 @@ const ReviewRoom = ({
         hasOpenCode: viewer.state.documents.length > 0,
     });
 
+    const side = layout === "side";
+    const sideCaptions = side && captions;
+
     return (
         <section aria-label="Review room" className="space-y-4">
             <ReviewOverview
@@ -95,8 +100,9 @@ const ReviewRoom = ({
             <div
                 className={cn(
                     "grid gap-4",
-                    layout === "side" &&
-                        "lg:grid-cols-[minmax(16rem,20rem)_1fr]",
+                    side &&
+                        "lg:h-[70dvh] lg:min-h-96 lg:grid-cols-[minmax(16rem,20rem)_1fr]",
+                    sideCaptions && "lg:grid-rows-[auto_minmax(0,1fr)]",
                 )}
             >
                 <div
@@ -104,7 +110,10 @@ const ReviewRoom = ({
                         "grid content-start gap-3",
                         layout === "call" && "sm:grid-cols-2",
                         layout === "code" && "grid-cols-2 lg:w-96",
-                        layout === "side" && "grid-cols-2 lg:grid-cols-1",
+                        side && "grid-cols-2 lg:grid-cols-1",
+                        side &&
+                            !captions &&
+                            "lg:auto-rows-fr lg:content-stretch",
                     )}
                 >
                     <VoiceOrb
@@ -115,7 +124,10 @@ const ReviewRoom = ({
                         className={cn(layout === "code" && "p-3")}
                         orbClassName={cn(
                             layout === "code" && "size-12",
-                            layout === "side" && "size-24 lg:size-40",
+                            side &&
+                                (captions
+                                    ? "size-24 lg:size-28"
+                                    : "size-24 lg:size-40"),
                             layout === "call" && "size-40 sm:size-56",
                         )}
                     />
@@ -131,6 +143,9 @@ const ReviewRoom = ({
                     className={cn(
                         "h-[70dvh] min-h-96",
                         layout === "call" && "hidden",
+                        side && "lg:h-auto lg:min-h-0",
+                        sideCaptions &&
+                            "lg:col-start-2 lg:row-span-2 lg:row-start-1",
                     )}
                 >
                     <ReviewViewer
@@ -139,13 +154,17 @@ const ReviewRoom = ({
                         documents={documents}
                     />
                 </div>
+                {captions && (
+                    <ReviewTranscript
+                        turns={call.state.transcript}
+                        className={cn(
+                            "max-h-72",
+                            sideCaptions &&
+                                "lg:col-start-1 lg:row-start-2 lg:max-h-none lg:min-h-0",
+                        )}
+                    />
+                )}
             </div>
-            {captions && (
-                <ReviewTranscript
-                    turns={call.state.transcript}
-                    className="max-h-72"
-                />
-            )}
         </section>
     );
 };
