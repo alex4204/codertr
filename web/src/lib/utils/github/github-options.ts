@@ -30,7 +30,7 @@ const baseBranchOptions = (
     defaultBranch: string,
     head: string | null,
 ) => [
-    { id: defaultBranch, label: `${defaultBranch} (the default branch)` },
+    { id: defaultBranch, label: `${defaultBranch} (default)` },
     ...branchOptions(
         names.filter((name) => name !== defaultBranch && name !== head),
     ),
