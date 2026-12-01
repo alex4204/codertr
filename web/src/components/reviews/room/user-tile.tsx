@@ -1,7 +1,6 @@
 "use client";
 
 import { MicrophoneIcon } from "@heroicons/react/24/outline";
-import { cn } from "cn";
 import {
     motion,
     useAnimationFrame,
@@ -9,12 +8,11 @@ import {
     useSpring,
 } from "framer-motion";
 
-import { TileLabel } from "@/components/reviews/room/tile-label";
+import { CallTile } from "@/components/reviews/call-tile";
 import { Avatar } from "@/components/ui/avatar/avatar";
 import { AvatarFallback } from "@/components/ui/avatar/avatar-fallback";
 import { AvatarImage } from "@/components/ui/avatar/avatar-image";
 import { Badge } from "@/components/ui/badge/badge";
-import { Card } from "@/components/ui/card/card";
 import {
     githubAvatarUrl,
     loginInitials,
@@ -48,11 +46,19 @@ const UserTile = ({
     });
 
     return (
-        <Card
-            className={cn(
-                "relative aspect-video items-center justify-center overflow-hidden bg-muted py-0",
-                className,
-            )}
+        <CallTile
+            className={className}
+            label={
+                <>
+                    {githubLogin ?? "You"}
+                    {muted && (
+                        <Badge variant="secondary">
+                            <MicrophoneIcon aria-hidden="true" />
+                            Muted
+                        </Badge>
+                    )}
+                </>
+            }
         >
             <div className="relative">
                 <motion.span
@@ -72,16 +78,7 @@ const UserTile = ({
                     </AvatarFallback>
                 </Avatar>
             </div>
-            <TileLabel>
-                {githubLogin ?? "You"}
-                {muted && (
-                    <Badge variant="secondary">
-                        <MicrophoneIcon aria-hidden="true" />
-                        Muted
-                    </Badge>
-                )}
-            </TileLabel>
-        </Card>
+        </CallTile>
     );
 };
 

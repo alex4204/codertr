@@ -11,8 +11,7 @@ import {
 } from "framer-motion";
 import { useId, useRef } from "react";
 
-import { TileLabel } from "@/components/reviews/room/tile-label";
-import { Card } from "@/components/ui/card/card";
+import { CallTile } from "@/components/reviews/call-tile";
 
 // The colour inside: big circles filled with a radial gradient that fades to
 // transparent, so where they overlap they melt into one blended mesh without
@@ -86,12 +85,7 @@ const VoiceOrb = ({
     });
 
     return (
-        <Card
-            className={cn(
-                "relative aspect-video items-center justify-center overflow-hidden bg-muted py-0",
-                className,
-            )}
-        >
+        <CallTile label={name} className={className}>
             <motion.svg
                 aria-hidden="true"
                 viewBox="0 0 100 100"
@@ -180,8 +174,7 @@ const VoiceOrb = ({
                     />
                 </g>
             </motion.svg>
-            <TileLabel>{name}</TileLabel>
-        </Card>
+        </CallTile>
     );
 };
 
