@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 
 import { ReviewOutcome } from "@/components/reviews/results/review-outcome";
 import { ErrorAlert } from "@/components/ui/error-alert";
+import { PageHeader } from "@/components/ui/page-header";
 import { reviewParamsSchema } from "@/lib/types/reviews";
 import { reviewFailureActions } from "@/lib/utils/reviews/review-failures";
 import { verifySession } from "@/services/auth/session";
@@ -36,9 +37,7 @@ const ReviewResultsPage = async ({
         <ReviewOutcome review={review.data.review} initial={results.data} />
     ) : (
         <div className="space-y-8">
-            <h1 className="text-4xl font-semibold tracking-tight text-balance">
-                Results.
-            </h1>
+            <PageHeader title="Results." />
             {failure && (
                 <ErrorAlert
                     title="This review couldn't be loaded"

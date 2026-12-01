@@ -5,6 +5,12 @@ import { CardContent } from "@/components/ui/card/card-content";
 import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
+import { Item } from "@/components/ui/item/item";
+import { ItemActions } from "@/components/ui/item/item-actions";
+import { ItemContent } from "@/components/ui/item/item-content";
+import { ItemDescription } from "@/components/ui/item/item-description";
+import { ItemGroup } from "@/components/ui/item/item-group";
+import { ItemTitle } from "@/components/ui/item/item-title";
 import type { FileReference } from "@/lib/types/reviews";
 import { fileName, folderPath } from "@/lib/utils/file-path";
 import { describeRange } from "@/lib/utils/viewer/line-range";
@@ -28,38 +34,42 @@ const FilesDiscussed = ({ files }: { files: FileReference[] }) => (
                     The reviewer didn&apos;t show any code.
                 </p>
             ) : (
-                <ul className="-mx-2 space-y-1">
+                <ItemGroup className="-mx-2 gap-1">
                     {files.map((file) => (
-                        <li key={file.html_url}>
-                            <a
+                        <div key={file.html_url} role="listitem">
+                            <Item
+                                size="xs"
                                 href={file.html_url}
                                 target="_blank"
                                 rel="noreferrer"
                                 title={file.path}
-                                className="flex items-start gap-2 rounded-md px-2 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                                <span className="min-w-0 flex-1">
-                                    <span className="block truncate font-mono">
+                                <ItemContent className="min-w-0">
+                                    <ItemTitle className="w-full truncate font-mono">
                                         {fileName(file.path)}
-                                    </span>
-                                    <span className="block truncate text-xs text-muted-foreground">
+                                    </ItemTitle>
+                                    <ItemDescription className="truncate text-xs">
                                         {folderPath(file.path) || "/"} ·{" "}
                                         {describeRange({
                                             start: file.start_line,
                                             end: file.end_line,
                                         })}
                                         {file.side === "before" && ", before"}
+                                    </ItemDescription>
+                                </ItemContent>
+                                <ItemActions>
+                                    <ArrowTopRightOnSquareIcon
+                                        aria-hidden="true"
+                                        className="size-4 text-muted-foreground"
+                                    />
+                                    <span className="sr-only">
+                                        (opens in a new tab)
                                     </span>
-                                </span>
-                                <ArrowTopRightOnSquareIcon
-                                    aria-hidden="true"
-                                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                                />
-                                <span className="sr-only">(opens GitHub)</span>
-                            </a>
-                        </li>
+                                </ItemActions>
+                            </Item>
+                        </div>
                     ))}
-                </ul>
+                </ItemGroup>
             )}
         </CardContent>
     </Card>

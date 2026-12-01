@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { ReviewRoom } from "@/components/reviews/room/review-room";
 import { ErrorAlert } from "@/components/ui/error-alert";
+import { PageHeader } from "@/components/ui/page-header";
 import {
     finalReviewStateSchema,
     reviewParamsSchema,
@@ -42,9 +43,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
         />
     ) : (
         <div className="space-y-8">
-            <h1 className="text-4xl font-semibold tracking-tight text-balance">
-                Review.
-            </h1>
+            <PageHeader title="Review." />
             <ErrorAlert
                 title="This review couldn't be loaded"
                 message={result.error.message}

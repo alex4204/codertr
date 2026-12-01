@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Field } from "@/components/ui/field/field";
 import { FieldDescription } from "@/components/ui/field/field-description";
+import { TextLink } from "@/components/ui/link/text-link";
 import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
 import type { ApiResponse } from "@/lib/types/api";
 import type {
@@ -44,14 +45,9 @@ const RepositoryPicker = ({
         );
 
     const addRepositories = list?.install_url && (
-        <a
-            href={list.install_url}
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-4"
-        >
+        <TextLink href={list.install_url} external>
             Choose which repositories CodeRTR can read
-        </a>
+        </TextLink>
     );
 
     if (!repository)
