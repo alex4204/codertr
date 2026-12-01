@@ -86,11 +86,21 @@ Prettier decides. Do not hand-format or fight it.
 | `src/hooks/`                | Client hooks.                                                                                                                                                                                                                 |
 
 - Files are kebab-case. Components are PascalCase, **one component per file**. A small helper component used only inside its file may stay there when a file of its own would be overkill.
+- **A component must earn its own file.** Create one only when it is:
+    - **reused** in more than one place;
+    - **a boundary**: the `"use client"` part of a server page, a component that reads data with `use()` inside `Suspense`, or the owner of a hook's state that its parent shouldn't re-render for;
+    - **large or independent enough** that keeping it in its parent would make the parent hard to read.
+
+    Otherwise keep the markup in its parent: a page's own sections belong in its `page.tsx`.
+
+- **No pass-through wrappers.** A component that only wraps one child in a `div`, or forwards its props to one child, is merged into its parent or its child.
+- **Shared page structure belongs in the route's `layout.tsx`** (or a route group's), not in a wrapper component each page renders.
+- Aim for page → feature component → library components. Go deeper only for one of the reasons above.
 - Component and hook files hold the component or hook and nothing else: no helper functions, constants or standalone types beside it. Those go in `lib/utils/` and `lib/types/`. Keep hooks to wiring state and effects; put the steps they run in `lib/utils/<area>/`.
 - Name things for what they are or do (`useViewer`, `viewerDocuments`), never for a mechanism (`useLoaded`).
 - A primitive made of several parts gets a subfolder with one file per part: `ui/panel/panel.tsx`, `ui/panel/panel-header.tsx`, `ui/panel/panel-title.tsx`. A single-file primitive stays flat: `ui/badge.tsx`. A primitive's own CVA variants, context and tightly coupled helpers live beside it (`ui/button/button-variants.ts`), not in `lib/utils/`.
 - Once a feature has more than one component, group them in a folder under `src/components/` named after the feature. A feature with a single component stays in the most fitting shared folder.
-- A feature that opens in a panel or modal has two components: the frame (`<Feature>Panel`: the panel, its header and title) and what goes inside it (`<Feature>PanelContent`), like a layout and its page.
+- A feature that opens in a panel or modal is one component unless part of it meets the rules above, for example content that loads with `use()` inside `Suspense`.
 - No `constants/` or `schemas/` folders: static options are helpers in `lib/utils/`, schemas live with their types.
 - Put new code where the table (or `PROJECT-CONTEXT.md`) says. If nothing fits, ask rather than creating a new top-level folder.
 
