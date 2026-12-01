@@ -49,9 +49,7 @@ None open.
 
 ## Web handoffs from the API
 
-- **Search every branch and open pull request.** The branch and pull request endpoints take an optional `?query=` that searches the whole repository and returns the 100 most relevant matches, best first. Send it, debounced, when the unfiltered list was `truncated`; with a query, `truncated` means a more specific search may help. A brand-new branch or pull request can take up to a minute to show in search. Ranking and limits are in the [repository picker contract](api/app/routes/github/AGENTS.md).
-- **Check a pasted link.** `GET /github/resolve?url=…` turns a repository or pull request link into `{repository, pull_request}`, using the same parsing and access rules as `POST /reviews`, so the "Any public repository" form can check a link as it is typed and then offer the same branch and pull request dropdowns. Do not parse GitHub links in the web. Handle `invalid_repo_url`, `invalid_pull_request_url`, `repo_not_found` and `pull_request_not_found`.
-- **Pull request state.** `PullRequestChoice` now has `state`: `open`, `closed` or `merged`. The list endpoint returns open ones only, but a resolved link can be any state and can be reviewed; label closed and merged ones.
+None open.
 
 ## Building the review room
 
