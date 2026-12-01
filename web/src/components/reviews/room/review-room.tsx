@@ -3,10 +3,13 @@
 import { cn } from "cn";
 import { useMemo, useState, useSyncExternalStore } from "react";
 
+import { ReviewOverview } from "@/components/reviews/review-overview";
 import { ReviewTranscript } from "@/components/reviews/review-transcript";
 import { CallControls } from "@/components/reviews/room/call-controls";
 import { UserTile } from "@/components/reviews/room/user-tile";
 import { VoiceOrb } from "@/components/reviews/voice-orb";
+import { Alert } from "@/components/ui/alert/alert";
+import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { ReviewViewer } from "@/components/viewer/review-viewer";
 import { useReviewCall } from "@/hooks/use-review-call";
 import { useViewer } from "@/hooks/use-viewer";
@@ -22,8 +25,9 @@ import {
 } from "@/lib/utils/reviews/room-layouts";
 import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 
-// The review room, laid out like a video call: the reviewer's orb and the
-// user's tile, the code viewer, captions and the control bar. It owns the
+// The review room, laid out like a video call: the review's overview card
+// with the call controls at the top, then the reviewer's orb and the user's
+// tile, the code viewer and captions. It owns the
 // viewer state, the review's reads and the call, so the viewer and the
 // reviewer's tools share them. Side by side puts the tiles beside the code,
 // code focus shrinks them above it, call focus hides the code; automatic
@@ -60,6 +64,34 @@ const ReviewRoom = ({
 
     return (
         <section aria-label="Review room" className="space-y-4">
+            <ReviewOverview
+                review={review}
+                canDelete={
+                    call.state.phase === "ready" ||
+                    call.state.phase === "failed"
+                }
+            >
+                <CallControls
+                    state={call.state}
+                    startable={review.state === "ready"}
+                    resultsHref={`/reviews/${review.id}/results`}
+                    captions={captions}
+                    layout={chosen}
+                    onStart={call.start}
+                    onToggleMute={call.toggleMute}
+                    onToggleCaptions={setCaptions}
+                    onLayout={(layout) => {
+                        setPicked(layout);
+                        storeLayout(layout);
+                    }}
+                    onEnd={call.end}
+                />
+            </ReviewOverview>
+            {call.state.message && (
+                <Alert variant="destructive">
+                    <AlertDescription>{call.state.message}</AlertDescription>
+                </Alert>
+            )}
             <div
                 className={cn(
                     "grid gap-4",
@@ -114,21 +146,6 @@ const ReviewRoom = ({
                     className="max-h-72"
                 />
             )}
-            <CallControls
-                state={call.state}
-                startable={review.state === "ready"}
-                resultsHref={`/reviews/${review.id}/results`}
-                captions={captions}
-                layout={chosen}
-                onStart={call.start}
-                onToggleMute={call.toggleMute}
-                onToggleCaptions={setCaptions}
-                onLayout={(layout) => {
-                    setPicked(layout);
-                    storeLayout(layout);
-                }}
-                onEnd={call.end}
-            />
         </section>
     );
 };

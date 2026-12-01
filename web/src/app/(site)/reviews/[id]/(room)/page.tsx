@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
-import { ReviewOverview } from "@/components/reviews/review-overview";
 import { ReviewRoom } from "@/components/reviews/room/review-room";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import {
@@ -42,13 +41,10 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
                 Review.
             </h1>
             {result.success ? (
-                <>
-                    <ReviewOverview review={result.data.review} />
-                    <ReviewRoom
-                        review={result.data.review}
-                        githubLogin={user?.github_login}
-                    />
-                </>
+                <ReviewRoom
+                    review={result.data.review}
+                    githubLogin={user?.github_login}
+                />
             ) : (
                 <ErrorAlert
                     title="This review couldn't be loaded"
