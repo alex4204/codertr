@@ -114,7 +114,8 @@ def create_healthy_app(
 
     app = FastAPI(title=config.app_name, version="0.1.0", lifespan=lifespan)
     app.state.healthy = True
+    app.state.settings = config
     register_exception_handlers(app)
     register_middleware(app, config)
-    app.include_router(create_api_router(config))
+    app.include_router(create_api_router())
     return app

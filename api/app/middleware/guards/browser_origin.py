@@ -1,0 +1,22 @@
+from fastapi import Request
+
+from app.dependencies import SettingsDependency
+from app.utils.errors import AppError
+
+
+async def require_browser_origin(request: Request, settings: SettingsDependency) -> None:
+    """Require a mutation to come from the web app's origin with its JSON request headers."""
+    if request.method in {"GET", "HEAD", "OPTIONS"}:
+        return
+    if (
+        request.headers.get("origin") not in settings.cors_origins
+        or request.headers.get("sec-fetch-site") == "cross-site"
+        # A custom header requires CORS preflight for browser cross-origin requests.
+        or request.headers.get("x-requested-with") != "codertr-web"
+    ):
+        raise AppError("untrusted_request", "Request origin is not allowed", 403)
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type and content_type != "application/json":
+        raise AppError("unsupported_content_type", "Use an application/json request", 415)
+    if not content_type and await request.body():
+        raise AppError("unsupported_content_type", "Use an application/json request", 415)

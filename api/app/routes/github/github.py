@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path
 
 from app.dependencies import RepositoryServiceDependency
-from app.middleware.sign_in import CurrentIdentity
+from app.middleware.guards.auth import CurrentIdentity
 from app.routes.github.github_dto import (
     BranchesResponse,
     PullRequestsResponse,

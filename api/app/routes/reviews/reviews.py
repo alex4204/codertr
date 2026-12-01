@@ -10,7 +10,7 @@ from app.dependencies import (
 )
 from app.integrations.elevenlabs.elevenlabs import REALTIME_WEBSOCKET_URL
 from app.integrations.github.github_models import Changes, Diff, Side, TreeListing
-from app.middleware.sign_in import CurrentIdentity
+from app.middleware.guards.auth import CurrentIdentity
 from app.routes.reviews.reviews_dto import (
     DeletedResponse,
     FileResponse,

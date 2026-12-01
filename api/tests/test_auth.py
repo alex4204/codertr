@@ -89,13 +89,10 @@ def test_configuration_requires_secure_production_cookies_and_valid_oauth_settin
         Settings(_env_file=None, cors_origins=["http://localhost:3000/path"])
 
 
-def test_openapi_documents_cookie_security_and_no_bearer_scheme():
+def test_openapi_lists_every_route_group_without_auth_schemes():
     with TestClient(create_app(Settings(_env_file=None))) as client:
         schema = client.get("/openapi.json").json()
-        schemes = schema["components"]["securitySchemes"]
-        assert schemes["Auth"] == {"type": "apiKey", "in": "cookie", "name": "__Host-session_id"}
-        assert schema["paths"]["/reviews/readiness"]["get"]["security"] == [{"Auth": []}]
-        assert not schema["paths"]["/health"]["get"].get("security")
+        assert "securitySchemes" not in schema.get("components", {})
         assert {path.split("/")[1] for path in schema["paths"]} == {
             "auth",
             "github",

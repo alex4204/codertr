@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, Response
 
 from app.config import Settings
 from app.dependencies import AuthServiceDependency
-from app.middleware.sign_in import AUTH_SECURITY_SCHEME, CurrentIdentity
+from app.middleware.guards.auth import CurrentIdentity
 from app.routes.auth.auth_dto import (
     GitHubCallback,
     GitHubStartResponse,
@@ -118,11 +118,7 @@ async def logout(
     return SuccessResponse(data=LogoutResponse())
 
 
-@router.post(
-    "/logout-all",
-    response_model=SuccessResponse[LogoutResponse],
-    openapi_extra={"security": [{AUTH_SECURITY_SCHEME: []}]},
-)
+@router.post("/logout-all", response_model=SuccessResponse[LogoutResponse])
 async def logout_all(
     service: AuthServiceDependency, identity: CurrentIdentity, response: Response
 ) -> SuccessResponse[LogoutResponse]:

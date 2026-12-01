@@ -29,6 +29,10 @@ def oauth_settings():
     )
 
 
+async def allow_any_origin() -> None:
+    return None
+
+
 @pytest.fixture(autouse=True)
 def authenticated_feature_tests(request):
     """Stub sign-in and the browser-origin guard, unless a module sets REAL_GUARDS = True."""
@@ -43,7 +47,7 @@ def authenticated_feature_tests(request):
                     UUID(int=1), "test-user", datetime.now(UTC), SecretStr("test-token")
                 ),
             ),
-            patch("app.routes.router.RequireBrowserOrigin", return_value=lambda: None),
+            patch("app.routes.router.require_browser_origin", allow_any_origin),
         ):
             yield
 
