@@ -29,7 +29,7 @@ import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 // with the call controls at the top, then the reviewer's orb and the user's
 // tile, the code viewer and captions. Side by side gives the tiles' column
 // the viewer's height: the live captions fill it under the tiles, or the
-// tiles share it when captions are off. Elsewhere captions go below. It owns the
+// tiles sit together in its middle when captions are off. Elsewhere captions go below. It owns the
 // viewer state, the review's reads and the call, so the viewer and the
 // reviewer's tools share them. Side by side puts the tiles beside the code,
 // code focus shrinks them above it, call focus hides the code; automatic
@@ -111,9 +111,7 @@ const ReviewRoom = ({
                         layout === "call" && "sm:grid-cols-2",
                         layout === "code" && "grid-cols-2 lg:w-96",
                         side && "grid-cols-2 lg:grid-cols-1",
-                        side &&
-                            !captions &&
-                            "lg:auto-rows-fr lg:content-stretch",
+                        side && !captions && "lg:content-center",
                     )}
                 >
                     <VoiceOrb
