@@ -1,16 +1,11 @@
 "use client";
 
-import { Suspense } from "react";
-
-import { BranchFields } from "@/components/reviews/branch-fields";
-import { PrivateCodeNotice } from "@/components/reviews/private-code-notice";
-import { PullRequestField } from "@/components/reviews/pull-request-field";
+import { RepositoryTargetFields } from "@/components/reviews/repository-target-fields";
 import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Field } from "@/components/ui/field/field";
 import { FieldDescription } from "@/components/ui/field/field-description";
 import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiResponse } from "@/lib/types/api";
 import type {
     GithubChoices,
@@ -20,13 +15,9 @@ import type {
 import type { ReviewMode } from "@/lib/types/reviews";
 import { repositoryOptions } from "@/lib/utils/github/github-options";
 
-// The user's own repositories (those the GitHub App can read) in dropdowns:
-// the repository, then for a branch or pull request review the branches or
-// open pull requests it has. Submits the same fields as typing them in. The
-// form holds the picked repository, so it survives switching review type.
-// A private repository's notice shows here for a whole-repository review, and
-// in the branch or pull request fields otherwise, so it never sits beside a
-// notice that the review type can't be used.
+// The user's own repositories (those the GitHub App can read) in a dropdown,
+// then what to review in the picked one. The form holds the picked
+// repository, so it survives switching review type.
 const RepositoryPicker = ({
     mode,
     repositories,
@@ -91,30 +82,11 @@ const RepositoryPicker = ({
                     Missing one? {addRepositories}
                 </FieldDescription>
             </Field>
-            {mode !== "pull_request" && (
-                <input
-                    type="hidden"
-                    name="repo_url"
-                    value={repository.html_url}
-                />
-            )}
-            <Suspense
-                key={`${mode}:${repository.full_name}`}
-                fallback={<Skeleton className="h-9 w-full" />}
-            >
-                {mode === "branch" && (
-                    <BranchFields choices={choices} repository={repository} />
-                )}
-                {mode === "pull_request" && (
-                    <PullRequestField
-                        choices={choices}
-                        repository={repository}
-                    />
-                )}
-            </Suspense>
-            {mode === "repo" && repository.private && (
-                <PrivateCodeNotice storesChanges={false} />
-            )}
+            <RepositoryTargetFields
+                mode={mode}
+                repository={repository}
+                choices={choices}
+            />
         </>
     );
 };
