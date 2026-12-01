@@ -36,6 +36,7 @@ const ChangesList = ({
             <ul>
                 {changes.map((change) => (
                     <li key={change.path}>
+                        {/* eslint-disable-next-line no-restricted-syntax -- rows until the viewer gets a React Aria list or tree component */}
                         <button
                             type="button"
                             aria-current={

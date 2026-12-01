@@ -96,7 +96,11 @@ Prettier decides. Do not hand-format or fight it.
 
 ## UI and styling
 
-- Build with the existing shadcn components. Add new ones with the shadcn CLI and style them to match; do not hand-roll a primitive that exists, and import shared controls rather than recreating buttons, inputs or dialogs in feature markup. Prefer the primitives (Card, Field, Alert, Empty…) for appearance and semantics, and use Tailwind for layout and necessary adjustments.
+- **Build every piece of UI from the component library** (`src/components/ui/`, the shadcn collection plus the project's own generic primitives). Feature code composes those components; it does not restyle raw HTML to look like one.
+    - Raw controls (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<label>`, `<table>`) and page headings (`<h1>`) belong only inside `src/components/ui/`. A lint rule enforces this. A hidden form input is allowed.
+    - If nothing in the library fits, first add the shadcn component with the CLI. If shadcn has none, add a generic primitive to `src/components/ui/` (no app logic), then use it. Never solve it inline in a feature.
+    - Tailwind in feature code is for layout (flex, grid, gap, spacing, width, responsive placement) and small adjustments to a component. A long class string giving a raw element colours, borders, hover and focus states means a component is missing.
+    - A real exception gets `// eslint-disable-next-line no-restricted-syntax -- <why>`. "It was quicker" is not a reason.
 - Colours, radius and fonts come from the theme tokens in the global stylesheet. **No hard-coded colours.** Every change must look right in both light and dark mode, and theme-dependent markup must not render before hydration.
 - Match the project's established look (described in `PROJECT-CONTEXT.md`). Do not introduce a new visual style.
 - **Animation is for navigation and transitions** (page changes, moving indicators). Do not add decorative animation. Respect `prefers-reduced-motion`.

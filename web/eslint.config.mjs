@@ -38,6 +38,53 @@ const projectRules = {
     },
 };
 
+// Arrow functions, and exports declared once at the end of the file.
+const codeStyleSyntax = [
+    {
+        selector: "FunctionDeclaration",
+        message: "Use an arrow function assigned to a const.",
+    },
+    {
+        // Class methods and constructors cannot be arrows, so they are allowed.
+        selector:
+            "FunctionExpression:not(MethodDefinition > FunctionExpression)",
+        message: "Use an arrow function.",
+    },
+    {
+        selector: "ExportNamedDeclaration[declaration!=null]",
+        message: "Declare first, then export at the end of the file.",
+    },
+    {
+        selector: "ExportDefaultDeclaration[declaration.type!='Identifier']",
+        message: "Declare the main value first, then export its identifier.",
+    },
+];
+
+// Outside src/components/ui/, raw controls and page headings are built from
+// the component library instead (see PROJECT-CONTEXT.md, Components). A
+// hidden form input is plain data, so it is allowed. A real exception gets an
+// eslint-disable-next-line comment saying why.
+const rawElement = (names, use) => ({
+    selector: `JSXOpeningElement[name.name=/^(${names})$/]`,
+    message: `Use ${use} from the component library instead of a raw element.`,
+});
+
+const componentLibrarySyntax = [
+    rawElement("a", "TextLink, LinkButton or Item (with href)"),
+    rawElement("button", "Button, Toggle or a menu or list item"),
+    {
+        selector:
+            "JSXOpeningElement[name.name='input']:not(:has(JSXAttribute[name.name='type'][value.value='hidden']))",
+        message:
+            "Use Input, Checkbox, RadioGroup or a field component instead of a raw input.",
+    },
+    rawElement("select", "Select"),
+    rawElement("textarea", "Textarea"),
+    rawElement("label", "Label or FieldLabel"),
+    rawElement("table", "Table"),
+    rawElement("h1", "PageHeader"),
+];
+
 const eslintConfig = defineConfig([
     ...nextVitals,
     ...nextTs,
@@ -47,30 +94,7 @@ const eslintConfig = defineConfig([
             // Arrow functions only.
             "func-style": ["error", "expression"],
             "prefer-arrow-callback": "error",
-            "no-restricted-syntax": [
-                "error",
-                {
-                    selector: "FunctionDeclaration",
-                    message: "Use an arrow function assigned to a const.",
-                },
-                {
-                    // Class methods and constructors cannot be arrows, so they are allowed.
-                    selector:
-                        "FunctionExpression:not(MethodDefinition > FunctionExpression)",
-                    message: "Use an arrow function.",
-                },
-                {
-                    selector: "ExportNamedDeclaration[declaration!=null]",
-                    message:
-                        "Declare first, then export at the end of the file.",
-                },
-                {
-                    selector:
-                        "ExportDefaultDeclaration[declaration.type!='Identifier']",
-                    message:
-                        "Declare the main value first, then export its identifier.",
-                },
-            ],
+            "no-restricted-syntax": ["error", ...codeStyleSyntax],
             // Exports live at the bottom of the file, in one place.
             "import/exports-last": "error",
             "import/group-exports": "error",
@@ -102,6 +126,17 @@ const eslintConfig = defineConfig([
                     "newlines-between": "always",
                     alphabetize: { order: "asc", caseInsensitive: true },
                 },
+            ],
+        },
+    },
+    {
+        files: ["src/**/*.tsx"],
+        ignores: ["src/components/ui/**"],
+        rules: {
+            "no-restricted-syntax": [
+                "error",
+                ...codeStyleSyntax,
+                ...componentLibrarySyntax,
             ],
         },
     },

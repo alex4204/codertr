@@ -43,6 +43,7 @@ const FileTreeFolder = ({
                 const isFolder = entry.type === "dir";
                 return (
                     <li key={entry.path}>
+                        {/* eslint-disable-next-line no-restricted-syntax -- rows until the viewer gets a React Aria tree component */}
                         <button
                             type="button"
                             aria-expanded={isFolder ? isOpen : undefined}

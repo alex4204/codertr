@@ -10,6 +10,7 @@ const SiteLayout = async ({ children }: LayoutProps<"/">) => {
 
     return (
         <div className="flex min-h-dvh flex-col">
+            {/* eslint-disable-next-line no-restricted-syntax -- a skip link must be a native in-page anchor so the browser moves focus */}
             <a
                 href="#main-content"
                 className="sr-only rounded-md bg-background px-4 py-2 focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50"

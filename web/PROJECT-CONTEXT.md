@@ -95,6 +95,22 @@ Theme tokens are in `src/app/globals.css` (neutral base colour, CSS variables). 
 - Import `cn` from the `cn` package.
 - Keep `hooks/use-mobile.ts`: the sidebar uses it. It must use a subscribed media-query snapshot, not state set inside an effect.
 - `Button` and `LinkButton` own their cursor behaviour (pointer when enabled, default when disabled, including React Aria disabled states).
+- Which component to use (see the UI rules in `CODING-STANDARDS.md`; `pnpm lint` flags raw controls and headings outside `ui/`):
+
+    | Need                                                  | Use                                                                                                                               |
+    | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+    | A page's heading (label, title, description, actions) | `PageHeader` (`ui/page-header.tsx`). Review pages wrap it in `ReviewHeader` through `ReviewPage`.                                 |
+    | A link inside text, a title link, a quiet nav link    | `TextLink` (`ui/link/`), variants `underline`, `subtle`, `muted`; `external` opens a new tab with an icon                         |
+    | A link that looks like a button                       | `LinkButton`                                                                                                                      |
+    | An action                                             | `Button` (variants include `ghost`, `outline`, `destructive`, `link`, `underline`), `Toggle` for on/off                           |
+    | A row in a list, linked or not                        | `Item` in an `ItemGroup` (each in a `role="listitem"` wrapper), with `ItemContent`, `ItemTitle`, `ItemDescription`, `ItemActions` |
+    | A set of related actions behind one button            | `DropdownMenu` with `DropdownMenuItem` (`variant="destructive"` for dangerous ones)                                               |
+    | A confirmation                                        | `AlertDialog`                                                                                                                     |
+    | A panel of content, an empty state, a message         | `Card`, `Empty`, `Alert`                                                                                                          |
+    | A form field                                          | `Field` with `FieldLabel`, `Input`, `Textarea`, `Select`                                                                          |
+
+    Known exceptions, marked with a lint comment: the skip link, the landing hero headline, the sign-in card's heading, and the viewer's file tree and changed-files rows (until a React Aria tree or list component replaces them).
+
 - Dropdowns use the React Aria `Select` (`ui/select/`), whose popover is styled like the rest of the app; `NativeSelect` opens the operating system's own list, which can't be styled. Long lists use `SearchableSelectField`, which adds a search box that filters as you type. A choice between a few options that should stand out uses `RadioGroup` with `RadioCard`.
 
 ## Tests

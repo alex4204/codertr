@@ -31,6 +31,7 @@ const GithubSignIn = ({ error }: { error?: string }) => {
         <Card className="text-center">
             <CardHeader>
                 <CardTitle>
+                    {/* eslint-disable-next-line no-restricted-syntax -- the sign-in card's title is the page's only heading */}
                     <h1 className="text-2xl font-semibold tracking-tight">
                         Sign in
                     </h1>
