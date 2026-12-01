@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { MicrophoneResources, MicrophoneStatus } from "@/lib/types/audio";
+import type { MicrophoneStatus } from "@/lib/types/audio";
+import {
+    microphoneFailure,
+    openMicrophoneTest,
+    type MicrophoneTest,
+} from "@/lib/utils/audio/microphone-test";
 
-// Local-only microphone test: it never starts a cloud call. It reads the
-// input level so the user can see their mic works, and always releases the
-// tracks when stopped, when the device disappears, and when the page unmounts.
+// The local microphone check's state: whether it is listening, its level,
+// and why it couldn't start. A newer start or a stop makes an earlier, still
+// opening test close itself; everything is released on unmount.
 const useMicrophoneCheck = () => {
     const [status, setStatus] = useState<MicrophoneStatus>("idle");
     const [level, setLevel] = useState(0);
-    const resources = useRef<MicrophoneResources | null>(null);
-    const requestId = useRef(0);
+    const test = useRef<MicrophoneTest | null>(null);
+    const attempt = useRef(0);
 
     const release = useCallback(() => {
-        requestId.current += 1;
-        const current = resources.current;
-        if (!current) return;
-        resources.current = null;
-        cancelAnimationFrame(current.frame.id);
-        current.stream.getTracks().forEach((track) => track.stop());
-        void current.context.close();
+        attempt.current += 1;
+        test.current?.close();
+        test.current = null;
         setLevel(0);
     }, []);
 
@@ -28,68 +29,25 @@ const useMicrophoneCheck = () => {
     }, [release]);
 
     const start = useCallback(async () => {
-        if (!navigator.mediaDevices?.getUserMedia) {
-            setStatus("unsupported");
-            return;
-        }
+        if (!navigator.mediaDevices?.getUserMedia)
+            return setStatus("unsupported");
         release();
-        const currentRequest = requestId.current;
+        const current = attempt.current;
         setStatus("requesting");
-
-        const stream = await navigator.mediaDevices
-            .getUserMedia({ audio: true })
-            .catch((error: unknown) => error);
-        if (currentRequest !== requestId.current) {
-            if (stream instanceof MediaStream)
-                stream.getTracks().forEach((track) => track.stop());
-            return;
-        }
-        if (!(stream instanceof MediaStream)) {
-            const name = stream instanceof DOMException ? stream.name : "";
-            setStatus(
-                name === "NotAllowedError" || name === "SecurityError"
-                    ? "denied"
-                    : name === "NotFoundError" ||
-                        name === "OverconstrainedError"
-                      ? "no-device"
-                      : "error",
-            );
-            return;
-        }
-
-        try {
-            const context = new AudioContext();
-            const frame = { id: 0 };
-            resources.current = { stream, context, frame };
-            const analyser = context.createAnalyser();
-            context.createMediaStreamSource(stream).connect(analyser);
-            const samples = new Uint8Array(analyser.fftSize);
-
-            const measure = () => {
-                analyser.getByteTimeDomainData(samples);
-                // Samples are centred on 128; root-mean-square gives a steady loudness.
-                const meanSquare =
-                    samples.reduce(
-                        (sum, value) => sum + ((value - 128) / 128) ** 2,
-                        0,
-                    ) / samples.length;
-                setLevel(
-                    Math.min(100, Math.round(Math.sqrt(meanSquare) * 300)),
-                );
-                frame.id = requestAnimationFrame(measure);
-            };
-            frame.id = requestAnimationFrame(measure);
-
-            stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+        const opened = await openMicrophoneTest({
+            onLevel: setLevel,
+            onLost: () => {
                 release();
                 setStatus("no-device");
-            });
-            setStatus("listening");
-        } catch {
-            stream.getTracks().forEach((track) => track.stop());
-            release();
-            setStatus("error");
+            },
+        }).catch(microphoneFailure);
+        if (typeof opened === "string") {
+            if (current === attempt.current) setStatus(opened);
+            return;
         }
+        if (current !== attempt.current) return opened.close();
+        test.current = opened;
+        setStatus("listening");
     }, [release]);
 
     useEffect(() => release, [release]);
