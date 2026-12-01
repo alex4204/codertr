@@ -90,7 +90,9 @@ async def delete_review(
 async def start(
     voice: VoiceServiceDependency, review_id: UUID, identity: CurrentIdentity
 ) -> SuccessResponse[StartResponse]:
-    review, credential = await voice.start_call(review_id, identity.user_id)
+    review, credential = await voice.start_call(
+        review_id, identity.user_id, token=identity.github_token
+    )
     return SuccessResponse(
         data=StartResponse(
             review=review,

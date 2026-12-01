@@ -693,8 +693,8 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                     == 1
                 )
                 starts = await asyncio.gather(
-                    voice(first_db).start_call(first.id, owner),
-                    voice(second_db).start_call(first.id, owner),
+                    voice(first_db).start_call(first.id, owner, token=token),
+                    voice(second_db).start_call(first.id, owner, token=token),
                     return_exceptions=True,
                 )
                 failures = [result for result in starts if isinstance(result, AppError)]
@@ -790,12 +790,16 @@ def test_reviewer_shows_code_before_describing_it(client):
     session = client.post(f"/reviews/{rid}/start", headers=ORIGIN).json()["data"]["realtime"][
         "session"
     ]
-    assert "Before you describe any code" in session["instructions"]
-    assert "without being asked" in session["instructions"]
+    instructions = session["instructions"]
+    assert "The user should never" in instructions
+    # The repository map lets the reviewer answer without exploring first.
+    assert "Top level: src/, binary.bin, and more" in instructions
+    assert "src/: new.py, old.py" in instructions
+    assert "- src/new.py (renamed, +1 -1)" in instructions
     tools = {tool["name"]: tool["description"] for tool in session["tools"]}
     for read in ("read_file", "read_diff"):
-        assert "the user sees nothing" in tools[read]
-    assert "before describing code" in tools["show_code"]
+        assert "show_code is how the user sees code" in tools[read]
+    assert "Prefer the repository map" in tools["search_code"]
 
 
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):

@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable
 from uuid import UUID
 
 from pydantic import SecretStr
@@ -14,9 +15,33 @@ from app.integrations.github.github_models import (
     Side,
     TreeListing,
 )
+from app.services.code.code_models import RepositoryOverview
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import FileReference, Highlight, PinnedCode
 from app.utils.errors import AppError
+
+# Root files that describe a project's stack, in the order to prefer them.
+MANIFESTS = (
+    "package.json",
+    "pyproject.toml",
+    "requirements.txt",
+    "Cargo.toml",
+    "go.mod",
+    "pom.xml",
+    "build.gradle",
+    "composer.json",
+    "Gemfile",
+)
+# Root folders that usually hold the source, listed one level deep in the overview.
+SOURCE_FOLDERS = ("src", "app", "lib")
+
+
+async def _optional[T](read: Awaitable[T]) -> T | None:
+    """The read's result, or None when GitHub or the review cannot serve it."""
+    try:
+        return await read
+    except AppError:
+        return None
 
 
 def _require_comparison(code: PinnedCode) -> Comparison:
@@ -81,6 +106,39 @@ class CodeService:
             raise AppError("path_not_found", "File is not in the pinned comparison", 404)
         await self._ensure_repositories_still_readable(code, token=token)
         return diff
+
+    async def overview(
+        self, review_id: UUID, owner: UUID, *, token: SecretStr
+    ) -> RepositoryOverview:
+        """The root listing, main source folders, changes, README and manifest, read together.
+        Each part is best effort, so one missing part never blocks the rest."""
+        root = await _optional(self.list_directory(review_id, owner, "", token=token))
+        kinds = {entry.path: entry.type for entry in root.entries} if root else {}
+        readme = next(
+            (p for p, kind in kinds.items() if kind == "file" and p.lower().startswith("readme")),
+            None,
+        )
+        manifest = next((p for p in MANIFESTS if kinds.get(p) == "file"), None)
+        folders = [p for p in SOURCE_FOLDERS if kinds.get(p) == "dir"]
+
+        async def read(path: str | None) -> File | None:
+            if path is None:
+                return None
+            return await _optional(self.read_file(review_id, owner, path, "head", token=token))
+
+        changes, readme_file, manifest_file, *listings = await asyncio.gather(
+            _optional(self.list_changes(review_id, owner, token=token)),
+            read(readme),
+            read(manifest),
+            *(_optional(self.list_directory(review_id, owner, p, token=token)) for p in folders),
+        )
+        return RepositoryOverview(
+            root=root,
+            folders={p: listing for p, listing in zip(folders, listings, strict=True) if listing},
+            changes=changes,
+            readme=readme_file,
+            manifest=manifest_file,
+        )
 
     async def link_lines(
         self, review_id: UUID, owner: UUID, highlight: Highlight, *, token: SecretStr

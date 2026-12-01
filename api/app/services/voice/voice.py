@@ -15,6 +15,7 @@ from app.integrations.elevenlabs.elevenlabs import (
 )
 from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 from app.services.code.code import CodeService
+from app.services.code.code_models import RepositoryOverview
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import (
     FINISHED_STATES,
@@ -33,6 +34,8 @@ from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
 
 CREDENTIAL_REQUEST_SECONDS = 10
+# How long the repository overview may take before the call starts without it.
+OVERVIEW_SECONDS = 6
 FINALISATION_GRACE = timedelta(seconds=30)
 MAX_HIGHLIGHTS = 100
 TRANSCRIPT = TypeAdapter(list[TranscriptTurn])
@@ -74,12 +77,18 @@ class VoiceService:
     def available(self) -> bool:
         return self._elevenlabs.ready
 
-    async def start_call(self, review_id: UUID, owner: UUID) -> tuple[Review, RealtimeCredential]:
-        """Reserve a call slot, issue a Realtime credential and hold the slot until it expires."""
+    async def start_call(
+        self, review_id: UUID, owner: UUID, *, token: SecretStr
+    ) -> tuple[Review, RealtimeCredential]:
+        """Reserve a call slot, issue a Realtime credential and hold the slot until it expires.
+
+        The repository overview is read first, since the slot's deadlines start when it is
+        reserved."""
+        overview = await self._read_overview(review_id, owner, token=token)
         review, connect_by, voice = await self._reserve_call_slot(review_id, owner)
         try:
             credential, connect_until = await self._request_voice_credential(
-                review, connect_by, voice
+                review, connect_by, voice, overview
             )
         except (AppError, asyncio.CancelledError):
             # Issuance might have succeeded upstream, so the slot stays held until its limit.
@@ -235,14 +244,28 @@ class VoiceService:
             ran = math.ceil((call.ended_at - call.started_at).total_seconds())
             usage.seconds = min(usage.seconds, ran)
 
+    async def _read_overview(
+        self, review_id: UUID, owner: UUID, *, token: SecretStr
+    ) -> RepositoryOverview | None:
+        """The repository overview for the reviewer, or None if GitHub is too slow to wait for."""
+        try:
+            async with asyncio.timeout(OVERVIEW_SECONDS):
+                return await self._code_service.overview(review_id, owner, token=token)
+        except TimeoutError:
+            return None
+
     async def _request_voice_credential(
-        self, review: Review, connect_by: datetime, voice: str
+        self,
+        review: Review,
+        connect_by: datetime,
+        voice: str,
+        overview: RepositoryOverview | None,
     ) -> tuple[RealtimeCredential, datetime]:
         """Issue a Realtime credential and return it with the time it stops working."""
         try:
             async with asyncio.timeout(CREDENTIAL_REQUEST_SECONDS):
                 credential = await self._elevenlabs.create_client_secret(
-                    voice_instructions(review), voice_tools(review), voice=voice
+                    voice_instructions(review, overview), voice_tools(review), voice=voice
                 )
         except TimeoutError:
             raise request_failed() from None
