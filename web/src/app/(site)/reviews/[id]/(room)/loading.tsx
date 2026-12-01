@@ -7,7 +7,7 @@ const Loading = () => (
     <div role="status" aria-busy="true" className="space-y-8">
         <span className="sr-only">Loading the review…</span>
         <ReviewHeaderSkeleton />
-        <Skeleton aria-hidden="true" className="h-[70dvh] min-h-96" />
+        <Skeleton aria-hidden="true" className="h-[78dvh] min-h-112" />
     </div>
 );
 

@@ -90,7 +90,7 @@ const ReviewRoom = ({
                 className={cn(
                     "grid gap-4",
                     side &&
-                        "lg:h-[70dvh] lg:min-h-96 lg:grid-cols-[minmax(16rem,20rem)_1fr]",
+                        "lg:h-[78dvh] lg:min-h-112 lg:grid-cols-[minmax(16rem,20rem)_1fr]",
                     side && "lg:grid-rows-[auto_minmax(0,1fr)]",
                 )}
             >
@@ -129,7 +129,7 @@ const ReviewRoom = ({
                 </div>
                 <div
                     className={cn(
-                        "h-[70dvh] min-h-96",
+                        "h-[78dvh] min-h-112",
                         layout === "call" && "hidden",
                         side && "lg:h-auto lg:min-h-0",
                         side && "lg:col-start-2 lg:row-span-2 lg:row-start-1",
