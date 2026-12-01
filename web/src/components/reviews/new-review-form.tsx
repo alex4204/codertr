@@ -22,6 +22,7 @@ import { TabsContent } from "@/components/ui/tabs/tabs-content";
 import { TabsList } from "@/components/ui/tabs/tabs-list";
 import { TabsTrigger } from "@/components/ui/tabs/tabs-trigger";
 import { useCountdown } from "@/hooks/use-countdown";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMicrophoneCheck } from "@/hooks/use-microphone-check";
 import type { ApiResponse } from "@/lib/types/api";
 import {
@@ -31,6 +32,7 @@ import {
 } from "@/lib/types/github";
 import { reviewModeSchema, type ReviewMode } from "@/lib/types/reviews";
 import { githubChoices } from "@/lib/utils/github/github-choices";
+import { linkCheckDelayMs } from "@/lib/utils/reviews/link-fields";
 import { reviewModes } from "@/lib/utils/reviews/review-modes";
 import { targetSources } from "@/lib/utils/reviews/target-sources";
 import { withCountdown } from "@/lib/utils/with-countdown";
@@ -39,8 +41,10 @@ import { withCountdown } from "@/lib/utils/with-countdown";
 // URL, check the microphone, then create the review and go to its room. One
 // panel serves every review type, so what was picked or typed carries over
 // when the type changes, and only the current type's fields are mounted, so
-// the form submits just those. Continue stays disabled while the type can't
-// be used on the picked repository. The microphone check is local only and
+// the form submits just those. A pasted link is checked once typing pauses,
+// then offers the same fields as a picked repository. Continue stays
+// disabled until there is a repository, and while the type can't be used
+// on it. The microphone check is local only and
 // never starts a call. The idempotency key comes from the page load, unless
 // the action had to replace it.
 const NewReviewForm = ({
@@ -66,6 +70,8 @@ const NewReviewForm = ({
             ? repositories.data.repos[0]?.full_name
             : undefined,
     );
+    const [publicUrl, setPublicUrl] = useState("");
+    const checkedUrl = useDebouncedValue(publicUrl.trim(), linkCheckDelayMs);
     const repository =
         source === "mine" && repositories.success
             ? repositories.data.repos.find(
@@ -143,7 +149,13 @@ const NewReviewForm = ({
                                     choices={choices}
                                 />
                             ) : (
-                                <PublicTargetFields mode={mode} />
+                                <PublicTargetFields
+                                    mode={mode}
+                                    url={publicUrl}
+                                    checkedUrl={checkedUrl}
+                                    onUrlChange={setPublicUrl}
+                                    choices={choices}
+                                />
                             )}
                         </TabsContent>
                     </Tabs>
@@ -169,9 +181,15 @@ const NewReviewForm = ({
                     >
                         <AvailableSubmitButton
                             mode={mode}
+                            source={source}
                             repository={repository}
+                            checkedUrl={checkedUrl}
                             choices={choices}
-                            isDisabled={!microphoneReady}
+                            isDisabled={
+                                !microphoneReady ||
+                                (source === "public" &&
+                                    publicUrl.trim() !== checkedUrl)
+                            }
                             isPending={isPending}
                             waitFor={waitFor}
                         />

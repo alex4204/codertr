@@ -1,64 +1,56 @@
-import { RepositoryUrlField } from "@/components/reviews/repository-url-field";
-import { Field } from "@/components/ui/field/field";
-import { FieldDescription } from "@/components/ui/field/field-description";
-import { FieldLabel } from "@/components/ui/field/field-label";
-import { Input } from "@/components/ui/input";
+"use client";
+
+import { Suspense } from "react";
+
+import { LinkField } from "@/components/reviews/link-field";
+import { LinkedTarget } from "@/components/reviews/linked-target";
+import { Spinner } from "@/components/ui/spinner";
+import type { GithubChoices } from "@/lib/types/github";
 import type { ReviewMode } from "@/lib/types/reviews";
 
-// Any public repository, branch or pull request, by URL and branch name.
-const PublicTargetFields = ({ mode }: { mode: ReviewMode }) =>
-    mode === "pull_request" ? (
-        <Field>
-            <FieldLabel htmlFor="pull_request_url">Pull request URL</FieldLabel>
-            <Input
-                id="pull_request_url"
-                name="pull_request_url"
-                type="url"
-                inputMode="url"
-                placeholder="https://github.com/owner/repo/pull/123"
-                maxLength={2048}
-                required
-            />
-        </Field>
-    ) : (
+// Any public repository (or a private one the app can read) by pasted link.
+// `url` is what is typed; `checkedUrl` follows it once typing pauses, and is
+// what gets checked, so the API isn't asked about every keystroke.
+const PublicTargetFields = ({
+    mode,
+    url,
+    checkedUrl,
+    onUrlChange,
+    choices,
+}: {
+    mode: ReviewMode;
+    url: string;
+    checkedUrl: string;
+    onUrlChange: (url: string) => void;
+    choices: GithubChoices;
+}) => {
+    const checking = (
+        <p
+            id="github_link-check"
+            role="status"
+            className="flex items-center gap-2 text-sm text-muted-foreground"
+        >
+            <Spinner aria-hidden="true" />
+            Checking the link…
+        </p>
+    );
+
+    return (
         <>
-            <RepositoryUrlField />
-            {mode === "branch" && (
-                <>
-                    <Field>
-                        <FieldLabel htmlFor="head_branch">
-                            Branch to review
-                        </FieldLabel>
-                        <Input
-                            id="head_branch"
-                            name="head_branch"
-                            placeholder="feature/new-login"
-                            maxLength={255}
-                            autoComplete="off"
-                            spellCheck={false}
-                            required
-                        />
-                    </Field>
-                    <Field>
-                        <FieldLabel htmlFor="base_branch">
-                            Compare with
-                        </FieldLabel>
-                        <Input
-                            id="base_branch"
-                            name="base_branch"
-                            placeholder="The default branch"
-                            maxLength={255}
-                            autoComplete="off"
-                            spellCheck={false}
-                        />
-                        <FieldDescription>
-                            Optional. Leave empty to compare with the
-                            repository’s default branch.
-                        </FieldDescription>
-                    </Field>
-                </>
+            <LinkField mode={mode} value={url} onChange={onUrlChange} />
+            {url.trim() !== checkedUrl ? (
+                url.trim() && checking
+            ) : (
+                <Suspense key={checkedUrl} fallback={checking}>
+                    <LinkedTarget
+                        mode={mode}
+                        url={checkedUrl}
+                        choices={choices}
+                    />
+                </Suspense>
             )}
         </>
     );
+};
 
 export { PublicTargetFields };
