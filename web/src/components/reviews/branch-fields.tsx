@@ -1,22 +1,28 @@
 "use client";
 
-import { use } from "react";
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
+import { use, useState } from "react";
 
 import { PrivateCodeNotice } from "@/components/reviews/private-code-notice";
 import { UnavailableModeNotice } from "@/components/reviews/unavailable-mode-notice";
 import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
+import { Button } from "@/components/ui/button/button";
 import { Field } from "@/components/ui/field/field";
 import { FieldDescription } from "@/components/ui/field/field-description";
 import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
 import { useUnavailableMode } from "@/hooks/use-unavailable-mode";
 import type { GithubChoices, RepositoryChoice } from "@/lib/types/github";
-import { branchOptions } from "@/lib/utils/github/github-options";
+import {
+    baseBranchOptions,
+    headBranchOptions,
+} from "@/lib/utils/github/github-options";
 
 // The branch to review and the one to compare with, searchable, from the
-// picked repository's branches. Suspends while they load. Leaving the
-// comparison empty sends no base, so the API uses the default branch. With
-// only the default branch there is nothing to review, so a notice saying why
+// picked repository's branches. Suspends while they load. The comparison
+// starts on the default branch and can always go back to it; neither list
+// offers the branch chosen in the other, and Reset puts both back. With only
+// the default branch there is nothing to review, so a notice saying why
 // replaces the fields and the private-repository notice.
 const BranchFields = ({
     choices,
@@ -27,6 +33,9 @@ const BranchFields = ({
 }) => {
     const listing = use(choices.branches(repository.full_name));
     const unavailable = useUnavailableMode("branch", repository, choices);
+    const defaultBranch = repository.default_branch;
+    const [head, setHead] = useState<string | null>(null);
+    const [base, setBase] = useState(defaultBranch);
     if (!listing.success)
         return (
             <Alert variant="destructive">
@@ -34,11 +43,7 @@ const BranchFields = ({
             </Alert>
         );
     if (unavailable) return <UnavailableModeNotice message={unavailable} />;
-    const options = branchOptions(
-        listing.data.branches
-            .map(({ name }) => name)
-            .filter((name) => name !== repository.default_branch),
-    );
+    const names = listing.data.branches.map(({ name }) => name);
 
     return (
         <>
@@ -48,7 +53,11 @@ const BranchFields = ({
                     name="head_branch"
                     placeholder="Choose a branch"
                     searchLabel="Search branches"
-                    options={options}
+                    options={headBranchOptions(names, defaultBranch, base)}
+                    selectedKey={head}
+                    onSelectionChange={(key) =>
+                        setHead(key === null ? null : String(key))
+                    }
                     isRequired
                 />
             </Field>
@@ -56,9 +65,12 @@ const BranchFields = ({
                 <SearchableSelectField
                     label="Compare with"
                     name="base_branch"
-                    placeholder={`${repository.default_branch} (the default branch)`}
                     searchLabel="Search branches"
-                    options={options}
+                    options={baseBranchOptions(names, defaultBranch, head)}
+                    selectedKey={base}
+                    onSelectionChange={(key) =>
+                        setBase(key ? String(key) : defaultBranch)
+                    }
                 />
                 {listing.data.truncated && (
                     <FieldDescription>
@@ -67,6 +79,18 @@ const BranchFields = ({
                     </FieldDescription>
                 )}
             </Field>
+            <Button
+                variant="outline"
+                size="sm"
+                isDisabled={head === null && base === defaultBranch}
+                onPress={() => {
+                    setHead(null);
+                    setBase(defaultBranch);
+                }}
+            >
+                <ArrowPathIcon aria-hidden="true" />
+                Reset branches
+            </Button>
             {repository.private && <PrivateCodeNotice storesChanges />}
         </>
     );

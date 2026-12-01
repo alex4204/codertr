@@ -3,6 +3,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { GET } from "@/app/api/github/repos/[owner]/[repo]/[list]/route";
 import { githubChoices } from "@/lib/utils/github/github-choices";
 import {
+    baseBranchOptions,
+    headBranchOptions,
+} from "@/lib/utils/github/github-options";
+import {
     noOpenPullRequests,
     onlyDefaultBranch,
 } from "@/lib/utils/github/mode-availability";
@@ -129,5 +133,33 @@ describe("review type availability", () => {
         expect(
             noOpenPullRequests({ pull_requests: [pull], truncated: false }),
         ).toBe(false);
+    });
+});
+
+describe("branch options", () => {
+    const names = ["main", "feature", "fix"];
+    const ids = (options: { id: unknown }[]) => options.map(({ id }) => id);
+
+    test("the branch to review is never the default or the comparison", () => {
+        expect(ids(headBranchOptions(names, "main", "main"))).toEqual([
+            "feature",
+            "fix",
+        ]);
+        expect(ids(headBranchOptions(names, "main", "fix"))).toEqual([
+            "feature",
+        ]);
+    });
+
+    test("the comparison always offers the default branch first", () => {
+        expect(ids(baseBranchOptions(names, "main", null))).toEqual([
+            "main",
+            "feature",
+            "fix",
+        ]);
+        expect(ids(baseBranchOptions(names, "main", "feature"))).toEqual([
+            "main",
+            "fix",
+        ]);
+        expect(ids(baseBranchOptions([], "main", null))).toEqual(["main"]);
     });
 });
