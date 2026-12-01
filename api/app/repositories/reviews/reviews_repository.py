@@ -13,7 +13,7 @@ from app.repositories.voice.voice_map import CallRecord
 ReviewWithCall = tuple[ReviewRecord, CallRecord | None]
 
 
-def owned_reviews(owner: UUID) -> Select[ReviewRecord, CallRecord]:
+def _owned_reviews(owner: UUID) -> Select[ReviewRecord, CallRecord]:
     """Resolved reviews of `owner`, each joined to its call when it has one."""
     return (
         select(ReviewRecord, CallRecord)
@@ -36,7 +36,7 @@ class ReviewRepository:
     async def list_owned(self, owner: UUID) -> list[ReviewWithCall]:
         """Return the owner's reviews and calls, newest first, without results."""
         rows = await self._session.execute(
-            owned_reviews(owner)
+            _owned_reviews(owner)
             .options(
                 load_only(
                     ReviewRecord.repo,
@@ -60,7 +60,7 @@ class ReviewRepository:
         self, review_id: UUID, owner: UUID, *, lock: bool = False
     ) -> ReviewWithCall | None:
         """Read a resolved review and its call. `lock` holds the review row until commit."""
-        statement = owned_reviews(owner).where(ReviewRecord.id == review_id)
+        statement = _owned_reviews(owner).where(ReviewRecord.id == review_id)
         if lock:
             statement = statement.with_for_update(of=ReviewRecord)
         row = (await self._session.execute(statement)).one_or_none()

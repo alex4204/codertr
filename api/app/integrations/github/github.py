@@ -120,7 +120,7 @@ def path_parts(path: str, *, root: bool = False) -> list[str]:
     return parts
 
 
-def blob_url(revision: Revision, path: str) -> str:
+def _blob_url(revision: Revision, path: str) -> str:
     return f"https://github.com/{revision.repo_full_name}/blob/{revision.commit_sha}/{quote(path)}"
 
 
@@ -531,7 +531,7 @@ class GitHub:
             language=PurePosixPath(path).suffix.removeprefix(".") or None,
             content=text,
             truncated=truncated,
-            html_url=blob_url(revision, path),
+            html_url=_blob_url(revision, path),
         )
 
     async def search(
@@ -553,7 +553,7 @@ class GitHub:
             SearchMatch(
                 path=item.path,
                 fragments=[match.fragment[:500] for match in item.text_matches[:3]],
-                html_url=blob_url(revision, item.path),
+                html_url=_blob_url(revision, item.path),
             )
             for item in result.items[:20]
             if item.repository.full_name.casefold() == repo.full_name.casefold()

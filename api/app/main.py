@@ -35,20 +35,20 @@ def create_app(
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("app").setLevel(logging.INFO)
     try:
-        return create_healthy_app(settings or get_settings(), transport=transport)
+        return _create_healthy_app(settings or get_settings(), transport=transport)
     except ValidationError as exc:
         # Settings validation can contain raw environment secrets in its input details.
         logger.error(
             "Application configuration invalid fields=%s",
             [error["loc"] for error in exc.errors(include_input=False)],
         )
-        return create_unhealthy_app()
+        return _create_unhealthy_app()
     except Exception:
         logger.exception("Application initialisation failed")
-        return create_unhealthy_app()
+        return _create_unhealthy_app()
 
 
-def create_unhealthy_app() -> FastAPI:
+def _create_unhealthy_app() -> FastAPI:
     """Expose only health and diagnostics when initialisation fails."""
     app = FastAPI(title="CodeRTR API (unhealthy)", version="0.1.0")
     app.state.healthy = False
@@ -57,7 +57,7 @@ def create_unhealthy_app() -> FastAPI:
     return app
 
 
-async def clean_up_periodically(services: AppServices, database: Database) -> None:
+async def _clean_up_periodically(services: AppServices, database: Database) -> None:
     """Delete expired sign-in data and abandoned review creations every 30 seconds."""
     while database.engine is not None:
         await asyncio.sleep(30)
@@ -68,7 +68,7 @@ async def clean_up_periodically(services: AppServices, database: Database) -> No
             logger.warning("Cleanup skipped: storage unavailable")
 
 
-def create_healthy_app(
+def _create_healthy_app(
     config: Settings, *, transport: httpx.AsyncBaseTransport | None = None
 ) -> FastAPI:
     """Build the full application after validating required configuration."""
@@ -103,7 +103,7 @@ def create_healthy_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[AppServices, None]:
         async with client:
-            cleanup = asyncio.create_task(clean_up_periodically(services, database))
+            cleanup = asyncio.create_task(_clean_up_periodically(services, database))
             try:
                 yield services
             finally:

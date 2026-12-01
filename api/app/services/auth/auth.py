@@ -32,7 +32,7 @@ def token_hash(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def invalid_attempt() -> AppError:
+def _invalid_attempt() -> AppError:
     return AppError("invalid_oauth_attempt", "GitHub sign-in is invalid or expired", 400)
 
 
@@ -40,14 +40,14 @@ def unauthenticated() -> AppError:
     return AppError("unauthenticated", "Authentication is required", 401)
 
 
-def decrypt(cipher: Fernet, ciphertext: bytes, error: AppError) -> str:
+def _decrypt(cipher: Fernet, ciphertext: bytes, error: AppError) -> str:
     try:
         return cipher.decrypt(ciphertext).decode()
     except InvalidToken:
         raise error from None
 
 
-def is_well_formed_token(value: str | None) -> TypeGuard[str]:
+def _is_well_formed_token(value: str | None) -> TypeGuard[str]:
     return (
         value is not None
         and len(value) == TOKEN_LENGTH
@@ -89,15 +89,15 @@ class AuthService:
     ) -> tuple[str, Identity]:
         """Finish GitHub sign-in. Returns the new session token and its identity."""
         cipher = self._require_cipher()
-        if not is_well_formed_token(nonce):
-            raise invalid_attempt()
+        if not _is_well_formed_token(nonce):
+            raise _invalid_attempt()
         async with self._transaction() as tx:
             attempt = await tx.auth.claim_oauth_attempt(token_hash(state), token_hash(nonce))
         if attempt is None:
-            raise invalid_attempt()
+            raise _invalid_attempt()
         if code is None:
             raise AppError("github_oauth_denied", "GitHub sign-in was cancelled", 400)
-        verifier = decrypt(cipher, attempt.pkce_verifier, invalid_attempt())
+        verifier = _decrypt(cipher, attempt.pkce_verifier, _invalid_attempt())
         requested_at = datetime.now(UTC)
         github_token = await self._oauth.exchange(code, verifier)
         profile = await self._oauth.user(github_token.access_token)
@@ -129,14 +129,14 @@ class AuthService:
         return raw_token, Identity(user.id, profile.login, expires_at, github_token.access_token)
 
     async def get_identity(self, raw_token: str | None) -> Identity:
-        if not is_well_formed_token(raw_token):
+        if not _is_well_formed_token(raw_token):
             raise unauthenticated()
         async with self._transaction() as tx:
             found = await tx.auth.find_active_session(token_hash(raw_token))
         if found is None:
             raise unauthenticated()
         session, user = found
-        github_token = decrypt(
+        github_token = _decrypt(
             self._require_cipher(), session.github_token_ciphertext, unauthenticated()
         )
         return Identity(user.id, user.github_login, session.expires_at, SecretStr(github_token))

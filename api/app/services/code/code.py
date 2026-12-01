@@ -19,25 +19,25 @@ from app.services.reviews.reviews_models import FileReference, Highlight, Pinned
 from app.utils.errors import AppError
 
 
-def require_comparison(code: PinnedCode) -> Comparison:
+def _require_comparison(code: PinnedCode) -> Comparison:
     if code.comparison is None:
         raise AppError("comparison_unavailable", "This review has no comparison", 409)
     return code.comparison
 
 
-def locate_file(code: PinnedCode, path: str, side: Side) -> tuple[Revision, str]:
+def _locate_file(code: PinnedCode, path: str, side: Side) -> tuple[Revision, str]:
     """Return the pinned revision for `side`, and the old path when the file was renamed."""
     path_parts(path)
     if side == "head":
         return code.target.head, path
     if code.target.merge_base is None:
         raise AppError("comparison_unavailable", "This review has no before revision", 409)
-    changes = require_comparison(code).files
+    changes = _require_comparison(code).files
     change = next((f.change for f in changes if f.change.path == path), None)
     return code.target.merge_base, (change.previous_path or path) if change else path
 
 
-def line_count(content: str) -> int:
+def _line_count(content: str) -> int:
     return content.count("\n") + int(bool(content) and not content.endswith("\n"))
 
 
@@ -64,19 +64,19 @@ class CodeService:
         self, review_id: UUID, owner: UUID, path: str, side: Side, *, token: SecretStr
     ) -> File:
         code = await self._review_service.get_pinned_code(review_id, owner)
-        revision, pinned_path = locate_file(code, path, side)
+        revision, pinned_path = _locate_file(code, path, side)
         return await self._github.file(revision, pinned_path, token=token)
 
     async def list_changes(self, review_id: UUID, owner: UUID, *, token: SecretStr) -> Changes:
         code = await self._review_service.get_pinned_code(review_id, owner)
-        comparison = require_comparison(code)
+        comparison = _require_comparison(code)
         await self._ensure_repositories_still_readable(code, token=token)
         return Changes(changes=[f.change for f in comparison.files], truncated=comparison.truncated)
 
     async def read_diff(self, review_id: UUID, owner: UUID, path: str, *, token: SecretStr) -> Diff:
         code = await self._review_service.get_pinned_code(review_id, owner)
         path_parts(path)
-        diff = next((f for f in require_comparison(code).files if f.change.path == path), None)
+        diff = next((f for f in _require_comparison(code).files if f.change.path == path), None)
         if diff is None:
             raise AppError("path_not_found", "File is not in the pinned comparison", 404)
         await self._ensure_repositories_still_readable(code, token=token)
@@ -87,10 +87,10 @@ class CodeService:
     ) -> FileReference:
         """Check a highlighted line range against the pinned file and link to it on GitHub."""
         code = await self._review_service.get_pinned_code(review_id, owner)
-        revision, path = locate_file(code, highlight.path, highlight.side)
+        revision, path = _locate_file(code, highlight.path, highlight.side)
         file = await self._github.file(revision, path, token=token)
         start, end = highlight.start_line, highlight.end_line
-        if start > end or end > line_count(file.content):
+        if start > end or end > _line_count(file.content):
             raise AppError("invalid_line_range", "Line range is outside the displayed file", 422)
         anchor = f"#L{start}" if start == end else f"#L{start}-L{end}"
         return FileReference(

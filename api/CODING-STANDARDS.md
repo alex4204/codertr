@@ -30,6 +30,7 @@ Prefer straightforward, cohesive modules and explicit dependencies. Do not copy 
 ## Python fundamentals
 
 - Use descriptive `snake_case` names, `PascalCase` classes, explicit imports, and type annotations on function boundaries.
+- Prefix a function, method or attribute with `_` only when it is private: used inside its own class or module and not meant for anyone else. Leave it unprefixed when other modules use it or are meant to, such as model mappers like `to_review`. Constants stay unprefixed `UPPER_CASE`. Never use another module's `_` names.
 - Prefer small functions, composition, standard-library tools, and explicit dependencies.
 - Use Pydantic for external data validation and settings. Keep internal data structures simple.
 - Never use mutable default arguments. Use context managers for owned resources.

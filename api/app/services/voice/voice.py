@@ -36,11 +36,11 @@ MAX_HIGHLIGHTS = 100
 TRANSCRIPT = TypeAdapter(list[TranscriptTurn])
 
 
-def now() -> datetime:
+def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def already_ended() -> AppError:
+def _already_ended() -> AppError:
     return AppError("review_ended", "Review has already ended", 409)
 
 
@@ -83,7 +83,7 @@ class VoiceService:
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             call = await self._require_call(tx, review)
             if review.state in FINISHED_STATES:
-                raise already_ended()
+                raise _already_ended()
             call.connect_until = connect_until
             self._set_call_deadlines(call, connect_until)
         return await self._review_service.get_review(review_id, owner), credential
@@ -95,9 +95,9 @@ class VoiceService:
             if review.state == "active":
                 return review
             if review.state in FINISHED_STATES:
-                raise already_ended()
+                raise _already_ended()
             call = await self._require_call(tx, review)
-            if call.connect_until <= now():
+            if call.connect_until <= _now():
                 raise AppError(
                     "connection_window_closed", "The call was not connected in time", 409
                 )
@@ -114,7 +114,7 @@ class VoiceService:
             if call.state == "active":
                 call.slot_until = None
             call.state = result.outcome
-            call.ended_at = now()
+            call.ended_at = _now()
             call.transcript = [turn.model_dump(mode="json") for turn in result.transcript]
             call.summary = result.summary.model_dump(mode="json") if result.summary else None
         return await self._review_service.get_review(review_id, owner)
@@ -130,7 +130,7 @@ class VoiceService:
             if reference in (to_file_reference(record) for record in saved):
                 return reference
             if review.state in FINISHED_STATES:
-                raise already_ended()
+                raise _already_ended()
             if len(saved) >= MAX_HIGHLIGHTS:
                 raise AppError("highlight_limit_reached", "Review highlight limit reached", 409)
             tx.voice.add_reference(
@@ -175,7 +175,7 @@ class VoiceService:
                 raise AppError(
                     "capacity_exceeded", "All review call slots are in use", 429, retry_after=60
                 )
-            started_at = now()
+            started_at = _now()
             connect_by = started_at + timedelta(
                 seconds=CREDENTIAL_REQUEST_SECONDS + CLIENT_SECRET_TTL_SECONDS
             )
@@ -202,7 +202,7 @@ class VoiceService:
             raise request_failed() from None
         with suppress(ValueError, OverflowError, OSError):
             expiry = datetime.fromtimestamp(credential.expires_at, UTC)
-            if now() < expiry <= connect_by:
+            if _now() < expiry <= connect_by:
                 return credential, expiry
         raise request_failed()
 
@@ -212,7 +212,7 @@ class VoiceService:
             call = await tx.voice.find_call(review_id)
             if call is not None and review.state not in FINISHED_STATES:
                 call.state = "failed"
-                call.ended_at = now()
+                call.ended_at = _now()
 
     async def _require_call(self, tx: Transaction, review: Review) -> CallRecord:
         call = await tx.voice.find_call(review.id)
