@@ -49,6 +49,16 @@ None open.
 
 ## Web handoffs from the API
 
+- **Show what the reviewer is doing during lookups.** In real calls the reviewer goes quiet for several seconds while its tools run, and the user can't tell whether it is working or stuck. The browser runs every tool, so it knows exactly what is happening. While a tool call is in flight, show a short status in the room near the captions, cleared when the result is sent back:
+  - `list_files`: "Looking through `src/`…" (or "the repository" for the root)
+  - `read_file`: "Reading `src/lib/content.ts`…"
+  - `search_code`: "Searching for “tailwind”…"
+  - `list_changes`: "Checking the changes…"; `read_diff`: "Reading the changes to `path`…"
+  - `show_code`: nothing extra; the viewer opening is the feedback.
+
+  Show the latest call when several run back to back, and keep it to one quiet line, not a toast. A failed call can clear silently, since the reviewer explains errors in speech.
+
+- **Check that the reviewer always continues after a tool.** In one call it said "Let me show you the key parts" and then went silent until the user spoke. Either the lookup was still running (which the status above will make visible) or no reply was requested after the tool's result was sent. After sending each `function_call_output`, make sure a `response.create` follows, including when several tool calls finish in one turn, and log the tool name and duration in development so slow lookups are easy to spot.
 - **Content-Security-Policy.** Pages show untrusted repository code, pull request titles and transcripts, so add a CSP before the site goes public. It limits what injected script could load or contact if escaping ever fails. Set it per request in `src/proxy.ts` with a fresh nonce, following the Next.js CSP guide, so Next.js's own inline scripts carry the nonce. Roughly:
   - `default-src 'self'`
   - `script-src 'self' 'nonce-<n>' 'strict-dynamic'`, plus `'unsafe-eval'` in development only, which React needs there
