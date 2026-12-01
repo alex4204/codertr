@@ -18,7 +18,6 @@ vi.mock("next/navigation", () => ({
 const revalidatePath = vi.hoisted(() => vi.fn());
 vi.mock("next/cache", () => ({ revalidatePath }));
 
-const idempotencyKey = "123e4567-e89b-42d3-a456-426614174000";
 const reviewId = "7d1f3c52-8a4e-4b9a-9f0e-2c6d5b8a1e33";
 const sha = "a".repeat(40);
 
@@ -78,18 +77,15 @@ describe("createReviewFormSchema", () => {
         expect(
             createReviewFormSchema.safeParse({
                 mode: "repo",
-                idempotency_key: idempotencyKey,
                 repo_url: " https://github.com/acme/api ",
             }).data,
         ).toEqual({
             mode: "repo",
-            idempotency_key: idempotencyKey,
             repo_url: "https://github.com/acme/api",
         });
         expect(
             createReviewFormSchema.safeParse({
                 mode: "pull_request",
-                idempotency_key: idempotencyKey,
                 pull_request_url: "https://github.com/acme/api/pull/42",
             }).success,
         ).toBe(true);
@@ -98,7 +94,6 @@ describe("createReviewFormSchema", () => {
     test("leaves an empty base branch out, so the API uses the default", () => {
         const parsed = createReviewFormSchema.safeParse({
             mode: "branch",
-            idempotency_key: idempotencyKey,
             repo_url: "https://github.com/acme/api",
             head_branch: "feature/login",
             base_branch: "  ",
@@ -116,7 +111,6 @@ describe("createReviewFormSchema", () => {
         expect(
             createReviewFormSchema.safeParse({
                 mode: "branch",
-                idempotency_key: idempotencyKey,
                 repo_url: "https://github.com/acme/api",
                 head_branch: "",
             }).success,
@@ -124,21 +118,19 @@ describe("createReviewFormSchema", () => {
         expect(
             createReviewFormSchema.safeParse({
                 mode: "commit",
-                idempotency_key: idempotencyKey,
             }).success,
         ).toBe(false);
     });
 });
 
 describe("createReviewAction", () => {
-    test("creates the review with its idempotency key and opens it", async () => {
+    test("creates the review and opens it", async () => {
         const fetch = respondWith(envelope({ review: review({}) }, 201));
         await expect(
             createReviewAction(
                 null,
                 form({
                     mode: "repo",
-                    idempotency_key: idempotencyKey,
                     repo_url: "https://github.com/acme/api",
                 }),
             ),
@@ -150,9 +142,7 @@ describe("createReviewAction", () => {
             mode: "repo",
             repo_url: "https://github.com/acme/api",
         });
-        expect(new Headers(init.headers).get("Idempotency-Key")).toBe(
-            idempotencyKey,
-        );
+        expect(new Headers(init.headers).has("Idempotency-Key")).toBe(false);
     });
 
     test("shows the API's message when the target can't be reviewed", async () => {
@@ -164,7 +154,6 @@ describe("createReviewAction", () => {
                 null,
                 form({
                     mode: "repo",
-                    idempotency_key: idempotencyKey,
                     repo_url: "https://github.com/acme/private",
                 }),
             ),
@@ -174,68 +163,8 @@ describe("createReviewAction", () => {
         });
     });
 
-    // Answers in order, one per call.
-    const respondInTurn = (...responses: Response[]) => {
-        const fetch = vi.fn(() =>
-            Promise.resolve(responses.shift() ?? envelope({})),
-        );
-        vi.stubGlobal("fetch", fetch);
-        return fetch;
-    };
-
-    const keyOf = (call: unknown) =>
-        new Headers((call as [URL, RequestInit])[1].headers).get(
-            "Idempotency-Key",
-        );
-
     const repoForm = () =>
-        form({
-            mode: "repo",
-            idempotency_key: idempotencyKey,
-            repo_url: "https://github.com/acme/api",
-        });
-
-    test("uses a new key when the form's key was used for another target", async () => {
-        const fetch = respondInTurn(
-            failed("idempotency_conflict", "Key already used", 409),
-            envelope({ review: review({}) }, 201),
-        );
-        await expect(createReviewAction(null, repoForm())).rejects.toThrow(
-            `redirect:/reviews/${reviewId}`,
-        );
-        expect(keyOf(fetch.mock.calls[0])).toBe(idempotencyKey);
-        expect(keyOf(fetch.mock.calls[1])).not.toBe(idempotencyKey);
-    });
-
-    test("hands the new key back when the retry fails too", async () => {
-        respondInTurn(
-            failed("idempotency_conflict", "Key already used", 409),
-            failed("repo_not_found", "That repository wasn't found", 404),
-        );
-        const state = await createReviewAction(null, repoForm());
-        expect(state?.message).toBe("That repository wasn't found");
-        expect(state?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
-        expect(state?.idempotencyKey).not.toBe(idempotencyKey);
-    });
-
-    test("waits for an overlapping creation and retries with the same key", async () => {
-        vi.useFakeTimers({ toFake: ["setTimeout"] });
-        const creating = failed("review_creating", "Still creating", 409);
-        creating.headers.set("Retry-After", "1");
-        const fetch = respondInTurn(
-            creating,
-            envelope({ review: review({}) }, 201),
-        );
-        const result = createReviewAction(null, repoForm());
-        const settled = expect(result).rejects.toThrow(
-            `redirect:/reviews/${reviewId}`,
-        );
-        await vi.advanceTimersByTimeAsync(1000);
-        await settled;
-        vi.useRealTimers();
-        expect(fetch).toHaveBeenCalledTimes(2);
-        expect(keyOf(fetch.mock.calls[1])).toBe(idempotencyKey);
-    });
+        form({ mode: "repo", repo_url: "https://github.com/acme/api" });
 
     test("passes on how long to wait when GitHub is rate limited", async () => {
         const busy = failed("github_rate_limited", "GitHub is busy", 429);
@@ -247,24 +176,11 @@ describe("createReviewAction", () => {
         });
     });
 
-    test("keeps the key when GitHub took too long, so a resubmit is safe", async () => {
-        respondWith(
-            failed(
-                "review_creation_timed_out",
-                "GitHub took too long. Submit again.",
-                409,
-            ),
-        );
-        await expect(createReviewAction(null, repoForm())).resolves.toEqual({
-            message: "GitHub took too long. Submit again.",
-        });
-    });
-
     test("never calls the API for an invalid form", async () => {
         const fetch = respondWith(envelope({}));
         const state = await createReviewAction(
             null,
-            form({ mode: "pull_request", idempotency_key: idempotencyKey }),
+            form({ mode: "pull_request" }),
         );
         expect(state?.message).toBeTruthy();
         expect(fetch).not.toHaveBeenCalled();

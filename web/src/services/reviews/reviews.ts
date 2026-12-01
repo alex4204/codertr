@@ -15,11 +15,12 @@ import { apiFetch } from "@/services/api/api";
 const listReviews = () =>
     apiFetch<{ reviews: Review[] }>("/reviews", { cache: "no-store" });
 
-const createReview = (idempotencyKey: string, input: CreateReviewInput) =>
+// Each request creates a new review, so the form disables its submit button
+// while one is pending.
+const createReview = (input: CreateReviewInput) =>
     apiFetch<{ review: Review }>("/reviews", {
         method: "POST",
         json: input,
-        headers: { "Idempotency-Key": idempotencyKey },
         cache: "no-store",
     });
 

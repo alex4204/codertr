@@ -44,14 +44,11 @@ import { withCountdown } from "@/lib/utils/with-countdown";
 // the form submits just those. A pasted link is checked once typing pauses,
 // then offers the same fields as a picked repository. Continue stays
 // disabled until there is a repository, and while the type can't be used
-// on it. The microphone check is local only and
-// never starts a call. The idempotency key comes from the page load, unless
-// the action had to replace it.
+// on it, and while the review is being created. The microphone check is local
+// only and never starts a call.
 const NewReviewForm = ({
-    idempotencyKey,
     repositories,
 }: {
-    idempotencyKey: string;
     repositories: ApiResponse<RepositoryList>;
 }) => {
     const [state, formAction, isPending] = useActionState(
@@ -97,11 +94,6 @@ const NewReviewForm = ({
             </CardHeader>
             <CardContent>
                 <form action={formAction} className="space-y-6">
-                    <input
-                        type="hidden"
-                        name="idempotency_key"
-                        value={state?.idempotencyKey ?? idempotencyKey}
-                    />
                     <input type="hidden" name="mode" value={mode} />
                     <RadioGroup
                         aria-label="Review from"

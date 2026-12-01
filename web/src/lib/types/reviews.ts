@@ -216,18 +216,16 @@ const repoUrlField = z
     .min(1, "Enter a GitHub repository URL.")
     .max(2048, "That URL is too long.");
 
-// The new-review form: one variant per mode, matching the API's request body,
-// plus the idempotency key for this attempt. The API owns every rule about
-// URLs, branches and pull requests; this only checks that the fields exist.
+// The new-review form: one variant per mode, matching the API's request body.
+// The API owns every rule about URLs, branches and pull requests; this only
+// checks that the fields exist.
 const createReviewFormSchema = z.discriminatedUnion("mode", [
     z.object({
         mode: z.literal("repo"),
-        idempotency_key: z.uuid(),
         repo_url: repoUrlField,
     }),
     z.object({
         mode: z.literal("branch"),
-        idempotency_key: z.uuid(),
         repo_url: repoUrlField,
         head_branch: z
             .string()
@@ -238,7 +236,6 @@ const createReviewFormSchema = z.discriminatedUnion("mode", [
     }),
     z.object({
         mode: z.literal("pull_request"),
-        idempotency_key: z.uuid(),
         pull_request_url: z
             .string()
             .trim()
@@ -269,19 +266,11 @@ type FileDiff = z.infer<typeof fileDiffSchema>;
 type Highlight = z.infer<typeof highlightSchema>;
 type ReviewStart = z.infer<typeof reviewStartSchema>;
 type ReviewEnd = z.infer<typeof reviewEndSchema>;
-type CreateReviewInput = DistributiveOmit<
-    z.output<typeof createReviewFormSchema>,
-    "idempotency_key"
->;
+type CreateReviewInput = z.output<typeof createReviewFormSchema>;
 
 // The browser's calls to one review's endpoints, and its cached code reads.
 type ReviewClient = ReturnType<typeof reviewClient>;
 type ReviewReads = ReturnType<typeof reviewReads>;
-
-// Omit that keeps each variant of a union separate.
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
-    ? Omit<T, K>
-    : never;
 
 export {
     reviewModeSchema,

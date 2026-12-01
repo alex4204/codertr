@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import type { Metadata } from "next";
 
 import { NewReviewForm } from "@/components/reviews/new-review-form";
@@ -14,13 +12,7 @@ const NewReviewPage = async () => {
     await verifySession();
     const repositories = await listRepositories();
 
-    // One key per page load, so a double submit reuses the same review.
-    return (
-        <NewReviewForm
-            idempotencyKey={randomUUID()}
-            repositories={repositories}
-        />
-    );
+    return <NewReviewForm repositories={repositories} />;
 };
 
 export default NewReviewPage;
