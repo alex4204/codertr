@@ -1,7 +1,5 @@
 "use client";
 
-import { ArrowRightStartOnRectangleIcon } from "@heroicons/react/24/outline";
-
 import { signOutAction } from "@/app/(auth)/actions";
 import { Avatar } from "@/components/ui/avatar/avatar";
 import { AvatarFallback } from "@/components/ui/avatar/avatar-fallback";
@@ -20,7 +18,7 @@ import {
 } from "@/lib/utils/github/github-avatar";
 
 // Sign-in link, or the signed-in user's GitHub avatar (initials until it
-// loads) opening a menu: who is signed in, which isn't selectable, then Sign
+// loads) opening a menu: who is signed in, which isn't selectable, then Log
 // out. The session is read on the server (the site layout passes the
 // username), so the right control is there on first paint instead of
 // popping in once the client has checked.
@@ -53,9 +51,11 @@ const AccountButton = ({ githubLogin }: { githubLogin?: string }) =>
                     </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onAction={() => signOutAction()}>
-                    <ArrowRightStartOnRectangleIcon aria-hidden="true" />
-                    Sign out
+                <DropdownMenuItem
+                    variant="destructive"
+                    onAction={() => signOutAction()}
+                >
+                    Log out
                 </DropdownMenuItem>
             </DropdownMenu>
         </DropdownMenuTrigger>
