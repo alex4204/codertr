@@ -3,6 +3,7 @@
 import { CodeBracketIcon } from "@heroicons/react/24/outline";
 import { Suspense } from "react";
 
+import { Button } from "@/components/ui/button/button";
 import { Empty } from "@/components/ui/empty/empty";
 import { EmptyDescription } from "@/components/ui/empty/empty-description";
 import { EmptyHeader } from "@/components/ui/empty/empty-header";
@@ -11,17 +12,17 @@ import { EmptyTitle } from "@/components/ui/empty/empty-title";
 import { DiffDocument } from "@/components/viewer/diff-document";
 import { DocumentLoading } from "@/components/viewer/document-loading";
 import { FileDocument } from "@/components/viewer/file-document";
-import { SelectionBar } from "@/components/viewer/selection-bar";
 import { ViewerSidebar } from "@/components/viewer/viewer-sidebar";
 import { ViewerTabs } from "@/components/viewer/viewer-tabs";
 import type { ReviewMode } from "@/lib/types/reviews";
 import type { Viewer, ViewerDocuments } from "@/lib/types/viewer";
-import { documentKey } from "@/lib/utils/viewer/line-range";
+import { describeRange, documentKey } from "@/lib/utils/viewer/line-range";
 
 // The code viewer: the repository's files (and, for a branch or pull request,
 // its changed files) beside tabs of open files and diffs. The user and the
 // reviewer's tools drive the same `viewer` state, so whatever the reviewer
-// shows opens here.
+// shows opens here. The user's selected lines, which the reviewer is told
+// about during a call, show in a bar under the code with a way to clear them.
 const ReviewViewer = ({
     mode,
     viewer,
@@ -123,10 +124,24 @@ const ReviewViewer = ({
                     </Empty>
                 )}
                 {state.selection && (
-                    <SelectionBar
-                        selection={state.selection}
-                        onClear={() => select(null)}
-                    />
+                    <div
+                        role="status"
+                        className="flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2 text-sm"
+                    >
+                        <span className="min-w-0 truncate">
+                            Selected {describeRange(state.selection.range)} of{" "}
+                            {state.selection.path}
+                            {state.selection.side === "before" &&
+                                " (before the changes)"}
+                        </span>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onPress={() => select(null)}
+                        >
+                            Clear
+                        </Button>
+                    </div>
                 )}
             </div>
         </section>

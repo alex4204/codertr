@@ -1,6 +1,7 @@
 import { CodeBracketSquareIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { ChevronRightIcon } from "@heroicons/react/24/outline";
 
-import { ReviewListItem } from "@/components/reviews/review-list-item";
+import { Badge } from "@/components/ui/badge/badge";
 import { LinkButton } from "@/components/ui/button/link-button";
 import { Empty } from "@/components/ui/empty/empty";
 import { EmptyContent } from "@/components/ui/empty/empty-content";
@@ -8,11 +9,24 @@ import { EmptyDescription } from "@/components/ui/empty/empty-description";
 import { EmptyHeader } from "@/components/ui/empty/empty-header";
 import { EmptyMedia } from "@/components/ui/empty/empty-media";
 import { EmptyTitle } from "@/components/ui/empty/empty-title";
+import { Item } from "@/components/ui/item/item";
+import { ItemActions } from "@/components/ui/item/item-actions";
+import { ItemContent } from "@/components/ui/item/item-content";
+import { ItemDescription } from "@/components/ui/item/item-description";
 import { ItemGroup } from "@/components/ui/item/item-group";
+import { ItemTitle } from "@/components/ui/item/item-title";
 import type { Review } from "@/lib/types/reviews";
+import {
+    describeTarget,
+    formatReviewDate,
+    reviewStateLabels,
+} from "@/lib/utils/reviews/describe-review";
+import { reviewHref } from "@/lib/utils/reviews/review-href";
 
 // The signed-in user's reviews, newest first as the API returns them, or an
-// empty state that points at the first one.
+// empty state that points at the first one. Each row shows what was reviewed,
+// when, and its state, and links to the review: its room, or its results
+// once it has ended.
 const ReviewList = ({ reviews }: { reviews: Review[] }) =>
     reviews.length === 0 ? (
         <Empty className="border">
@@ -42,7 +56,30 @@ const ReviewList = ({ reviews }: { reviews: Review[] }) =>
             </h2>
             <ItemGroup>
                 {reviews.map((review) => (
-                    <ReviewListItem key={review.id} review={review} />
+                    <div key={review.id} role="listitem">
+                        <Item variant="outline" href={reviewHref(review)}>
+                            <ItemContent>
+                                <ItemTitle>
+                                    <h3>{review.repo.full_name}</h3>
+                                </ItemTitle>
+                                <ItemDescription>
+                                    {describeTarget(review)} ·{" "}
+                                    <time dateTime={review.created_at}>
+                                        {formatReviewDate(review.created_at)}
+                                    </time>
+                                </ItemDescription>
+                            </ItemContent>
+                            <ItemActions>
+                                <Badge variant="secondary">
+                                    {reviewStateLabels[review.state]}
+                                </Badge>
+                                <ChevronRightIcon
+                                    className="size-4 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
+                            </ItemActions>
+                        </Item>
+                    </div>
                 ))}
             </ItemGroup>
         </section>
