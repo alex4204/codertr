@@ -22,6 +22,7 @@ from app.routes.reviews.reviews_dto import (
     SearchResponse,
     StartResponse,
 )
+from app.services.reviews.reviews import MAX_REVIEWS_PER_USER
 from app.services.reviews.reviews_models import CreateReview, EndReview, Highlight, ReviewResults
 from app.utils.responses import ErrorResponse, SuccessResponse
 
@@ -61,7 +62,9 @@ async def list_reviews(
     identity: CurrentIdentity,
 ) -> SuccessResponse[ReviewsResponse]:
     return SuccessResponse(
-        data=ReviewsResponse(reviews=await reviews.list_reviews(identity.user_id))
+        data=ReviewsResponse(
+            reviews=await reviews.list_reviews(identity.user_id), max_reviews=MAX_REVIEWS_PER_USER
+        )
     )
 
 

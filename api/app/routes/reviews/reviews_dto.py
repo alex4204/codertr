@@ -18,6 +18,8 @@ class ReviewResponse(BaseModel):
 
 class ReviewsResponse(BaseModel):
     reviews: list[Review]
+    # How many reviews each user can keep, so the web can show the limit before creating.
+    max_reviews: int
 
 
 class DeletedResponse(BaseModel):

@@ -22,6 +22,7 @@ from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
 
 GITHUB_RESOLUTION_SECONDS = 25
+MAX_REVIEWS_PER_USER = 10
 
 
 def call_progress(call: CallRecord | None) -> tuple[ReviewState, datetime | None]:
@@ -57,7 +58,12 @@ class ReviewService:
     async def create_review(
         self, owner: UUID, request: CreateReview, *, token: SecretStr
     ) -> Review:
-        """Pin the request's target on GitHub, then save it as the owner's new review."""
+        """Pin the request's target on GitHub, then save it as the owner's new review.
+
+        Each owner keeps at most MAX_REVIEWS_PER_USER reviews. The count is checked before the
+        GitHub calls, and again under a lock when saving, so overlapping requests cannot pass it."""
+        async with self._transaction() as tx:
+            await self._check_review_limit(tx, owner)
         try:
             async with asyncio.timeout(GITHUB_RESOLUTION_SECONDS):
                 pinned = await self._resolve_on_github(request, token=token)
@@ -81,6 +87,8 @@ class ReviewService:
             created_at=datetime.now(UTC),
         )
         async with self._transaction() as tx:
+            await tx.reviews.lock_owner(owner)
+            await self._check_review_limit(tx, owner)
             tx.reviews.add(record)
         return to_review(record, None)
 
@@ -122,6 +130,14 @@ class ReviewService:
             if state in {"connecting", "active"}:
                 raise AppError("review_in_progress", "End the call before deleting the review", 409)
             await tx.reviews.delete(record)
+
+    async def _check_review_limit(self, tx: Transaction, owner: UUID) -> None:
+        if await tx.reviews.count_owned(owner) >= MAX_REVIEWS_PER_USER:
+            raise AppError(
+                "review_limit_reached",
+                f"You can keep up to {MAX_REVIEWS_PER_USER} reviews. Delete one to start another.",
+                409,
+            )
 
     async def _find(
         self, tx: Transaction, review_id: UUID, owner: UUID, *, lock: bool

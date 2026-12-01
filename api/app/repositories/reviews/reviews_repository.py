@@ -1,7 +1,7 @@
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -57,6 +57,19 @@ class ReviewRepository:
             statement = statement.with_for_update(of=ReviewRecord)
         row = (await self._session.execute(statement)).one_or_none()
         return cast(ReviewWithCall, tuple(row)) if row else None
+
+    async def lock_owner(self, owner: UUID) -> None:
+        """Serialise this owner's review creations until the transaction ends, so a count stays
+        exact. A transaction-level advisory lock in the (8081, n) namespace, keyed by owner."""
+        await self._session.execute(
+            select(func.pg_advisory_xact_lock(8081, func.hashtext(str(owner))))
+        )
+
+    async def count_owned(self, owner: UUID) -> int:
+        count = await self._session.scalar(
+            select(func.count()).select_from(ReviewRecord).where(ReviewRecord.user_id == owner)
+        )
+        return count or 0
 
     def add(self, review: ReviewRecord) -> None:
         self._session.add(review)

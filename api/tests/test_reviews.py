@@ -282,7 +282,7 @@ def review_id(response):
 
 
 def test_lists_only_signed_in_users_reviews_newest_first(client, provider):
-    assert client.get("/reviews").json()["data"] == {"reviews": []}
+    assert client.get("/reviews").json()["data"] == {"reviews": [], "max_reviews": 10}
     first = create(client)
     second = create(client, body=PULL)
     assert first.status_code == second.status_code == 201
@@ -492,6 +492,21 @@ def test_lists_repositories_branches_and_pull_requests_for_the_picker(client, pr
     assert error_code(client.get("/github/repos/bad_owner/project/branches")) == "repo_not_found"
     client.cookies.clear()
     assert client.get("/github/repos").status_code == 401
+
+
+def test_each_user_keeps_at_most_ten_reviews(client, provider, monkeypatch):
+    monkeypatch.setattr("app.services.reviews.reviews.MAX_REVIEWS_PER_USER", 2)
+    first = review_id(create(client))
+    review_id(create(client))
+    count = len(provider.requests)
+    full = create(client)
+    assert full.status_code == 409 and error_code(full) == "review_limit_reached"
+    assert len(provider.requests) == count
+    client.cookies.set("__Host-session_id", "two")
+    assert create(client).status_code == 201
+    client.cookies.set("__Host-session_id", "one")
+    assert client.delete(f"/reviews/{first}", headers=ORIGIN).status_code == 200
+    assert create(client).status_code == 201
 
 
 def test_branch_search_ranks_matches_across_every_page(client, provider):
@@ -781,7 +796,7 @@ def test_owner_deletes_a_finished_review_with_its_call_data(client, review_datab
     assert deleted.json()["data"] == {"review_id": rid}
     assert deleted.headers["cache-control"] == "no-store"
     assert client.get(f"/reviews/{rid}").status_code == 404
-    assert client.get("/reviews").json()["data"] == {"reviews": []}
+    assert client.get("/reviews").json()["data"] == {"reviews": [], "max_reviews": 10}
     assert client.delete(f"/reviews/{rid}", headers=ORIGIN).status_code == 404
     with psycopg.connect(review_database) as connection:
         for table in ("calls", "file_references"):
