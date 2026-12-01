@@ -785,6 +785,19 @@ def test_user_picks_the_reviewer_voice_for_their_next_call(client, provider, set
         )
 
 
+def test_reviewer_shows_code_before_describing_it(client):
+    rid = review_id(create(client, body=PULL))
+    session = client.post(f"/reviews/{rid}/start", headers=ORIGIN).json()["data"]["realtime"][
+        "session"
+    ]
+    assert "Before you describe any code" in session["instructions"]
+    assert "without being asked" in session["instructions"]
+    tools = {tool["name"]: tool["description"] for tool in session["tools"]}
+    for read in ("read_file", "read_diff"):
+        assert "the user sees nothing" in tools[read]
+    assert "before describing code" in tools["show_code"]
+
+
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
     def app():
         return TestClient(

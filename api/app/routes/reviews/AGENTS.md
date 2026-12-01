@@ -156,4 +156,4 @@ Function tools are declared in the Realtime session configuration. Browser handl
 - Selection context (file, revision, bounded line range) is sent as a text conversation item without triggering a spoken response.
 - For change reviews the agent calls `list_changes` first, then uses diffs and surrounding pinned files. Repo mode keeps the original tool flow.
 - `end_review()` runs the same finalisation as the End button; `submit_review_summary` supplies the `Summary` while ending.
-- The prompt lives in `api/`: read-only scope, call `show_code` whenever pointing at code, say a brief phrase before slow tools, summarise and show code instead of reading it aloud, say paths conversationally, prefer `search_code` and `list_files` to guessing, and keep answers short.
+- The prompt lives in `api/`: read-only scope, call `show_code` before describing any code without being asked (reading shows the user nothing), and again when moving to other code, say a brief phrase before slow tools, summarise and show code instead of reading it aloud, say paths conversationally, prefer `search_code` and `list_files` to guessing, and keep answers short.
