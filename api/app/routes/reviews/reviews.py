@@ -60,11 +60,12 @@ async def create_review(
 async def list_reviews(
     reviews: ReviewServiceDependency,
     identity: CurrentIdentity,
+    limit: Annotated[int, Query(ge=1, le=MAX_REVIEWS_PER_USER)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> SuccessResponse[ReviewsResponse]:
+    page, total = await reviews.list_reviews(identity.user_id, limit=limit, offset=offset)
     return SuccessResponse(
-        data=ReviewsResponse(
-            reviews=await reviews.list_reviews(identity.user_id), max_reviews=MAX_REVIEWS_PER_USER
-        )
+        data=ReviewsResponse(reviews=page, total=total, max_reviews=MAX_REVIEWS_PER_USER)
     )
 
 

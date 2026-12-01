@@ -55,7 +55,7 @@ FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
 
 | Method and path                 | Request                                            | Success `data`                                                                                         | Notes                                                                                    |
 | ------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| `GET /reviews`                  |                                                    | `{reviews: Review[], max_reviews}`                                                                     | The signed-in user's reviews, newest first. Empty list if none.                          |
+| `GET /reviews?limit=&offset=`   | `limit` 1–30 (default 10), `offset` (default 0)    | `{reviews: Review[], total, max_reviews}`                                                              | A page of the user's reviews, newest first. `total` counts every page.                   |
 | `GET /reviews/readiness`        |                                                    | `{available, code}`                                                                                    | Checks ElevenLabs configuration.                                                         |
 | `POST /reviews`                 | A create mode body                                 | `{review}`                                                                                             | 201. See create modes below.                                                             |
 | `GET /reviews/{id}`             |                                                    | `{review}`                                                                                             |                                                                                          |
@@ -75,7 +75,7 @@ Reviews never expire. A review, with its call, transcript, summary and reference
 
 ## Create modes
 
-`POST /reviews` resolves and pins the target on GitHub, then saves the review. Each request creates a new review, so disable the submit button while one is pending. Each user keeps at most `max_reviews` (10) reviews; creating one more returns `review_limit_reached` before any GitHub call, and deleting a review makes room. It takes one of:
+`POST /reviews` resolves and pins the target on GitHub, then saves the review. Each request creates a new review, so disable the submit button while one is pending. Each user keeps at most `max_reviews` (30) reviews; creating one more returns `review_limit_reached` before any GitHub call, and deleting a review makes room. It takes one of:
 
 ```text
 { mode: "repo", repo_url }

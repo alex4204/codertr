@@ -25,8 +25,8 @@ class ReviewRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def list_owned(self, owner: UUID) -> list[ReviewWithCall]:
-        """Return the owner's reviews and calls, newest first, without results."""
+    async def list_owned(self, owner: UUID, *, limit: int, offset: int) -> list[ReviewWithCall]:
+        """Return a page of the owner's reviews and calls, newest first, without results."""
         rows = await self._session.execute(
             _owned_reviews(owner)
             .options(
@@ -45,6 +45,8 @@ class ReviewRepository:
                 ),
             )
             .order_by(ReviewRecord.created_at.desc(), ReviewRecord.id.desc())
+            .limit(limit)
+            .offset(offset)
         )
         return [cast(ReviewWithCall, tuple(row)) for row in rows]
 

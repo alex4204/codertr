@@ -22,7 +22,7 @@ from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
 
 GITHUB_RESOLUTION_SECONDS = 25
-MAX_REVIEWS_PER_USER = 10
+MAX_REVIEWS_PER_USER = 30
 
 
 def call_progress(call: CallRecord | None) -> tuple[ReviewState, datetime | None]:
@@ -92,10 +92,14 @@ class ReviewService:
             tx.reviews.add(record)
         return to_review(record, None)
 
-    async def list_reviews(self, owner: UUID) -> list[Review]:
+    async def list_reviews(
+        self, owner: UUID, *, limit: int, offset: int
+    ) -> tuple[list[Review], int]:
+        """A page of the owner's reviews, newest first, with how many they have in total."""
         async with self._transaction() as tx:
-            rows = await tx.reviews.list_owned(owner)
-        return [to_review(record, call) for record, call in rows]
+            rows = await tx.reviews.list_owned(owner, limit=limit, offset=offset)
+            total = await tx.reviews.count_owned(owner)
+        return [to_review(record, call) for record, call in rows], total
 
     async def get_review(self, review_id: UUID, owner: UUID) -> Review:
         async with self._transaction() as tx:

@@ -50,7 +50,7 @@ None open.
 ## Web handoffs from the API
 
 - **Simpler review creation.** `POST /reviews` no longer takes an `Idempotency-Key` and has no creation rate limit: each request resolves the target on GitHub and creates a new review. Stop generating and sending the key, remove the handling of `idempotency_conflict`, `review_creating`, `review_creation_timed_out` and creation's `rate_limited`, and disable the submit button while a creation is pending so a double-click cannot create two reviews. GitHub errors (`github_rate_limited` and the others) are unchanged.
-- **Ten reviews per user.** `GET /reviews` now returns `max_reviews` (10) next to `reviews`. At the limit, `POST /reviews` returns `review_limit_reached` (409). Show how many of the 10 are used, and when full, disable creating with a prompt to delete a review first.
+- **Thirty reviews per user, listed in pages.** `GET /reviews` takes `limit` (1–30, default 10) and `offset` (default 0), and returns `reviews` (newest first), `total` and `max_reviews` (30). Add pagination to the reviews list from `total`. At the limit, `POST /reviews` returns `review_limit_reached` (409). Show how many of the 30 are used, and when full, disable creating with a prompt to delete a review first. After deleting the last review on a page, step back a page.
 
 ## Building the review room
 

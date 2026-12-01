@@ -282,7 +282,7 @@ def review_id(response):
 
 
 def test_lists_only_signed_in_users_reviews_newest_first(client, provider):
-    assert client.get("/reviews").json()["data"] == {"reviews": [], "max_reviews": 10}
+    assert client.get("/reviews").json()["data"] == {"reviews": [], "total": 0, "max_reviews": 30}
     first = create(client)
     second = create(client, body=PULL)
     assert first.status_code == second.status_code == 201
@@ -300,6 +300,9 @@ def test_lists_only_signed_in_users_reviews_newest_first(client, provider):
         second.json()["data"]["review"],
         first.json()["data"]["review"],
     ]
+    page = client.get("/reviews", params={"limit": 1, "offset": 1}).json()["data"]
+    assert page["reviews"] == [first.json()["data"]["review"]] and page["total"] == 2
+    assert client.get("/reviews", params={"limit": 31}).status_code == 422
     assert len(provider.requests) == count
 
 
@@ -494,7 +497,7 @@ def test_lists_repositories_branches_and_pull_requests_for_the_picker(client, pr
     assert client.get("/github/repos").status_code == 401
 
 
-def test_each_user_keeps_at_most_ten_reviews(client, provider, monkeypatch):
+def test_each_user_keeps_at_most_max_reviews(client, provider, monkeypatch):
     monkeypatch.setattr("app.services.reviews.reviews.MAX_REVIEWS_PER_USER", 2)
     first = review_id(create(client))
     review_id(create(client))
@@ -699,7 +702,7 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                         "SET finalisation_until = now() - interval '1 second' WHERE review_id = %s",
                         (first.id,),
                     )
-                listed = await other.list_reviews(owner)
+                listed, _ = await other.list_reviews(owner, limit=10, offset=0)
                 assert [(review.id, review.state) for review in listed] == [
                     (first.id, "interrupted")
                 ]
@@ -796,7 +799,7 @@ def test_owner_deletes_a_finished_review_with_its_call_data(client, review_datab
     assert deleted.json()["data"] == {"review_id": rid}
     assert deleted.headers["cache-control"] == "no-store"
     assert client.get(f"/reviews/{rid}").status_code == 404
-    assert client.get("/reviews").json()["data"] == {"reviews": [], "max_reviews": 10}
+    assert client.get("/reviews").json()["data"] == {"reviews": [], "total": 0, "max_reviews": 30}
     assert client.delete(f"/reviews/{rid}", headers=ORIGIN).status_code == 404
     with psycopg.connect(review_database) as connection:
         for table in ("calls", "file_references"):
