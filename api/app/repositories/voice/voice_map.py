@@ -37,6 +37,18 @@ class CallRecord(Base):
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
+class UsageRecord(Base):
+    """ElevenLabs time charged for a call. It has no foreign key, so it outlives its review and
+    deleting reviews cannot free the daily budget."""
+
+    __tablename__ = "usage"
+    __table_args__ = {"schema": "voice"}
+
+    review_id: Mapped[UUID] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    seconds: Mapped[int]
+
+
 class FileReferenceRecord(Base):
     """Code the viewer highlighted on a review, in the order it was shown."""
 

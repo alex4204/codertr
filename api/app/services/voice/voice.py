@@ -1,4 +1,5 @@
 import asyncio
+import math
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -12,7 +13,7 @@ from app.integrations.elevenlabs.elevenlabs import (
     RealtimeCredential,
     request_failed,
 )
-from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord
+from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import (
@@ -115,6 +116,7 @@ class VoiceService:
                 call.slot_until = None
             call.state = result.outcome
             call.ended_at = _now()
+            await self._charge_actual_time(tx, call)
             call.transcript = [turn.model_dump(mode="json") for turn in result.transcript]
             call.summary = result.summary.model_dump(mode="json") if result.summary else None
         return await self._review_service.get_review(review_id, owner)
@@ -176,6 +178,7 @@ class VoiceService:
                     "capacity_exceeded", "All review call slots are in use", 429, retry_after=60
                 )
             started_at = _now()
+            await self._check_daily_budget(tx, started_at)
             connect_by = started_at + timedelta(
                 seconds=CREDENTIAL_REQUEST_SECONDS + CLIENT_SECRET_TTL_SECONDS
             )
@@ -186,8 +189,41 @@ class VoiceService:
                 connect_until=connect_by,
             )
             tx.voice.add_call(call)
+            # Charge the longest possible call now; ending the call refunds unused time.
+            tx.voice.add_usage(
+                UsageRecord(
+                    review_id=review_id,
+                    started_at=started_at,
+                    seconds=self.settings.review_max_duration_seconds,
+                )
+            )
             self._set_call_deadlines(call, connect_by)
         return review, connect_by
+
+    async def _check_daily_budget(self, tx: Transaction, now: datetime) -> None:
+        """Refuse a call that could take today's ElevenLabs time past the daily budget.
+
+        Runs under the call slot lock, so overlapping starts cannot both pass it."""
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        used = await tx.voice.used_seconds_since(today)
+        if (
+            used + self.settings.review_max_duration_seconds
+            > self.settings.daily_voice_minutes * 60
+        ):
+            tomorrow = today + timedelta(days=1)
+            raise AppError(
+                "daily_budget_reached",
+                "Voice reviews are used up for today",
+                429,
+                retry_after=math.ceil((tomorrow - now).total_seconds()),
+            )
+
+    async def _charge_actual_time(self, tx: Transaction, call: CallRecord) -> None:
+        """Lower the call's charge to the time it actually ran, never above what was charged."""
+        usage = await tx.voice.find_usage(call.review_id)
+        if usage is not None and call.ended_at is not None:
+            ran = math.ceil((call.ended_at - call.started_at).total_seconds())
+            usage.seconds = min(usage.seconds, ran)
 
     async def _request_voice_credential(
         self, review: Review, connect_by: datetime
@@ -213,6 +249,10 @@ class VoiceService:
             if call is not None and review.state not in FINISHED_STATES:
                 call.state = "failed"
                 call.ended_at = _now()
+                # The browser never received a credential, so no ElevenLabs time was used.
+                usage = await tx.voice.find_usage(review_id)
+                if usage is not None:
+                    usage.seconds = 0
 
     async def _require_call(self, tx: Transaction, review: Review) -> CallRecord:
         call = await tx.voice.find_call(review.id)

@@ -111,6 +111,8 @@ def postgres():
 def review_database(postgres):
     with psycopg.connect(postgres) as connection:
         connection.execute("DELETE FROM auth.users")
+        # Usage outlives users and reviews by design, so clear it separately.
+        connection.execute("DELETE FROM voice.usage")
         for user_id in (UUID(int=1), UUID(int=2)):
             connection.execute(
                 "INSERT INTO auth.users (id, github_user_id, github_login, created_at) "

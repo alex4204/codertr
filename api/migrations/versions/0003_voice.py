@@ -1,4 +1,5 @@
-"""Create the voice schema: each review's call and the code highlighted during it."""
+"""Create the voice schema: each review's call, the code highlighted during it and the
+ElevenLabs time each call was charged."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -40,6 +41,14 @@ def upgrade() -> None:
     )
     op.create_index("ix_voice_calls_slot_until", "calls", ["slot_until"], schema="voice")
     op.create_table(
+        "usage",
+        sa.Column("review_id", sa.Uuid(), primary_key=True),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("seconds", sa.Integer(), nullable=False),
+        schema="voice",
+    )
+    op.create_index("ix_voice_usage_started_at", "usage", ["started_at"], schema="voice")
+    op.create_table(
         "file_references",
         review_id(),
         sa.Column("position", sa.Integer(), primary_key=True),
@@ -63,5 +72,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("file_references", schema="voice")
+    op.drop_table("usage", schema="voice")
     op.drop_table("calls", schema="voice")
     op.execute("DROP SCHEMA voice")

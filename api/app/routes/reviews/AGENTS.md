@@ -124,17 +124,18 @@ Search caveat: GitHub code search indexes default branches only and allows about
 - **Reads and payloads:** `invalid_path`, `path_not_found`, `binary_file`, `file_too_large`, `tree_incomplete`, `invalid_line_range`, `payload_too_large`.
 - **Reviews and calls:**
 
-| Code                       | Status                 | When                                                                                   | Web app                                                                 |
-| -------------------------- | ---------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `review_not_found`         | 404                    | The review does not exist or belongs to someone else.                                  | Show not found.                                                         |
-| `review_limit_reached`     | 409                    | `POST /reviews` when the user already has `max_reviews` reviews.                       | Say the limit is reached and offer to delete a review.                  |
-| `capacity_exceeded`        | 429, `Retry-After: 60` | `start` when every call slot is in use.                                                | Say the service is busy. Never retry start automatically.               |
-| `review_in_progress`       | 409                    | `DELETE` while the call is `connecting` or `active`.                                   | End the call first, or wait until it reads as `interrupted`.            |
-| `review_already_started`   | 409                    | `start` on a review whose call has already started.                                    | Reload the review and route by its `state`.                             |
-| `review_not_started`       | 409                    | `connected` or `end` before `start`.                                                   | Reload the review and route by its `state`.                             |
-| `review_ended`             | 409                    | `connected` or a new reference after the call ended. `end` returns the review instead. | Show the results page.                                                  |
-| `connection_window_closed` | 409                    | `connected` after the connection deadline from `start` passed.                         | Close the provider socket, submit `end` as `interrupted`, show results. |
-| `highlight_limit_reached`  | 409                    | The review already has 100 distinct references.                                        | Keep showing the code; stop recording references for this review.       |
+| Code                       | Status                 | When                                                                                   | Web app                                                                       |
+| -------------------------- | ---------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `review_not_found`         | 404                    | The review does not exist or belongs to someone else.                                  | Show not found.                                                               |
+| `review_limit_reached`     | 409                    | `POST /reviews` when the user already has `max_reviews` reviews.                       | Say the limit is reached and offer to delete a review.                        |
+| `capacity_exceeded`        | 429, `Retry-After: 60` | `start` when every call slot is in use.                                                | Say the service is busy. Never retry start automatically.                     |
+| `daily_budget_reached`     | 429, `Retry-After`     | `start` when a full-length call would pass today's voice time across all users.        | Say voice reviews are used up until tomorrow (UTC). The review stays `ready`. |
+| `review_in_progress`       | 409                    | `DELETE` while the call is `connecting` or `active`.                                   | End the call first, or wait until it reads as `interrupted`.                  |
+| `review_already_started`   | 409                    | `start` on a review whose call has already started.                                    | Reload the review and route by its `state`.                                   |
+| `review_not_started`       | 409                    | `connected` or `end` before `start`.                                                   | Reload the review and route by its `state`.                                   |
+| `review_ended`             | 409                    | `connected` or a new reference after the call ended. `end` returns the review instead. | Show the results page.                                                        |
+| `connection_window_closed` | 409                    | `connected` after the connection deadline from `start` passed.                         | Close the provider socket, submit `end` as `interrupted`, show results.       |
+| `highlight_limit_reached`  | 409                    | The review already has 100 distinct references.                                        | Keep showing the code; stop recording references for this review.             |
 
 Missing summaries are a result status, not an error.
 

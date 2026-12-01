@@ -51,10 +51,11 @@ None open.
 
 - **Simpler review creation.** `POST /reviews` no longer takes an `Idempotency-Key` and has no creation rate limit: each request resolves the target on GitHub and creates a new review. Stop generating and sending the key, remove the handling of `idempotency_conflict`, `review_creating`, `review_creation_timed_out` and creation's `rate_limited`, and disable the submit button while a creation is pending so a double-click cannot create two reviews. GitHub errors (`github_rate_limited` and the others) are unchanged.
 - **Thirty reviews per user, listed in pages.** `GET /reviews` takes `limit` (1–30, default 10) and `offset` (default 0), and returns `reviews` (newest first), `total` and `max_reviews` (30). Add pagination to the reviews list from `total`. At the limit, `POST /reviews` returns `review_limit_reached` (409). Show how many of the 30 are used, and when full, disable creating with a prompt to delete a review first. After deleting the last review on a page, step back a page.
+- **Daily voice budget.** `start` can return `daily_budget_reached` (429, with `Retry-After` in seconds until UTC midnight) once today's ElevenLabs time across all users is used up. Show that voice reviews are used up until tomorrow; the review stays `ready`, so it can be started later. Never retry start automatically.
 
 ## Building the review room
 
-The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form route `review_not_found`, `github_reauthorization_required` and `capacity_exceeded`.
+The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form route `review_not_found`, `github_reauthorization_required`, `capacity_exceeded` and `daily_budget_reached`.
 
 The order of calls for one review, all through Next.js:
 

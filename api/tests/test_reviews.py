@@ -715,6 +715,37 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
     asyncio.run(run())
 
 
+def test_daily_voice_budget_outlives_deleted_reviews(
+    stub_identity, provider, settings, review_database
+):
+    budget = settings.model_copy(
+        update={
+            "daily_voice_minutes": 2,
+            "review_max_duration_seconds": 60,
+            "concurrent_reviews": 5,
+        }
+    )
+    with TestClient(
+        create_app(budget, transport=httpx.MockTransport(provider.handle)),
+        base_url="https://localhost",
+    ) as client:
+        client.cookies.set("__Host-session_id", "one")
+        first, second, third = (review_id(create(client)) for _ in range(3))
+        assert client.post(f"/reviews/{first}/start", headers=ORIGIN).is_success
+        assert client.post(f"/reviews/{first}/connected", headers=ORIGIN).is_success
+        ended = {"outcome": "completed", "transcript": [], "summary": None}
+        assert client.post(f"/reviews/{first}/end", headers=ORIGIN, json=ended).is_success
+        assert client.delete(f"/reviews/{first}", headers=ORIGIN).is_success
+        # The first call's unused time was refunded, so a second full-length call fits.
+        assert client.post(f"/reviews/{second}/start", headers=ORIGIN).is_success
+        full = client.post(f"/reviews/{third}/start", headers=ORIGIN)
+        assert full.status_code == 429 and error_code(full) == "daily_budget_reached"
+        assert 0 < int(full.headers["retry-after"]) <= 86400
+        assert client.get(f"/reviews/{third}").json()["data"]["review"]["state"] == "ready"
+    with psycopg.connect(review_database) as connection:
+        assert connection.execute("SELECT count(*) FROM voice.usage").fetchone() == (2,)
+
+
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
     def app():
         return TestClient(

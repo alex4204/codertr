@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     elevenlabs_realtime_voice: str = Field(default="brian", min_length=1)
     review_max_duration_seconds: int = Field(default=600, ge=60, le=7200)
     concurrent_reviews: int = Field(default=5, ge=1, le=100)
+    # ElevenLabs minutes all users together may use per UTC day.
+    daily_voice_minutes: int = Field(default=60, ge=1, le=100_000)
 
     @property
     def auth_cookie_name(self) -> str:

@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord
+from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 
 
 class VoiceRepository:
@@ -26,6 +26,18 @@ class VoiceRepository:
             .where(CallRecord.slot_until > datetime.now(UTC))
         )
         return count or 0
+
+    async def used_seconds_since(self, since: datetime) -> int:
+        used = await self._session.scalar(
+            select(func.sum(UsageRecord.seconds)).where(UsageRecord.started_at >= since)
+        )
+        return used or 0
+
+    async def find_usage(self, review_id: UUID) -> UsageRecord | None:
+        return await self._session.get(UsageRecord, review_id)
+
+    def add_usage(self, usage: UsageRecord) -> None:
+        self._session.add(usage)
 
     async def find_call(self, review_id: UUID) -> CallRecord | None:
         return await self._session.get(CallRecord, review_id)
