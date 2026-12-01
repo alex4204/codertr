@@ -1,28 +1,9 @@
-import {
-    CodeBracketSquareIcon,
-    EyeIcon,
-    MicrophoneIcon,
-} from "@heroicons/react/24/outline";
 import { redirect } from "next/navigation";
 
 import { ReviewPreview } from "@/components/reviews/review-preview";
 import { LinkButton } from "@/components/ui/button/link-button";
+import { landingHighlights } from "@/lib/utils/landing-highlights";
 import { getUser } from "@/services/auth/session";
-
-const highlights = [
-    {
-        icon: CodeBracketSquareIcon,
-        text: "Any public GitHub repo, branch or pull request",
-    },
-    {
-        icon: MicrophoneIcon,
-        text: "Ask questions and review changes out loud",
-    },
-    {
-        icon: EyeIcon,
-        text: "It opens and highlights the code it’s talking about",
-    },
-];
 
 // Landing page for visitors who aren't signed in; members go straight to
 // their reviews.
@@ -47,7 +28,7 @@ const HomePage = async () => {
                     </p>
                 </div>
                 <ul className="space-y-3 text-muted-foreground">
-                    {highlights.map(({ icon: Icon, text }) => (
+                    {landingHighlights.map(({ icon: Icon, text }) => (
                         <li key={text} className="flex items-center gap-3">
                             <Icon
                                 className="size-5 shrink-0"

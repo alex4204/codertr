@@ -14,8 +14,20 @@ const microphoneStatusSchema = z.enum([
     "error",
 ]);
 
+// States in which the check couldn't hear the microphone.
+const failedMicrophoneStatusSchema = microphoneStatusSchema.extract([
+    "denied",
+    "no-device",
+    "unsupported",
+    "error",
+]);
+
 // Inferred types
 
 type MicrophoneStatus = z.infer<typeof microphoneStatusSchema>;
 
-export { microphoneStatusSchema, type MicrophoneStatus };
+export {
+    microphoneStatusSchema,
+    failedMicrophoneStatusSchema,
+    type MicrophoneStatus,
+};

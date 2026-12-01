@@ -12,18 +12,7 @@ import {
 import { useId, useRef } from "react";
 
 import { CallTile } from "@/components/reviews/call-tile";
-
-// The colour inside: big circles filled with a radial gradient that fades to
-// transparent, so where they overlap they melt into one blended mesh without
-// any SVG filter (filters are far too slow to re-run every frame). Pale and
-// neutral on purpose (white, blush, lavender, sky) and fixed rather than theme
-// tokens.
-const colours = [
-    { color: "#f9a8d4", orbit: 15, speed: 0.7, phase: 0, radius: 34 },
-    { color: "#a78bfa", orbit: 17, speed: -0.55, phase: 1.9, radius: 36 },
-    { color: "#93c5fd", orbit: 14, speed: 0.85, phase: 3.6, radius: 35 },
-    { color: "#c7d2fe", orbit: 11, speed: -0.95, phase: 5, radius: 32 },
-];
+import { orbColours } from "@/lib/utils/reviews/orb-colours";
 
 // The reviewer's voice tile: one crisp round blob, like the Siri orb but
 // fainter and fully blended. framer-motion drives it every frame without
@@ -71,7 +60,7 @@ const VoiceOrb = ({
         const squish = (0.015 + level * 0.03) * Math.sin(phase.current * 1.3);
         scaleX.set(swell * (1 + squish));
         scaleY.set(swell * (1 - squish));
-        colours.forEach((colour, index) => {
+        orbColours.forEach((colour, index) => {
             const circle = circles.current[index];
             if (!circle) return;
             const angle = phase.current * colour.speed + colour.phase;
@@ -120,7 +109,7 @@ const VoiceOrb = ({
                         />
                         <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
                     </radialGradient>
-                    {colours.map((colour) => (
+                    {orbColours.map((colour) => (
                         <radialGradient
                             key={colour.color}
                             id={`${ids}-${colour.color}`}
@@ -153,7 +142,7 @@ const VoiceOrb = ({
 
                 <g clipPath={`url(#${ids}-clip)`}>
                     <circle cx="50" cy="50" r="38" fill={`url(#${ids}-base)`} />
-                    {colours.map((colour, index) => (
+                    {orbColours.map((colour, index) => (
                         <circle
                             key={colour.color}
                             ref={(node) => {

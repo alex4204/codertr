@@ -11,33 +11,12 @@ import { Button } from "@/components/ui/button/button";
 import { Card } from "@/components/ui/card/card";
 import { Message } from "@/components/ui/message/message";
 import { MessageContent } from "@/components/ui/message/message-content";
-
-// Sample file and conversation for the preview only.
-const code = [
-    "export const getSession = async (request: Request) => {",
-    "    const id = readSessionCookie(request);",
-    "    if (!id) return null;",
-    "",
-    "    const session = await sessions.find(id);",
-    "    if (!session || session.expiresAt < Date.now()) return null;",
-    "",
-    "    return session.user;",
-    "};",
-];
-
-// The lines the reviewer is pointing at, one-based like the real viewer.
-const highlighted = { start: 5, end: 6 };
-
-const turns = [
-    { role: "user", message: "Where does the session get checked?" },
-    {
-        role: "agent",
-        message: "In getSession. Lines 5 and 6 reject expired sessions.",
-    },
-] as const;
-
-// A gentle fake "speaking" level so the orb breathes like it does in a call.
-const level = () => 0.12 + 0.08 * Math.sin(Date.now() / 700);
+import {
+    previewCode,
+    previewHighlight,
+    previewLevel,
+    previewTurns,
+} from "@/lib/utils/reviews/review-preview-content";
 
 // A decorative, non-interactive miniature of the review room: the target and
 // timer, the code the reviewer has opened with its highlighted lines, the orb
@@ -62,11 +41,11 @@ const ReviewPreview = () => (
                     src/auth/session.ts
                 </p>
                 <pre className="overflow-hidden py-2 font-mono text-[10px] leading-5 @md:text-xs">
-                    {code.map((line, index) => {
+                    {previewCode.map((line, index) => {
                         const number = index + 1;
                         const isHighlighted =
-                            number >= highlighted.start &&
-                            number <= highlighted.end;
+                            number >= previewHighlight.start &&
+                            number <= previewHighlight.end;
                         return (
                             <div
                                 key={number}
@@ -90,12 +69,12 @@ const ReviewPreview = () => (
                     name="Reviewer"
                     live
                     speaking
-                    getLevel={level}
+                    getLevel={previewLevel}
                     orbClassName="aspect-square w-1/2"
                     className="w-full"
                 />
                 <ul className="flex flex-col gap-2">
-                    {turns.map((turn) => (
+                    {previewTurns.map((turn) => (
                         <li key={turn.message}>
                             <Message
                                 align={turn.role === "user" ? "end" : "start"}
