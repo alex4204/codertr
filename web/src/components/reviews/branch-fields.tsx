@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { use, useState } from "react";
 
 import { PrivateCodeNotice } from "@/components/reviews/private-code-notice";
@@ -80,15 +79,14 @@ const BranchFields = ({
                 )}
             </Field>
             <Button
-                variant="outline"
-                size="sm"
+                variant="link"
+                className="h-auto px-0"
                 isDisabled={head === null && base === defaultBranch}
                 onPress={() => {
                     setHead(null);
                     setBase(defaultBranch);
                 }}
             >
-                <ArrowPathIcon aria-hidden="true" />
                 Reset branches
             </Button>
             {repository.private && <PrivateCodeNotice storesChanges />}
