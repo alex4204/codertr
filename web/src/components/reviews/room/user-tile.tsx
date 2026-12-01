@@ -14,6 +14,10 @@ import { AvatarFallback } from "@/components/ui/avatar/avatar-fallback";
 import { AvatarImage } from "@/components/ui/avatar/avatar-image";
 import { Badge } from "@/components/ui/badge/badge";
 import { Card } from "@/components/ui/card/card";
+import {
+    githubAvatarUrl,
+    loginInitials,
+} from "@/lib/utils/github/github-avatar";
 
 // The user's tile in the call, beside the reviewer's orb: their GitHub
 // avatar and username (or "You" when the session couldn't be read), a ring
@@ -55,12 +59,12 @@ const UserTile = ({
                 <Avatar className={compact ? "size-12" : "size-24 sm:size-32"}>
                     {githubLogin && (
                         <AvatarImage
-                            src={`https://github.com/${encodeURIComponent(githubLogin)}.png?size=160`}
+                            src={githubAvatarUrl(githubLogin, 160)}
                             alt=""
                         />
                     )}
                     <AvatarFallback className="text-lg">
-                        {(githubLogin ?? "You").slice(0, 2).toUpperCase()}
+                        {loginInitials(githubLogin ?? "You")}
                     </AvatarFallback>
                 </Avatar>
             </div>
