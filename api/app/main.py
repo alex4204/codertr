@@ -6,9 +6,7 @@ from contextlib import asynccontextmanager, suppress
 import httpx
 from elevenlabs import AsyncElevenLabs
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
-from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from app.config import Settings, get_settings
 from app.database import Database, StorageUnavailable
@@ -16,6 +14,7 @@ from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
+from app.middleware.middleware import register_middleware
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
@@ -23,7 +22,6 @@ from app.services.code.code import CodeService
 from app.services.repositories.repositories import RepositoryService
 from app.services.reviews.reviews import ReviewService
 from app.services.voice.voice import VoiceService
-from app.utils.requests import register_request_logging
 from app.utils.responses import register_exception_handlers
 from app.utils.transaction import transaction_factory
 
@@ -117,15 +115,6 @@ def create_healthy_app(
     app = FastAPI(title=config.app_name, version="0.1.0", lifespan=lifespan)
     app.state.healthy = True
     register_exception_handlers(app)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=config.cors_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-Requested-With", "Idempotency-Key"],
-    )
-    register_request_logging(app)
-    # Outermost, so the sign-in rate limit sees the visitor's IP rather than the proxy's.
-    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=config.trusted_proxy_ips)
+    register_middleware(app, config)
     app.include_router(create_api_router(config))
     return app

@@ -65,9 +65,10 @@ The API removes expired sessions, OAuth attempts, rate counters and abandoned re
 
 - `app/main.py` composes the app and owns resource lifetimes.
 - `app/routes/` defines HTTP routes and DTOs.
+- `app/middleware/` holds the request middleware (proxy headers, logging, no-store, CORS, body limit) and the route guards (sign-in and browser origin).
 - `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, reading and deleting reviews), `code` (browsing pinned code and checking highlights), `repositories` (the user's repositories, branches and pull requests for the picker) and `voice` (the call on a review, its highlights and results).
 - `app/repositories/` holds database access, and `app/integrations/` the GitHub and ElevenLabs clients.
-- `migrations/` owns the PostgreSQL `auth` and `reviews` schemas.
+- `migrations/` owns the PostgreSQL `auth`, `reviews` and `voice` schemas.
 - `tests/` covers API and integration behaviour through mocked providers.
 
 Application JSON uses the `{success, data, error}` envelope. Clients branch on stable error codes and HTTP statuses. Swagger, OpenAPI and protocol responses keep their own formats.

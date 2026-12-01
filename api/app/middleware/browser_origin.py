@@ -5,9 +5,9 @@ from app.utils.errors import AppError
 
 
 class RequireBrowserOrigin:
-    """Tokenless protection for browser mutations; attach only to browser API routers."""
+    """Require a mutation to come from the web app's origin with its JSON request headers."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, *, settings: Settings) -> None:
         self._origins = frozenset(settings.cors_origins)
 
     async def __call__(self, request: Request) -> None:

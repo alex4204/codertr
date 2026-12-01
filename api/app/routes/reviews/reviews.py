@@ -3,7 +3,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Query
 
-from app.auth import CurrentIdentity
 from app.dependencies import (
     CodeServiceDependency,
     ReviewServiceDependency,
@@ -11,6 +10,7 @@ from app.dependencies import (
 )
 from app.integrations.elevenlabs.elevenlabs import REALTIME_WEBSOCKET_URL
 from app.integrations.github.github_models import Changes, Diff, Side, TreeListing
+from app.middleware.sign_in import CurrentIdentity
 from app.routes.reviews.reviews_dto import (
     DeletedResponse,
     FileResponse,
@@ -23,7 +23,6 @@ from app.routes.reviews.reviews_dto import (
     StartResponse,
 )
 from app.services.reviews.reviews_models import CreateReview, EndReview, Highlight, ReviewResults
-from app.utils.body_limit import BoundedRoute
 from app.utils.responses import ErrorResponse, SuccessResponse
 
 PathQuery = Annotated[str, Query(min_length=1, max_length=1024)]
@@ -32,7 +31,6 @@ PathQuery = Annotated[str, Query(min_length=1, max_length=1024)]
 router = APIRouter(
     prefix="/reviews",
     tags=["reviews"],
-    route_class=BoundedRoute,
     responses={status: {"model": ErrorResponse} for status in (404, 409, 413, 429, 502, 503)},
 )
 

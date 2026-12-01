@@ -17,10 +17,10 @@ async def require_identity(request: Request, service: AuthServiceDependency) -> 
 CurrentIdentity = Annotated[Identity, Depends(require_identity)]
 
 
-class Auth(SecurityBase):
-    """Cookie authentication guard; the same callable attaches to routes or routers."""
+class RequireSignIn(SecurityBase):
+    """Require a signed-in session cookie. OpenAPI shows it as the `Auth` cookie scheme."""
 
-    def __init__(self, cookie_name: str) -> None:
+    def __init__(self, *, cookie_name: str) -> None:
         self.scheme_name = AUTH_SECURITY_SCHEME
         self.model = APIKeyCookie(name=cookie_name).model
 
