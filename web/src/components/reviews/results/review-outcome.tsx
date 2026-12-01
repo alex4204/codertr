@@ -2,8 +2,8 @@
 
 import { FilesDiscussed } from "@/components/reviews/results/files-discussed";
 import { ReviewSummary } from "@/components/reviews/results/review-summary";
-import { ReviewHeader } from "@/components/reviews/review-header";
 import { ReviewMenu } from "@/components/reviews/review-menu";
+import { ReviewPage } from "@/components/reviews/review-page";
 import { ReviewTranscript } from "@/components/reviews/review-transcript";
 import { useReviewResults } from "@/hooks/use-review-results";
 import type { Review, ReviewResults } from "@/lib/types/reviews";
@@ -25,13 +25,12 @@ const ReviewOutcome = ({
     const results = useReviewResults(initial);
 
     return (
-        <div className="space-y-8">
-            <ReviewHeader
-                review={review}
-                state={results.state}
-                label={`${reviewModes[review.target.mode].label} results`}
-                actions={<ReviewMenu reviewId={review.id} />}
-            />
+        <ReviewPage
+            review={review}
+            state={results.state}
+            label={`${reviewModes[review.target.mode].label} results`}
+            actions={<ReviewMenu reviewId={review.id} />}
+        >
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 <ReviewSummary results={results} />
                 <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -39,7 +38,7 @@ const ReviewOutcome = ({
                 </aside>
                 <ReviewTranscript turns={results.transcript} />
             </div>
-        </div>
+        </ReviewPage>
     );
 };
 
