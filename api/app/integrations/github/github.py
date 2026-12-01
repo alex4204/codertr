@@ -1,13 +1,14 @@
 import asyncio
 import base64
 from collections import OrderedDict
+from collections.abc import Sequence
 from pathlib import PurePosixPath
-from time import time
-from typing import Literal
-from urllib.parse import quote, urlsplit
+from time import monotonic, time
+from typing import Any, Literal, cast
+from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
-from pydantic import BaseModel, SecretStr, ValidationError
+from pydantic import BaseModel, RootModel, SecretStr, ValidationError
 
 from app.integrations.github.github_models import (
     BranchChoice,
@@ -36,6 +37,7 @@ from app.integrations.github.github_payloads import (
     GitTreeEntry,
     InstallationRepositories,
     Installations,
+    OpenPullRequest,
     OpenPullRequests,
     PullRequest,
 )
@@ -52,6 +54,10 @@ MAX_CACHE_BYTES = 16 * 1024 * 1024
 MAX_CACHE_ENTRIES = 128
 MAX_INSTALLATIONS = 10
 MAX_LISTED = 100
+# A full listing for searching stops after this many pages of MAX_LISTED, and is kept briefly.
+MAX_LISTING_PAGES = 10
+LISTING_TTL_SECONDS = 60
+MAX_LISTINGS = 32
 
 
 def _name_part(value: str, punctuation: str) -> bool:
@@ -120,6 +126,30 @@ def path_parts(path: str, *, root: bool = False) -> list[str]:
     return parts
 
 
+def _repository_choice(repo: GitRepository) -> RepositoryChoice:
+    owner, name = repo.full_name.split("/")
+    return RepositoryChoice(
+        full_name=repo.full_name,
+        owner=owner,
+        name=name,
+        private=repo.private,
+        default_branch=repo.default_branch,
+        html_url=f"https://github.com/{repo.full_name}",
+        pushed_at=repo.pushed_at,
+    )
+
+
+def _open_pull_request_choice(pull: OpenPullRequest) -> PullRequestChoice:
+    return PullRequestChoice(
+        number=pull.number,
+        title=pull.title,
+        state="open",
+        head_ref=pull.head.ref,
+        base_ref=pull.base.ref,
+        html_url=pull.html_url,
+    )
+
+
 def _blob_url(revision: Revision, path: str) -> str:
     return f"https://github.com/{revision.repo_full_name}/blob/{revision.commit_sha}/{quote(path)}"
 
@@ -136,6 +166,8 @@ class GitHub:
         self._client = client
         self._cache: OrderedDict[str, bytes] = OrderedDict()
         self._cache_bytes = 0
+        # Full listings by request, with when they go stale and whether pages were left.
+        self._listings: OrderedDict[str, tuple[float, Sequence[Any], bool]] = OrderedDict()
 
     async def _get[T: BaseModel](
         self,
@@ -184,6 +216,39 @@ class GitHub:
         if cache:
             self._remember(path, raw)
         return result
+
+    async def _every_page[T](
+        self,
+        path: str,
+        model: type[RootModel[list[T]]],
+        *,
+        token: SecretStr,
+        params: dict[str, str | int] | None = None,
+    ) -> tuple[list[T], bool]:
+        """Every item of a paged listing up to MAX_LISTING_PAGES, and whether pages were left.
+
+        The listing is kept LISTING_TTL_SECONDS and shared between users, so check the user's
+        access with `repository` first."""
+        params = params or {}
+        key = f"{path}?{urlencode(sorted(params.items()))}"
+        cached = self._listings.get(key)
+        if cached and cached[0] > monotonic():
+            self._listings.move_to_end(key)
+            return cast(list[T], cached[1]), cached[2]
+        items: list[T] = []
+        pages_left = True
+        for page in range(1, MAX_LISTING_PAGES + 1):
+            batch = await self._get(
+                path, model, token=token, params=params | {"per_page": MAX_LISTED, "page": page}
+            )
+            items.extend(batch.root)
+            if len(batch.root) < MAX_LISTED:
+                pages_left = False
+                break
+        self._listings[key] = (monotonic() + LISTING_TTL_SECONDS, items, pages_left)
+        while len(self._listings) > MAX_LISTINGS:
+            self._listings.popitem(last=False)
+        return items, pages_left
 
     def _remember(self, key: str, raw: bytes) -> None:
         previous = self._cache.pop(key, b"")
@@ -276,18 +341,10 @@ class GitHub:
         truncated = installations.total_count > MAX_INSTALLATIONS or any(
             page.total_count > len(page.repositories) for page in pages
         )
-        return [
-            RepositoryChoice(
-                full_name=repo.full_name,
-                owner=repo.full_name.split("/")[0],
-                name=repo.full_name.split("/")[1],
-                private=repo.private,
-                default_branch=repo.default_branch,
-                html_url=f"https://github.com/{repo.full_name}",
-                pushed_at=repo.pushed_at,
-            )
-            for repo in newest_first
-        ], truncated
+        return [_repository_choice(repo) for repo in newest_first], truncated
+
+    async def repository_choice(self, full_name: str, *, token: SecretStr) -> RepositoryChoice:
+        return _repository_choice(await self.repository(full_name, token=token))
 
     async def branches(
         self, full_name: str, *, token: SecretStr
@@ -302,6 +359,16 @@ class GitHub:
         )
         branches = [BranchChoice(name=branch.name) for branch in page.root]
         return branches, len(branches) >= MAX_LISTED
+
+    async def every_branch(
+        self, full_name: str, *, token: SecretStr
+    ) -> tuple[list[BranchChoice], bool]:
+        """Every branch up to the listing cap, for searching, and whether pages were left."""
+        repo = await self.repository(full_name, token=token)
+        branches, pages_left = await self._every_page(
+            f"/repos/{repo.full_name}/branches", BranchNames, token=token
+        )
+        return [BranchChoice(name=branch.name) for branch in branches], pages_left
 
     async def open_pull_requests(
         self, full_name: str, *, token: SecretStr
@@ -320,17 +387,38 @@ class GitHub:
                 "per_page": MAX_LISTED,
             },
         )
-        pulls = [
-            PullRequestChoice(
-                number=pull.number,
-                title=pull.title,
-                head_ref=pull.head.ref,
-                base_ref=pull.base.ref,
-                html_url=pull.html_url,
-            )
-            for pull in page.root
-        ]
+        pulls = [_open_pull_request_choice(pull) for pull in page.root]
         return pulls, len(pulls) >= MAX_LISTED
+
+    async def every_open_pull_request(
+        self, full_name: str, *, token: SecretStr
+    ) -> tuple[list[PullRequestChoice], bool]:
+        """Every open pull request up to the listing cap, most recently updated first, for
+        searching, and whether pages were left."""
+        repo = await self.repository(full_name, token=token)
+        pulls, pages_left = await self._every_page(
+            f"/repos/{repo.full_name}/pulls",
+            OpenPullRequests,
+            token=token,
+            params={"state": "open", "sort": "updated", "direction": "desc"},
+        )
+        return [_open_pull_request_choice(pull) for pull in pulls], pages_left
+
+    async def pull_request_choice(
+        self, full_name: str, number: int, *, token: SecretStr
+    ) -> PullRequestChoice:
+        """A pull request in any state, if it could be reviewed."""
+        pull, _ = await self._readable_pull(
+            await self.repository(full_name, token=token), number, token=token
+        )
+        return PullRequestChoice(
+            number=pull.number,
+            title=pull.title,
+            state="merged" if pull.merged_at else pull.state,
+            head_ref=pull.head.ref,
+            base_ref=pull.base.ref,
+            html_url=pull.html_url,
+        )
 
     async def branch(self, repo: GitRepository, branch_name: str, *, token: SecretStr) -> Revision:
         branch = await self._get(
@@ -344,6 +432,16 @@ class GitHub:
     async def pull_request(
         self, repo: GitRepository, number: int, *, token: SecretStr
     ) -> tuple[Revision, Revision]:
+        pull, head = await self._readable_pull(repo, number, token=token)
+        return (
+            Revision(repo_full_name=repo.full_name, commit_sha=pull.base.sha),
+            Revision(repo_full_name=head.full_name, commit_sha=pull.head.sha),
+        )
+
+    async def _readable_pull(
+        self, repo: GitRepository, number: int, *, token: SecretStr
+    ) -> tuple[PullRequest, GitRepository]:
+        """The pull request and its head repository, which the user must be able to read."""
         pull = await self._get(
             f"/repos/{repo.full_name}/pulls/{number}",
             PullRequest,
@@ -363,10 +461,7 @@ class GitHub:
             raise not_found from None
         if head.id != head_repo.id:
             raise not_found
-        return (
-            Revision(repo_full_name=repo.full_name, commit_sha=pull.base.sha),
-            Revision(repo_full_name=head.full_name, commit_sha=pull.head.sha),
-        )
+        return pull, head
 
     async def pin(
         self,

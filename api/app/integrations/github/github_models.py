@@ -44,6 +44,7 @@ class BranchChoice(BaseModel):
 class PullRequestChoice(BaseModel):
     number: int
     title: str
+    state: Literal["open", "closed", "merged"]
     head_ref: str
     base_ref: str
     html_url: str

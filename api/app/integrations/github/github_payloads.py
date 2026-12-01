@@ -69,10 +69,16 @@ class Branch(BaseModel):
 
 
 class PullSide(GitObject):
+    ref: str
     repo: GitRepository | None
 
 
 class PullRequest(BaseModel):
+    number: int
+    title: str
+    html_url: str
+    state: Literal["open", "closed"]
+    merged_at: datetime | None = None
     base: PullSide
     head: PullSide
 

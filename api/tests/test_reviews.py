@@ -54,6 +54,23 @@ def repo(full_name="demo/project", private=False, pk=1, pushed_at=None):
 NOT_FOUND = httpx.Response(404, json={"message": "Not Found"})
 
 
+def open_pull(number, title, head="feature/x"):
+    return {
+        "number": number,
+        "title": title,
+        "html_url": f"https://github.com/demo/project/pull/{number}",
+        "head": {"ref": head},
+        "base": {"ref": "main"},
+    }
+
+
+def page_of(items, request):
+    """The page of `items` that a paged GitHub listing request asks for."""
+    size = int(request.url.params.get("per_page", 30))
+    start = (int(request.url.params.get("page", 1)) - 1) * size
+    return items[start : start + size]
+
+
 class Provider:
     def __init__(self):
         self.requests = []
@@ -63,6 +80,9 @@ class Provider:
         self.issue_status = 200
         self.text = b"first\nsecond\nthird\n"
         self.branch_refs = []
+        self.branch_names = ["main", "feature/x"]
+        self.open_pulls = [open_pull(42, "Add feature")]
+        self.pull_merged = False
 
     def handle(self, request):
         self.requests.append(request)
@@ -92,6 +112,8 @@ class Provider:
             return repo("demo/private", True, 3)
         if path == "/repos/demo/hidden":
             return NOT_FOUND
+        if path == "/repos/other/public":
+            return repo("other/public", False, 4)
         if path == "/user/installations":
             return {"total_count": 1, "installations": [{"id": 7}]}
         if path == "/user/installations/7/repositories":
@@ -102,26 +124,27 @@ class Provider:
                     repo("demo/private", True, 3, "2026-02-01T00:00:00Z"),
                 ],
             }
-        if path == "/repos/demo/project/branches":
-            return [{"name": "main"}, {"name": "feature/x"}]
+        if path.endswith("/branches"):
+            return page_of([{"name": name} for name in self.branch_names], request)
         if path == "/repos/demo/project/pulls":
             assert request.url.params["state"] == "open"
-            return [
-                {
-                    "number": 42,
-                    "title": "Add feature",
-                    "html_url": "https://github.com/demo/project/pull/42",
-                    "head": {"ref": "feature/x"},
-                    "base": {"ref": "main"},
-                }
-            ]
+            return page_of(self.open_pulls, request)
         if "/branches/" in path:
             self.branch_refs.append(request.url.raw_path)
             return {"commit": {"sha": BASE if path.endswith("/main") else HEAD}}
         if path.endswith("/pulls/42"):
             return {
-                "head": {"repo": repo("contributor/project", False, 2), "sha": HEAD},
-                "base": {"repo": repo(), "sha": BASE},
+                "number": 42,
+                "title": "Add feature",
+                "html_url": "https://github.com/demo/project/pull/42",
+                "state": "closed" if self.pull_merged else "open",
+                "merged_at": "2026-03-01T00:00:00Z" if self.pull_merged else None,
+                "head": {
+                    "repo": repo("contributor/project", False, 2),
+                    "sha": HEAD,
+                    "ref": "feature/x",
+                },
+                "base": {"repo": repo(), "sha": BASE, "ref": "main"},
             }
         if "/compare/" in path:
             assert path.endswith(f"{BASE}...contributor:{HEAD}") or path.endswith(
@@ -462,6 +485,7 @@ def test_lists_repositories_branches_and_pull_requests_for_the_picker(client, pr
             {
                 "number": 42,
                 "title": "Add feature",
+                "state": "open",
                 "head_ref": "feature/x",
                 "base_ref": "main",
                 "html_url": "https://github.com/demo/project/pull/42",
@@ -474,6 +498,99 @@ def test_lists_repositories_branches_and_pull_requests_for_the_picker(client, pr
     assert error_code(client.get("/github/repos/bad_owner/project/branches")) == "repo_not_found"
     client.cookies.clear()
     assert client.get("/github/repos").status_code == 401
+
+
+def test_branch_search_ranks_matches_across_every_page(client, provider):
+    filler = [f"chore/{index}" for index in range(245)]
+    provider.branch_names = filler + ["relogin", "fix-login-page", "feature/login", "login"]
+
+    def listing_requests():
+        return sum(request.url.path.endswith("/branches") for request in provider.requests)
+
+    first_page = client.get("/github/repos/demo/project/branches").json()["data"]
+    assert len(first_page["branches"]) == 100 and first_page["truncated"]
+    found = client.get("/github/repos/demo/project/branches", params={"query": "LOGIN"})
+    assert found.json()["data"] == {
+        "branches": [
+            {"name": "login"},
+            {"name": "fix-login-page"},
+            {"name": "feature/login"},
+            {"name": "relogin"},
+        ],
+        "truncated": False,
+    }
+    searched = listing_requests()
+    assert client.get("/github/repos/demo/project/branches", params={"query": "relog"}).json()[
+        "data"
+    ]["branches"] == [{"name": "relogin"}]
+    assert listing_requests() == searched
+
+    many = client.get("/github/repos/demo/project/branches", params={"query": "chore"})
+    data = many.json()["data"]
+    assert len(data["branches"]) == 100 and data["truncated"]
+    assert data["branches"][0] == {"name": "chore/0"}
+
+    hidden = client.get("/github/repos/demo/hidden/branches", params={"query": "main"})
+    assert error_code(hidden) == "repo_not_found"
+
+
+def test_branch_search_stops_at_the_page_cap(client, provider):
+    provider.branch_names = [f"topic/{index}" for index in range(1050)]
+    data = client.get("/github/repos/demo/project/branches", params={"query": "topic/1049"}).json()[
+        "data"
+    ]
+    assert data == {"branches": [], "truncated": True}
+    assert sum(request.url.path.endswith("/branches") for request in provider.requests) == 10
+
+
+def test_pull_request_search_matches_number_or_title(client, provider):
+    provider.open_pulls = [open_pull(number, f"Change {number}") for number in range(1, 150)]
+    provider.open_pulls.append(open_pull(420, "Add login form"))
+
+    def search(query):
+        response = client.get("/github/repos/demo/project/pulls", params={"query": query})
+        return [pull["number"] for pull in response.json()["data"]["pull_requests"]]
+
+    assert search("#42") == [42]
+    assert search("login") == [420]
+    assert search("change 14")[:2] == [14, 140]
+
+
+def test_public_repository_outside_the_installations_lists_branches(client, provider):
+    data = client.get("/github/repos/other/public/branches").json()["data"]
+    assert data == {"branches": [{"name": "main"}, {"name": "feature/x"}], "truncated": False}
+
+
+def test_resolves_pasted_repository_and_pull_request_links(client, provider):
+    def resolve(url):
+        return client.get("/github/resolve", params={"url": url})
+
+    data = resolve("https://github.com/other/public.git").json()["data"]
+    assert data["repository"]["full_name"] == "other/public"
+    assert data["repository"]["html_url"] == "https://github.com/other/public"
+    assert data["pull_request"] is None
+    provider.pull_merged = True
+    data = resolve("https://github.com/demo/project/pull/42").json()["data"]
+    assert data["repository"]["full_name"] == "demo/project"
+    assert data["pull_request"] == {
+        "number": 42,
+        "title": "Add feature",
+        "state": "merged",
+        "head_ref": "feature/x",
+        "base_ref": "main",
+        "html_url": "https://github.com/demo/project/pull/42",
+    }
+    assert error_code(resolve("https://github.com/demo/project/tree/main")) == "invalid_repo_url"
+    assert error_code(resolve("https://github.com/demo/project/pull/x")) == (
+        "invalid_pull_request_url"
+    )
+    hidden = resolve("https://github.com/demo/hidden")
+    assert hidden.status_code == 404 and error_code(hidden) == "repo_not_found"
+    provider.fork_readable = False
+    fork = resolve("https://github.com/demo/project/pull/42")
+    assert fork.status_code == 404 and error_code(fork) == "pull_request_not_found"
+    client.cookies.clear()
+    assert resolve("https://github.com/demo/project").status_code == 401
 
 
 def test_search_limits_binary_and_path_validation(client, provider):

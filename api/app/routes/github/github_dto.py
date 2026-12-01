@@ -17,3 +17,8 @@ class BranchesResponse(BaseModel):
 class PullRequestsResponse(BaseModel):
     pull_requests: list[PullRequestChoice]
     truncated: bool
+
+
+class ResolveResponse(BaseModel):
+    repository: RepositoryChoice
+    pull_request: PullRequestChoice | None
