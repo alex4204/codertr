@@ -53,8 +53,19 @@ None open.
   - Load `GET /voices` (`{voices, default_voice}`) and `GET /me/settings` (`{voice}`) when the window opens. Show the voices in the order given and mark the user's `voice` as selected. Don't keep a default of your own; the API already returns `default_voice` for users who never chose.
   - Save with `PATCH /me/settings` and `{voice: id}` through the server-side API client, as a browser mutation. Send the voice `id` (an ElevenLabs ID such as `nPczCjzI2devNBz1zQrb`), never its name. On `invalid_voice` (422), reload the voices and keep the saved selection.
   - There are 3 voices for now: Brian (American, male, default), Alice (British, female) and Charlie (Australian, male). The list will grow, so render whatever comes back rather than assuming three.
-  - `preview_url` is a public MP3 on `storage.googleapis.com`. Play it with a plain `<audio>` element, one preview at a time, and stop it when the window closes. It can be `null`: then show no play button. If loading fails, hide the button rather than showing an error. If a Content-Security-Policy is added later, its `media-src` must allow that host.
+  - `preview_url` is a public MP3 on `storage.googleapis.com`. Play it with a plain `<audio>` element, one preview at a time, and stop it when the window closes. It can be `null`: then show no play button. If loading fails, hide the button rather than showing an error. The Content-Security-Policy below must allow that host in `media-src`.
   - Calls need no change: `start` issues the credential with the saved voice, so `realtime.session.audio.output.voice` already carries the voice ID, and the browser keeps resending the session unchanged. A change applies from the next call; say so near the picker, since a call in progress keeps its voice.
+- **Content-Security-Policy.** Pages show untrusted repository code, pull request titles and transcripts, so add a CSP before the site goes public. It limits what injected script could load or contact if escaping ever fails. Set it per request in `src/proxy.ts` with a fresh nonce, following the Next.js CSP guide, so Next.js's own inline scripts carry the nonce. Roughly:
+  - `default-src 'self'`
+  - `script-src 'self' 'nonce-<n>' 'strict-dynamic'`, plus `'unsafe-eval'` in development only, which React needs there
+  - `style-src 'self' 'unsafe-inline'`, unless every inline style can carry the nonce
+  - `img-src 'self' data: blob:`
+  - `media-src 'self' https://storage.googleapis.com`, for the voice previews
+  - `connect-src 'self' wss://api.elevenlabs.io`, for the call WebSocket, whose URL comes from `realtime.websocket_url`
+  - `font-src 'self'`
+  - `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'` and `object-src 'none'`
+
+  Check a full call, the voice previews, the code viewer and sign-in with it enforced, and watch the browser console for blocked requests. Add any host it reports, rather than loosening the whole policy. The API needs no CSP of its own, since browsers only reach it through the Next.js server.
 
 ## Building the review room
 
