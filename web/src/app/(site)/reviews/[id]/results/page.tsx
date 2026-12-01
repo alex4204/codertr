@@ -4,10 +4,7 @@ import { notFound } from "next/navigation";
 import { ReviewOutcome } from "@/components/reviews/results/review-outcome";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { reviewParamsSchema } from "@/lib/types/reviews";
-import {
-    reviewFailureActions,
-    reviewFailureTitle,
-} from "@/lib/utils/reviews/review-failures";
+import { reviewFailureActions } from "@/lib/utils/reviews/review-failures";
 import { verifySession } from "@/services/auth/session";
 import { getReviewById, getReviewResults } from "@/services/reviews/reviews";
 
@@ -44,7 +41,7 @@ const ReviewResultsPage = async ({
             </h1>
             {failure && (
                 <ErrorAlert
-                    title={reviewFailureTitle(failure.code)}
+                    title="This review couldn't be loaded"
                     message={failure.message}
                     retryHref={action?.href ?? "/reviews"}
                     retryLabel={action?.label}

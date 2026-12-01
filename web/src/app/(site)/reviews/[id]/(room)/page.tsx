@@ -8,10 +8,7 @@ import {
     finalReviewStateSchema,
     reviewParamsSchema,
 } from "@/lib/types/reviews";
-import {
-    reviewFailureActions,
-    reviewFailureTitle,
-} from "@/lib/utils/reviews/review-failures";
+import { reviewFailureActions } from "@/lib/utils/reviews/review-failures";
 import { getUser, verifySession } from "@/services/auth/session";
 import { getReviewById } from "@/services/reviews/reviews";
 
@@ -54,7 +51,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
                 </>
             ) : (
                 <ErrorAlert
-                    title={reviewFailureTitle(result.error.code)}
+                    title="This review couldn't be loaded"
                     message={result.error.message}
                     retryHref={action?.href ?? "/reviews"}
                     retryLabel={action?.label}

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { createReviewAction } from "@/app/(site)/reviews/actions";
 import { createReviewFormSchema, type Review } from "@/lib/types/reviews";
 import { describeTarget } from "@/lib/utils/reviews/describe-review";
-import { reviewFailureTitle } from "@/lib/utils/reviews/review-failures";
 import { getReviewResults, listReviews } from "@/services/reviews/reviews";
 
 // redirect() ends a server action by throwing; the tests see where it was
@@ -61,7 +60,6 @@ const review = (target: Partial<Review["target"]>): Review => ({
     },
     state: "ready",
     created_at: "2026-11-25T10:00:00Z",
-    expires_at: "2026-11-25T12:00:00Z",
     started_at: null,
     ended_at: null,
 });
@@ -234,12 +232,12 @@ describe("createReviewAction", () => {
         expect(keyOf(fetch.mock.calls[1])).toBe(idempotencyKey);
     });
 
-    test("passes on how long to wait when the API is busy", async () => {
-        const busy = failed("capacity_exceeded", "CodeRTR is busy", 429);
+    test("passes on how long to wait when GitHub is rate limited", async () => {
+        const busy = failed("github_rate_limited", "GitHub is busy", 429);
         busy.headers.set("Retry-After", "60");
         respondWith(busy);
         await expect(createReviewAction(null, repoForm())).resolves.toEqual({
-            message: "CodeRTR is busy",
+            message: "GitHub is busy",
             retryAfter: 60,
         });
     });
@@ -289,14 +287,5 @@ describe("review results", () => {
         const [url, init] = lastRequest(fetch);
         expect(url.pathname).toBe(`/reviews/${reviewId}/results`);
         expect(init.cache).toBe("no-store");
-    });
-
-    test("titles an expired review differently from other failures", () => {
-        expect(reviewFailureTitle("review_expired")).toBe(
-            "This review has expired",
-        );
-        expect(reviewFailureTitle("github_unavailable")).toBe(
-            "This review couldn't be loaded",
-        );
     });
 });

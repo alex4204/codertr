@@ -11,8 +11,8 @@ import type { reviewReads } from "@/lib/utils/reviews/review-reads";
 
 const reviewModeSchema = z.enum(["repo", "branch", "pull_request"]);
 
-// completed, interrupted and failed are final. An expired review isn't a
-// state: reading one returns `review_expired` (410).
+// completed, interrupted and failed are final. A review is kept until its
+// owner deletes it.
 const reviewStateSchema = z.enum([
     "ready",
     "connecting",
@@ -61,7 +61,6 @@ const reviewSchema = z.object({
     target: reviewTargetSchema,
     state: reviewStateSchema,
     created_at: z.iso.datetime({ offset: true }),
-    expires_at: z.iso.datetime({ offset: true }),
     started_at: z.iso.datetime({ offset: true }).nullable(),
     ended_at: z.iso.datetime({ offset: true }).nullable(),
 });
@@ -96,7 +95,6 @@ const reviewResultsSchema = z.object({
     summary_status: z.enum(["pending", "available", "unavailable"]),
     files_discussed: z.array(fileReferenceSchema),
     final: z.boolean(),
-    expires_at: z.iso.datetime({ offset: true }),
 });
 
 // What the review's read endpoints return. Paths are relative to the
