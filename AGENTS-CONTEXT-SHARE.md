@@ -45,16 +45,11 @@ The stock shadcn components will be restyled later.
 
 The web app needs these API changes. Move each into the relevant contract when it is implemented, and remove it from here.
 
-- **Choosing the reviewer's voice.** The web is adding Settings to the avatar menu: a window with a section list on the left, starting with one section where the user picks the ElevenLabs voice the reviewer speaks with. Today the voice is one server-wide setting (`ELEVENLABS_REALTIME_VOICE`, used in `integrations/elevenlabs/elevenlabs.py` when minting the session), and the browser must resend `realtime.session` unchanged, so the web can't change it. The API needs to offer the choices, store each user's pick and use it when starting a call.
-  - `GET /voices` returns `{voices: [{id, name, description, preview_url}], default_voice}`: a fixed list of 5 popular ElevenLabs voices, not the full catalogue. `preview_url` is a short sample clip so the user can hear a voice before choosing; use the preview clip ElevenLabs provides for each voice if there is one, and return `null` if that gets complicated (the web then shows no play button).
-  - `GET /me/settings` returns `{voice}` (the default until the user picks one). `PATCH /me/settings` takes `{voice}` and returns the saved settings; a voice not in the list returns `invalid_voice` (422).
-  - Store it with a migration: a `user_settings` table, so later settings fit, or a column on the user.
-  - `start` mints the session with the user's voice, falling back to `ELEVENLABS_REALTIME_VOICE`. A change applies from the next call, not one already running.
-  - Document the endpoints and the error in the contract.
+None open.
 
 ## Web handoffs from the API
 
-None open.
+- **Reviewer voice settings.** `GET /voices`, `GET /me/settings` and `PATCH /me/settings` are ready, as specified in the [user settings contract](api/app/routes/user_settings/AGENTS.md). There are 3 voices for now (Brian, Alice, Charlie), each with a public MP3 `preview_url`; send the voice `id`, not its name. `start` uses the saved voice from the next call, so no change is needed in how the session is resent. Handle `invalid_voice` (422).
 
 ## Building the review room
 

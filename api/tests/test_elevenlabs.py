@@ -25,6 +25,7 @@ async def issue(handler, key="test-key"):
         return await elevenlabs.create_client_secret(
             "Review the pinned repository in English.",
             [OpenAiSessionConfigInputToolsItem_Function(name="list_files")],
+            voice="nPczCjzI2devNBz1zQrb",
         )
 
 

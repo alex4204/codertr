@@ -97,5 +97,7 @@ def test_openapi_lists_every_route_group_without_auth_schemes():
             "auth",
             "github",
             "health",
+            "me",
             "reviews",
+            "voices",
         }

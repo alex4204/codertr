@@ -20,6 +20,7 @@ from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import BranchRequest
+from app.services.user_settings.user_settings import UserSettingsService
 from app.services.voice.voice import VoiceService
 from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
@@ -667,6 +668,9 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                     transaction=transaction_factory(database),
                     review_service=review_service,
                     code_service=CodeService(review_service=review_service, github=GitHub(client)),
+                    user_settings=UserSettingsService(
+                        transaction=transaction_factory(database), settings=settings
+                    ),
                     elevenlabs=ElevenLabs(
                         settings=settings,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
@@ -744,6 +748,41 @@ def test_daily_voice_budget_outlives_deleted_reviews(
         assert client.get(f"/reviews/{third}").json()["data"]["review"]["state"] == "ready"
     with psycopg.connect(review_database) as connection:
         assert connection.execute("SELECT count(*) FROM voice.usage").fetchone() == (2,)
+
+
+BRIAN, ALICE = "nPczCjzI2devNBz1zQrb", "Xb7hH8MSUJpSbSDYk0k2"
+
+
+def test_user_picks_the_reviewer_voice_for_their_next_call(client, provider, settings):
+    voices = client.get("/voices").json()["data"]
+    assert [voice["name"] for voice in voices["voices"]] == ["Brian", "Alice", "Charlie"]
+    assert all(voice["preview_url"].endswith(".mp3") for voice in voices["voices"])
+    assert voices["default_voice"] == BRIAN
+    assert client.get("/me/settings").json()["data"] == {"voice": BRIAN}
+
+    unknown = client.patch("/me/settings", headers=ORIGIN, json={"voice": "brian"})
+    assert unknown.status_code == 422 and error_code(unknown) == "invalid_voice"
+    assert client.patch("/me/settings", json={"voice": ALICE}).status_code == 403
+    saved = client.patch("/me/settings", headers=ORIGIN, json={"voice": ALICE})
+    assert saved.status_code == 200 and saved.json()["data"] == {"voice": ALICE}
+    assert client.get("/me/settings").json()["data"] == {"voice": ALICE}
+    client.cookies.set("__Host-session_id", "two")
+    assert client.get("/me/settings").json()["data"] == {"voice": BRIAN}
+    client.cookies.set("__Host-session_id", "one")
+
+    rid = review_id(create(client))
+    started = client.post(f"/reviews/{rid}/start", headers=ORIGIN)
+    assert started.json()["data"]["realtime"]["session"]["audio"]["output"]["voice"] == ALICE
+    request = next(req for req in provider.requests if req.url.host == "api.elevenlabs.io")
+    assert json.loads(request.content)["session"]["audio"]["output"]["voice"] == ALICE
+
+    client.cookies.clear()
+    assert client.get("/me/settings").status_code == 401
+    with pytest.raises(ValueError):
+        UserSettingsService(
+            transaction=lambda: None,  # type: ignore[arg-type, return-value]
+            settings=settings.model_copy(update={"elevenlabs_realtime_voice": "brian"}),
+        )
 
 
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):

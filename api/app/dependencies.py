@@ -7,6 +7,7 @@ from app.services.auth.auth import AuthService
 from app.services.code.code import CodeService
 from app.services.repositories.repositories import RepositoryService
 from app.services.reviews.reviews import ReviewService
+from app.services.user_settings.user_settings import UserSettingsService
 from app.services.voice.voice import VoiceService
 
 
@@ -16,6 +17,7 @@ class AppServices(TypedDict):
     voice_service: VoiceService
     code_service: CodeService
     repository_service: RepositoryService
+    user_settings_service: UserSettingsService
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -42,9 +44,14 @@ def get_repository_service(request: Request) -> RepositoryService:
     return cast(RepositoryService, request.state.repository_service)
 
 
+def get_user_settings_service(request: Request) -> UserSettingsService:
+    return cast(UserSettingsService, request.state.user_settings_service)
+
+
 SettingsDependency = Annotated[Settings, Depends(get_app_settings)]
 AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
 ReviewServiceDependency = Annotated[ReviewService, Depends(get_review_service)]
 VoiceServiceDependency = Annotated[VoiceService, Depends(get_voice_service)]
 CodeServiceDependency = Annotated[CodeService, Depends(get_code_service)]
 RepositoryServiceDependency = Annotated[RepositoryService, Depends(get_repository_service)]
+UserSettingsServiceDependency = Annotated[UserSettingsService, Depends(get_user_settings_service)]

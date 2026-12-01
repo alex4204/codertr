@@ -21,6 +21,7 @@ from app.services.auth.auth import AuthService
 from app.services.code.code import CodeService
 from app.services.repositories.repositories import RepositoryService
 from app.services.reviews.reviews import ReviewService
+from app.services.user_settings.user_settings import UserSettingsService
 from app.services.voice.voice import VoiceService
 from app.utils.responses import register_exception_handlers
 from app.utils.transaction import transaction_factory
@@ -81,6 +82,7 @@ def _create_healthy_app(
     )
     review_service = ReviewService(transaction=transaction, github=github)
     code_service = CodeService(review_service=review_service, github=github)
+    user_settings_service = UserSettingsService(transaction=transaction, settings=config)
     services: AppServices = {
         "auth_service": AuthService(
             transaction=transaction,
@@ -92,11 +94,13 @@ def _create_healthy_app(
             transaction=transaction,
             review_service=review_service,
             code_service=code_service,
+            user_settings=user_settings_service,
             elevenlabs=ElevenLabs(settings=config, client=elevenlabs),
             settings=config,
         ),
         "code_service": code_service,
         "repository_service": RepositoryService(github=github, settings=config),
+        "user_settings_service": user_settings_service,
     }
 
     @asynccontextmanager

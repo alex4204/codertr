@@ -27,6 +27,7 @@ from app.services.reviews.reviews_models import (
     SummaryStatus,
     TranscriptTurn,
 )
+from app.services.user_settings.user_settings import UserSettingsService
 from app.services.voice.voice_prompt import voice_instructions, voice_tools
 from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
@@ -58,12 +59,14 @@ class VoiceService:
         transaction: TransactionFactory,
         review_service: ReviewService,
         code_service: CodeService,
+        user_settings: UserSettingsService,
         elevenlabs: ElevenLabs,
         settings: Settings,
     ) -> None:
         self._transaction = transaction
         self._review_service = review_service
         self._code_service = code_service
+        self._user_settings = user_settings
         self._elevenlabs = elevenlabs
         self.settings = settings
 
@@ -73,9 +76,11 @@ class VoiceService:
 
     async def start_call(self, review_id: UUID, owner: UUID) -> tuple[Review, RealtimeCredential]:
         """Reserve a call slot, issue a Realtime credential and hold the slot until it expires."""
-        review, connect_by = await self._reserve_call_slot(review_id, owner)
+        review, connect_by, voice = await self._reserve_call_slot(review_id, owner)
         try:
-            credential, connect_until = await self._request_voice_credential(review, connect_by)
+            credential, connect_until = await self._request_voice_credential(
+                review, connect_by, voice
+            )
         except (AppError, asyncio.CancelledError):
             # Issuance might have succeeded upstream, so the slot stays held until its limit.
             await self._mark_call_failed(review_id, owner)
@@ -162,8 +167,12 @@ class VoiceService:
             final=finished,
         )
 
-    async def _reserve_call_slot(self, review_id: UUID, owner: UUID) -> tuple[Review, datetime]:
-        """Start a call on a ready review and hold a call slot until the latest connect time."""
+    async def _reserve_call_slot(
+        self, review_id: UUID, owner: UUID
+    ) -> tuple[Review, datetime, str]:
+        """Start a call on a ready review and hold a call slot until the latest connect time.
+
+        Returns the review, that connect time and the owner's chosen voice for the call."""
         async with self._transaction() as tx:
             await tx.voice.lock_call_slots()
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
@@ -198,7 +207,8 @@ class VoiceService:
                 )
             )
             self._set_call_deadlines(call, connect_by)
-        return review, connect_by
+            voice = await self._user_settings.find_voice(tx, owner)
+        return review, connect_by, voice
 
     async def _check_daily_budget(self, tx: Transaction, now: datetime) -> None:
         """Refuse a call that could take today's ElevenLabs time past the daily budget.
@@ -226,13 +236,13 @@ class VoiceService:
             usage.seconds = min(usage.seconds, ran)
 
     async def _request_voice_credential(
-        self, review: Review, connect_by: datetime
+        self, review: Review, connect_by: datetime, voice: str
     ) -> tuple[RealtimeCredential, datetime]:
         """Issue a Realtime credential and return it with the time it stops working."""
         try:
             async with asyncio.timeout(CREDENTIAL_REQUEST_SECONDS):
                 credential = await self._elevenlabs.create_client_secret(
-                    voice_instructions(review), voice_tools(review)
+                    voice_instructions(review), voice_tools(review), voice=voice
                 )
         except TimeoutError:
             raise request_failed() from None

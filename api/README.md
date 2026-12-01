@@ -43,12 +43,12 @@ Review settings have code defaults. Add an override to `api/.env` only when you 
 | Optional override             | Default                   |
 | ----------------------------- | ------------------------- |
 | `ELEVENLABS_REALTIME_MODEL`   | `eleven_realtime_v1_mini` |
-| `ELEVENLABS_REALTIME_VOICE`   | `brian`                   |
+| `ELEVENLABS_REALTIME_VOICE`   | `nPczCjzI2devNBz1zQrb`    |
 | `REVIEW_MAX_DURATION_SECONDS` | `600`                     |
 | `CONCURRENT_REVIEWS`          | `5`                       |
 | `DAILY_VOICE_MINUTES`         | `60`                      |
 
-FastAPI requests a 60-second credential expiry. The database coordinates limits across API workers. `DAILY_VOICE_MINUTES` caps ElevenLabs time across all users per UTC day: each start reserves the full call duration and ending the call refunds unused time.
+`ELEVENLABS_REALTIME_VOICE` is the default reviewer voice, as an ElevenLabs voice ID (Brian by default). It must be one of the voices in the [user settings contract](app/routes/user_settings/AGENTS.md), or the API starts unhealthy. Users can pick their own voice from that list. FastAPI requests a 60-second credential expiry. The database coordinates limits across API workers. `DAILY_VOICE_MINUTES` caps ElevenLabs time across all users per UTC day: each start reserves the full call duration and ending the call refunds unused time.
 
 Review state, pinned commits, code references and submitted results survive API restarts. Reviews never expire; each stays until its owner deletes it. The browser submits the transcript and optional summary when the call ends. A tab crash before submission can lose that text. Raw audio and Realtime credentials stay out of the database.
 

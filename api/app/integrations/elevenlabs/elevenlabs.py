@@ -53,7 +53,11 @@ class ElevenLabs:
         return bool(self._settings.elevenlabs_api_key)
 
     async def create_client_secret(
-        self, instructions: str, tools: list[OpenAiSessionConfigInputToolsItem_Function]
+        self,
+        instructions: str,
+        tools: list[OpenAiSessionConfigInputToolsItem_Function],
+        *,
+        voice: str,
     ) -> RealtimeCredential:
         settings = self._settings
         if not self.ready:
@@ -75,7 +79,7 @@ class ElevenLabs:
                 ),
                 output=OpenAiAudioOutputConfigInput(
                     format=OpenAiAudioOutputFormat(type="audio/pcm"),
-                    voice=settings.elevenlabs_realtime_voice,
+                    voice=voice,
                 ),
             ),
         )

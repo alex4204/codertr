@@ -7,6 +7,7 @@ from app.config import Settings
 from app.database import Base, Database
 from app.repositories.auth import auth_map  # noqa: F401
 from app.repositories.reviews import reviews_map  # noqa: F401
+from app.repositories.user_settings import user_settings_map  # noqa: F401
 from app.repositories.voice import voice_map  # noqa: F401
 
 # Alembic records the applied revision in its own schema, apart from the app's tables.
@@ -16,7 +17,7 @@ VERSION_SCHEMA = "migrations"
 def include_name(name: str | None, type_: str, parent_names: dict[str, str | None]) -> bool:
     # Compare only the API's own schemas, never tables anything else keeps elsewhere.
     if type_ == "schema":
-        return name in {"auth", "reviews", "voice"}
+        return name in {"auth", "reviews", "voice", "settings"}
     return True
 
 

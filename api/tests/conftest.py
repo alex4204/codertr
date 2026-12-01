@@ -94,7 +94,7 @@ def postgres():
             assert connection.execute("SELECT id FROM public.unmanaged_sentinel").fetchone() == (1,)
             schemas = connection.execute(
                 "SELECT schema_name FROM information_schema.schemata "
-                "WHERE schema_name IN ('auth', 'reviews', 'voice', 'migrations')"
+                "WHERE schema_name IN ('auth', 'reviews', 'voice', 'settings', 'migrations')"
             ).fetchall()
             # Downgrading removes every app schema; only Alembic's version table remains.
             assert schemas == [("migrations",)]

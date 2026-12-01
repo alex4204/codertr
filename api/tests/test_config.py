@@ -11,7 +11,7 @@ def test_unprefixed_project_environment_file(tmp_path: Path) -> None:
         'CORS_ORIGINS=["http://localhost:3000"]\n'
         "ELEVENLABS_API_KEY=test-api-key\n"
         "GITHUB_OAUTH_CLIENT_ID=test-client-id\n"
-        "ELEVENLABS_REALTIME_VOICE=brian\n"
+        "ELEVENLABS_REALTIME_VOICE=Xb7hH8MSUJpSbSDYk0k2\n"
         "CONCURRENT_REVIEWS=12\n",
         encoding="utf-8",
     )
@@ -22,7 +22,7 @@ def test_unprefixed_project_environment_file(tmp_path: Path) -> None:
     assert settings.elevenlabs_api_key is not None
     assert settings.elevenlabs_api_key.get_secret_value() == "test-api-key"
     assert settings.github_oauth_client_id == "test-client-id"
-    assert settings.elevenlabs_realtime_voice == "brian"
+    assert settings.elevenlabs_realtime_voice == "Xb7hH8MSUJpSbSDYk0k2"
     assert settings.concurrent_reviews == 12
 
 

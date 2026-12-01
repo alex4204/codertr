@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     elevenlabs_realtime_model: Literal["eleven_realtime_v1_mini", "eleven_realtime_v1_max"] = (
         "eleven_realtime_v1_mini"
     )
-    elevenlabs_realtime_voice: str = Field(default="brian", min_length=1)
+    # The default reviewer voice, as an ElevenLabs voice ID. It must be one of the offered voices.
+    elevenlabs_realtime_voice: str = Field(default="nPczCjzI2devNBz1zQrb", min_length=1)
     review_max_duration_seconds: int = Field(default=600, ge=60, le=7200)
     concurrent_reviews: int = Field(default=5, ge=1, le=100)
     # ElevenLabs minutes all users together may use per UTC day.
