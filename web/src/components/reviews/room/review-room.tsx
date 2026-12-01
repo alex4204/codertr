@@ -82,9 +82,11 @@ const ReviewRoom = ({
             <section aria-label="Review room" className="space-y-6">
                 <div
                     className={cn(
-                        "grid gap-4",
+                        // Columns are minmax(0, …) so a long line of code
+                        // scrolls inside the viewer instead of widening it.
+                        "grid grid-cols-[minmax(0,1fr)] gap-4",
                         side &&
-                            "lg:h-[78dvh] lg:min-h-112 lg:grid-cols-[minmax(16rem,20rem)_1fr]",
+                            "lg:h-[78dvh] lg:min-h-112 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]",
                         side && "lg:grid-rows-[auto_minmax(0,1fr)]",
                     )}
                 >
@@ -123,7 +125,7 @@ const ReviewRoom = ({
                     </div>
                     <div
                         className={cn(
-                            "h-[78dvh] min-h-112",
+                            "h-[78dvh] min-h-112 min-w-0",
                             layout === "call" && "hidden",
                             side && "lg:h-auto lg:min-h-0",
                             side &&
