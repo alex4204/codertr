@@ -49,7 +49,12 @@ None open.
 
 ## Web handoffs from the API
 
-- **Reviewer voice settings.** `GET /voices`, `GET /me/settings` and `PATCH /me/settings` are ready, as specified in the [user settings contract](api/app/routes/user_settings/AGENTS.md). There are 3 voices for now (Brian, Alice, Charlie), each with a public MP3 `preview_url`; send the voice `id`, not its name. `start` uses the saved voice from the next call, so no change is needed in how the session is resent. Handle `invalid_voice` (422).
+- **Reviewer voice settings.** The API side of the Settings window is ready; the [user settings contract](api/app/routes/user_settings/AGENTS.md) is authoritative.
+  - Load `GET /voices` (`{voices, default_voice}`) and `GET /me/settings` (`{voice}`) when the window opens. Show the voices in the order given and mark the user's `voice` as selected. Don't keep a default of your own; the API already returns `default_voice` for users who never chose.
+  - Save with `PATCH /me/settings` and `{voice: id}` through the server-side API client, as a browser mutation. Send the voice `id` (an ElevenLabs ID such as `nPczCjzI2devNBz1zQrb`), never its name. On `invalid_voice` (422), reload the voices and keep the saved selection.
+  - There are 3 voices for now: Brian (American, male, default), Alice (British, female) and Charlie (Australian, male). The list will grow, so render whatever comes back rather than assuming three.
+  - `preview_url` is a public MP3 on `storage.googleapis.com`. Play it with a plain `<audio>` element, one preview at a time, and stop it when the window closes. It can be `null`: then show no play button. If loading fails, hide the button rather than showing an error. If a Content-Security-Policy is added later, its `media-src` must allow that host.
+  - Calls need no change: `start` issues the credential with the saved voice, so `realtime.session.audio.output.voice` already carries the voice ID, and the browser keeps resending the session unchanged. A change applies from the next call; say so near the picker, since a call in progress keeps its voice.
 
 ## Building the review room
 
