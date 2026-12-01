@@ -176,6 +176,17 @@ describe("createReviewAction", () => {
         });
     });
 
+    test("says when every review is used, so the form can link to the list", async () => {
+        respondWith(
+            failed("review_limit_reached", "You have 30 reviews.", 409),
+        );
+        await expect(createReviewAction(null, repoForm())).resolves.toEqual({
+            message: "You have 30 reviews.",
+            retryAfter: undefined,
+            isFull: true,
+        });
+    });
+
     test("never calls the API for an invalid form", async () => {
         const fetch = respondWith(envelope({}));
         const state = await createReviewAction(
@@ -189,13 +200,16 @@ describe("createReviewAction", () => {
 
 describe("listReviews", () => {
     test("reads the signed-in user's reviews without caching", async () => {
-        const fetch = respondWith(envelope({ reviews: [] }));
-        await expect(listReviews()).resolves.toMatchObject({
+        const page = { reviews: [], total: 12, max_reviews: 30 };
+        const fetch = respondWith(envelope(page));
+        await expect(listReviews(10, 10)).resolves.toMatchObject({
             success: true,
-            data: { reviews: [] },
+            data: page,
         });
         const [url, init] = lastRequest(fetch);
         expect(url.pathname).toBe("/reviews");
+        expect(url.searchParams.get("limit")).toBe("10");
+        expect(url.searchParams.get("offset")).toBe("10");
         expect(init.cache).toBe("no-store");
     });
 });

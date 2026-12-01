@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useActionState, useMemo, useState } from "react";
 
 import { createReviewAction } from "@/app/(site)/reviews/actions";
@@ -159,7 +160,14 @@ const NewReviewForm = ({
                     />
                     {state && (
                         <Alert variant="destructive">
-                            <AlertDescription>{state.message}</AlertDescription>
+                            <AlertDescription>
+                                {state.message}{" "}
+                                {state.isFull && (
+                                    <Link href="/reviews">
+                                        Go to your reviews
+                                    </Link>
+                                )}
+                            </AlertDescription>
                         </Alert>
                     )}
                     <Suspense

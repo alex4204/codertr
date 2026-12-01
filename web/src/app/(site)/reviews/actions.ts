@@ -15,9 +15,14 @@ import { createReview, deleteReview } from "@/services/reviews/reviews";
 // Exported actions must be statically `async` for Next to treat them as
 // server actions.
 
-// A message to show, and how long to wait when GitHub is rate limited
-// (`retryAfter`, seconds).
-type CreateReviewState = { message: string; retryAfter?: number } | null;
+// A message to show, how long to wait when GitHub is rate limited
+// (`retryAfter`, seconds), and whether every review the user may keep is
+// used, so the form can point at the list to delete one.
+type CreateReviewState = {
+    message: string;
+    retryAfter?: number;
+    isFull?: boolean;
+} | null;
 
 // Validate the form, create the review and go to its room.
 const createReviewAction = async (
@@ -32,6 +37,9 @@ const createReviewAction = async (
         return {
             message: result.error.message,
             retryAfter: result.error.retryAfter,
+            ...(result.error.code === "review_limit_reached" && {
+                isFull: true,
+            }),
         };
 
     redirect(`/reviews/${result.data.review.id}`);

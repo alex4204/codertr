@@ -3,6 +3,7 @@ import "server-only";
 import type {
     CreateReviewInput,
     Review,
+    ReviewList,
     ReviewResults,
 } from "@/lib/types/reviews";
 import { apiFetch } from "@/services/api/api";
@@ -11,9 +12,16 @@ import { apiFetch } from "@/services/api/api";
 // and FastAPI checks ownership on every call. Nothing here is cached, because
 // a review's state changes during and after the call.
 
-// The signed-in user's retained reviews, newest first.
-const listReviews = () =>
-    apiFetch<{ reviews: Review[] }>("/reviews", { cache: "no-store" });
+// A page of the signed-in user's reviews, newest first, with how many there
+// are in all and how many a user may keep.
+const listReviews = (limit: number, offset = 0) =>
+    apiFetch<ReviewList>("/reviews", {
+        query: new URLSearchParams({
+            limit: String(limit),
+            offset: String(offset),
+        }),
+        cache: "no-store",
+    });
 
 // Each request creates a new review, so the form disables its submit button
 // while one is pending.

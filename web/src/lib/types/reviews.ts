@@ -65,6 +65,14 @@ const reviewSchema = z.object({
     ended_at: z.iso.datetime({ offset: true }).nullable(),
 });
 
+// One page of the user's reviews, newest first. `total` counts every page,
+// and `max_reviews` is how many a user may keep.
+const reviewListSchema = z.object({
+    reviews: z.array(reviewSchema),
+    total: z.number().int(),
+    max_reviews: z.number().int(),
+});
+
 const transcriptTurnSchema = z.object({
     role: z.enum(["agent", "user"]),
     message: z.string().min(1).max(4000),
@@ -203,6 +211,16 @@ const reviewWriteEndpointSchema = z.enum([
 // The review pages' route parameters.
 const reviewParamsSchema = z.object({ id: z.uuid() });
 
+// The reviews list's page sizes; the API allows up to 30 a page.
+const reviewPageSizeSchema = z.literal([10, 20, 30]);
+
+// The reviews list's search parameters. Anything unreadable falls back to the
+// first page of 10.
+const reviewListParamsSchema = z.object({
+    page: z.coerce.number().int().min(1).catch(1),
+    per_page: z.coerce.number().pipe(reviewPageSizeSchema).catch(10),
+});
+
 // Optional text fields arrive from the form as "" when left empty.
 const optionalText = z
     .string()
@@ -252,6 +270,8 @@ type Side = z.infer<typeof sideSchema>;
 type Repo = z.infer<typeof repoSchema>;
 type ReviewTarget = z.infer<typeof reviewTargetSchema>;
 type Review = z.infer<typeof reviewSchema>;
+type ReviewList = z.infer<typeof reviewListSchema>;
+type ReviewPageSize = z.infer<typeof reviewPageSizeSchema>;
 type TranscriptTurn = z.infer<typeof transcriptTurnSchema>;
 type Summary = z.infer<typeof summarySchema>;
 type FileReference = z.infer<typeof fileReferenceSchema>;
@@ -281,6 +301,7 @@ export {
     repoSchema,
     reviewTargetSchema,
     reviewSchema,
+    reviewListSchema,
     transcriptTurnSchema,
     summarySchema,
     fileReferenceSchema,
@@ -296,6 +317,8 @@ export {
     reviewStartSchema,
     reviewEndSchema,
     reviewParamsSchema,
+    reviewPageSizeSchema,
+    reviewListParamsSchema,
     reviewReadEndpointSchema,
     reviewWriteEndpointSchema,
     createReviewFormSchema,
@@ -305,6 +328,8 @@ export {
     type Repo,
     type ReviewTarget,
     type Review,
+    type ReviewList,
+    type ReviewPageSize,
     type TranscriptTurn,
     type Summary,
     type FileReference,
