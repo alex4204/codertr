@@ -2,7 +2,7 @@
 
 import { PlayIcon, StopIcon } from "@heroicons/react/24/outline";
 import { cn } from "cn";
-import { use, useActionState, useState } from "react";
+import { startTransition, use, useActionState, useState } from "react";
 
 import { saveVoiceAction } from "@/app/(site)/actions";
 import { Alert } from "@/components/ui/alert/alert";
@@ -16,10 +16,10 @@ import type { ApiResponse } from "@/lib/types/api";
 import type { VoiceSettings as VoiceSettingsData } from "@/lib/types/settings";
 
 // The voice section: the voices offered, each with a sample to play when it
-// has one (with a bar showing how far it has played), the user's saved
-// voice selected, and Save. A voice the API no
-// longer offers (`invalid_voice`) reloads the list and goes back to the saved
-// voice. A change applies from the next call.
+// has one (with a bar, always shown so nothing moves, filling as it plays),
+// the user's saved voice selected, and Save. A voice the API no longer offers
+// (`invalid_voice`) reloads the list and goes back to the saved voice. A
+// change applies from the next call.
 const VoiceSettings = ({
     settings,
     onReload,
@@ -53,7 +53,17 @@ const VoiceSettings = ({
     const selected = chosen ?? saved;
 
     return (
-        <form action={formAction} className="space-y-6">
+        <form
+            className="space-y-6"
+            onSubmit={(event) => {
+                // Submitted by hand rather than through `action`, because
+                // React resets a form after its action, which sends the radio
+                // group back to the voice it started with.
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                startTransition(() => formAction(data));
+            }}
+        >
             <RadioGroup
                 name="voice"
                 aria-label="Reviewer voice"
@@ -71,10 +81,7 @@ const VoiceSettings = ({
                                 value={voice.id}
                                 title={voice.name}
                                 description={voice.description}
-                                className={cn(
-                                    canPreview && "pe-14",
-                                    isPlaying && "pb-8",
-                                )}
+                                className={cn(canPreview && "pe-14 pb-8")}
                             />
                             {canPreview && (
                                 <Button
@@ -91,10 +98,10 @@ const VoiceSettings = ({
                                     )}
                                 </Button>
                             )}
-                            {isPlaying && (
+                            {canPreview && (
                                 <Progress
-                                    value={preview.progress}
-                                    aria-label={`${voice.name} sample`}
+                                    value={isPlaying ? preview.progress : 0}
+                                    aria-label={`${voice.name} sample played`}
                                     className="pointer-events-none absolute inset-x-4 bottom-3"
                                 />
                             )}
