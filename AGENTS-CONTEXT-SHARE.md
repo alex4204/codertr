@@ -49,9 +49,6 @@ None open.
 
 ## Web handoffs from the API
 
-- **Reviews no longer expire.** `expires_at` is gone from `Review` and from the results, and `review_expired` (410) no longer exists. Remove the web's handling of both, and of creation's `capacity_exceeded` (it now only comes from `start`).
-- **Delete a review.** Add a delete action for the owner, calling `DELETE /reviews/{id}` with the usual mutation headers. It returns `{review_id}`. Handle `review_in_progress` (409, a call is connecting or active) and `review_not_found`. After deleting, leave the review's pages and refresh the list.
-- **New creation error.** `review_creation_timed_out` (409): GitHub took too long; submit again with the same key.
 - **Search every branch and open pull request.** The branch and pull request endpoints take an optional `?query=` that searches the whole repository and returns the 100 most relevant matches, best first. Send it, debounced, when the unfiltered list was `truncated`; with a query, `truncated` means a more specific search may help. A brand-new branch or pull request can take up to a minute to show in search. Ranking and limits are in the [repository picker contract](api/app/routes/github/AGENTS.md).
 - **Check a pasted link.** `GET /github/resolve?url=…` turns a repository or pull request link into `{repository, pull_request}`, using the same parsing and access rules as `POST /reviews`, so the "Any public repository" form can check a link as it is typed and then offer the same branch and pull request dropdowns. Do not parse GitHub links in the web. Handle `invalid_repo_url`, `invalid_pull_request_url`, `repo_not_found` and `pull_request_not_found`.
 - **Pull request state.** `PullRequestChoice` now has `state`: `open`, `closed` or `merged`. The list endpoint returns open ones only, but a resolved link can be any state and can be reviewed; label closed and merged ones.

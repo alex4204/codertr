@@ -247,6 +247,19 @@ describe("createReviewAction", () => {
         });
     });
 
+    test("keeps the key when GitHub took too long, so a resubmit is safe", async () => {
+        respondWith(
+            failed(
+                "review_creation_timed_out",
+                "GitHub took too long. Submit again.",
+                409,
+            ),
+        );
+        await expect(createReviewAction(null, repoForm())).resolves.toEqual({
+            message: "GitHub took too long. Submit again.",
+        });
+    });
+
     test("never calls the API for an invalid form", async () => {
         const fetch = respondWith(envelope({}));
         const state = await createReviewAction(
