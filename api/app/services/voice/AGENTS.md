@@ -24,6 +24,8 @@
 - The model repeats its instructions word for word. "You are CodeRTR, a concise English-speaking guide" became the reviewer's self-introduction. Write the role so that repeating it would sound natural, and tell it how to greet.
 - Absolute rules get over-applied. "Read first, then show, every time" made the reviewer look things up before every answer and apologise about the rule. State when a rule applies and when it does not.
 - Asking for filler produces filler. "Speak a short phrase before slow reads" turned every lookup into "Let me…".
+- The model treats showing as answering. It said "Here is the rate limiting logic", called `show_code` and stopped. The prompt and the `show_code` description say to carry on explaining after it returns.
+- A greeting rule fires more than once. "When the call connects, greet the user" made the reviewer greet again when the user said "Hello?" mid-call. Say to greet once and what a later "hello" means.
 - Without context, the model explores. With only a repository name, a simple question became a search, a listing and a read, one after another, in silence.
 
 ## Changing the prompt
