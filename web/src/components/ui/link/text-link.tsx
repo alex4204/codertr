@@ -12,18 +12,20 @@ import {
 import { textLinkVariants } from "@/components/ui/link/text-link-variants";
 
 // A link in text (LinkButton is for links that look like buttons). `external`
-// opens it in a new tab, marked with an arrow icon and, for screen readers,
-// "(opens in a new tab)".
+// opens it in a new tab, marked with an arrow icon (unless `externalIcon` is
+// false) and, for screen readers, "(opens in a new tab)".
 const TextLink = ({
     className,
     variant,
     external = false,
+    externalIcon = true,
     children,
     ...props
 }: Omit<LinkPrimitiveProps, "className"> &
     VariantProps<typeof textLinkVariants> & {
         className?: string;
         external?: boolean;
+        externalIcon?: boolean;
     }) => (
     <LinkPrimitive
         data-slot="text-link"
@@ -34,14 +36,14 @@ const TextLink = ({
         {composeRenderProps(children, (children) => (
             <>
                 {children}
+                {external && externalIcon && (
+                    <ArrowTopRightOnSquareIcon
+                        aria-hidden="true"
+                        className="ms-[0.3em] inline size-[0.65em] align-middle text-muted-foreground"
+                    />
+                )}
                 {external && (
-                    <>
-                        <ArrowTopRightOnSquareIcon
-                            aria-hidden="true"
-                            className="ms-1 inline size-[0.8em] align-[-0.05em] text-muted-foreground"
-                        />
-                        <span className="sr-only">(opens in a new tab)</span>
-                    </>
+                    <span className="sr-only">(opens in a new tab)</span>
                 )}
             </>
         ))}

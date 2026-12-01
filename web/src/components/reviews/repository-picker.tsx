@@ -45,7 +45,7 @@ const RepositoryPicker = ({
         );
 
     const addRepositories = list?.install_url && (
-        <TextLink href={list.install_url} external>
+        <TextLink href={list.install_url} external externalIcon={false}>
             Choose which repositories CodeRTR can read
         </TextLink>
     );

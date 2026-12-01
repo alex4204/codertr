@@ -4,13 +4,15 @@ import type { ReactNode } from "react";
 // A page's heading: an optional `label` above the h1 `title`, a
 // `description`, and `actions` in a fixed column at the top right (below the
 // title on narrow screens). `children` add rows underneath, such as a review's
-// state and date. `align="center"` centres it for narrow form pages.
+// state and date. `align="center"` centres it for narrow form pages, and
+// `size="sm"` gives a smaller title for long names such as a repository.
 const PageHeader = ({
     title,
     label,
     description,
     actions,
     align = "start",
+    size = "default",
     className,
     children,
 }: {
@@ -19,6 +21,7 @@ const PageHeader = ({
     description?: ReactNode;
     actions?: ReactNode;
     align?: "start" | "center";
+    size?: "default" | "sm";
     className?: string;
     children?: ReactNode;
 }) => (
@@ -35,7 +38,12 @@ const PageHeader = ({
                 {label && (
                     <p className="text-sm text-muted-foreground">{label}</p>
                 )}
-                <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                <h1
+                    className={cn(
+                        "font-semibold tracking-tight text-balance",
+                        size === "sm" ? "text-3xl" : "text-4xl",
+                    )}
+                >
                     {title}
                 </h1>
                 {description && (

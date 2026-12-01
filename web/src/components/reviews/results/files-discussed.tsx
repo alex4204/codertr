@@ -39,13 +39,14 @@ const FilesDiscussed = ({ files }: { files: FileReference[] }) => (
                         <div key={file.html_url} role="listitem">
                             <Item
                                 size="xs"
+                                className="items-start px-2 py-1.5"
                                 href={file.html_url}
                                 target="_blank"
                                 rel="noreferrer"
                                 title={file.path}
                             >
                                 <ItemContent className="min-w-0">
-                                    <ItemTitle className="w-full truncate font-mono">
+                                    <ItemTitle className="w-full truncate font-mono font-normal">
                                         {fileName(file.path)}
                                     </ItemTitle>
                                     <ItemDescription className="truncate text-xs">

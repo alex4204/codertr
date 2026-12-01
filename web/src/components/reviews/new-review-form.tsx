@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { Suspense, useActionState, useMemo, useState } from "react";
 
 import { createReviewAction } from "@/app/(site)/reviews/actions";
@@ -16,6 +15,7 @@ import { CardContent } from "@/components/ui/card/card-content";
 import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
+import { TextLink } from "@/components/ui/link/text-link";
 import { RadioCard } from "@/components/ui/radio-group/radio-card";
 import { RadioGroup } from "@/components/ui/radio-group/radio-group";
 import { Tabs } from "@/components/ui/tabs/tabs";
@@ -163,9 +163,9 @@ const NewReviewForm = ({
                             <AlertDescription>
                                 {state.message}{" "}
                                 {state.isFull && (
-                                    <Link href="/reviews">
+                                    <TextLink href="/reviews">
                                         Go to your reviews
-                                    </Link>
+                                    </TextLink>
                                 )}
                             </AlertDescription>
                         </Alert>

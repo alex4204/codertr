@@ -8,6 +8,7 @@ import {
 import { cn } from "cn";
 import { Suspense, use } from "react";
 
+import { ListButton } from "@/components/ui/list-button";
 import { DocumentLoading } from "@/components/viewer/document-loading";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
 import type { ViewerDocuments } from "@/lib/types/viewer";
@@ -43,18 +44,13 @@ const FileTreeFolder = ({
                 const isFolder = entry.type === "dir";
                 return (
                     <li key={entry.path}>
-                        {/* eslint-disable-next-line no-restricted-syntax -- rows until the viewer gets a React Aria tree component */}
-                        <button
-                            type="button"
+                        <ListButton
                             aria-expanded={isFolder ? isOpen : undefined}
-                            aria-current={
-                                activePath === entry.path || undefined
-                            }
-                            className="flex w-full cursor-pointer items-center gap-1.5 rounded-sm py-1 pe-2 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-muted aria-current:font-medium"
+                            isActive={activePath === entry.path}
                             style={{
                                 paddingInlineStart: `${depth * 0.75 + 0.5}rem`,
                             }}
-                            onClick={() =>
+                            onPress={() =>
                                 isFolder
                                     ? onToggleFolder(entry.path)
                                     : onOpenFile(entry.path)
@@ -82,7 +78,7 @@ const FileTreeFolder = ({
                             <span className="truncate">
                                 {entry.path.split("/").at(-1)}
                             </span>
-                        </button>
+                        </ListButton>
                         {isOpen && (
                             <Suspense
                                 fallback={

@@ -1,14 +1,15 @@
 "use client";
 
-import { Bars3Icon, CodeBracketSquareIcon } from "@heroicons/react/24/outline";
-import Link from "next/link";
+import { Bars3Icon } from "@heroicons/react/24/outline";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { AccountButton } from "@/components/auth/account-button";
+import { BrandLink } from "@/components/navigation/brand-link";
 import { ThemeToggle } from "@/components/navigation/theme-toggle";
 import { Button } from "@/components/ui/button/button";
 import { LinkButton } from "@/components/ui/button/link-button";
+import { Separator } from "@/components/ui/separator";
 import { Sheet } from "@/components/ui/sheet/sheet";
 import { SheetHeader } from "@/components/ui/sheet/sheet-header";
 import { SheetTitle } from "@/components/ui/sheet/sheet-title";
@@ -32,18 +33,9 @@ const NavigationBar = ({ githubLogin }: { githubLogin?: string }) => {
         </LinkButton>
     );
     return (
-        <header className="border-b bg-background">
+        <header>
             <div className="mx-auto flex min-h-20 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-                <Link
-                    href="/"
-                    className="flex items-center gap-2 rounded-sm text-lg font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                    <CodeBracketSquareIcon
-                        className="size-5"
-                        aria-hidden="true"
-                    />
-                    CodeRTR
-                </Link>
+                <BrandLink />
                 <div className="flex items-center gap-3">
                     {showReviews && (
                         <nav
@@ -79,6 +71,7 @@ const NavigationBar = ({ githubLogin }: { githubLogin?: string }) => {
                     </div>
                 </div>
             </div>
+            <Separator />
         </header>
     );
 };

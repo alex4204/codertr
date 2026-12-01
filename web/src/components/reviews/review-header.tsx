@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge/badge";
 import { TextLink } from "@/components/ui/link/text-link";
 import { PageHeader } from "@/components/ui/page-header";
+import { Separator } from "@/components/ui/separator";
 import type { Review, ReviewState } from "@/lib/types/reviews";
 import {
     describeTarget,
@@ -28,7 +29,7 @@ const ReviewHeader = ({
     label: string;
     actions?: ReactNode;
 }) => (
-    <div className="space-y-4 border-b pb-6">
+    <div className="space-y-4">
         <TextLink
             href="/reviews"
             variant="muted"
@@ -39,6 +40,7 @@ const ReviewHeader = ({
         </TextLink>
         <PageHeader
             label={label}
+            size="sm"
             title={
                 <TextLink href={review.repo.html_url} variant="subtle" external>
                     {review.repo.full_name}
@@ -56,6 +58,7 @@ const ReviewHeader = ({
                 </time>
             </div>
         </PageHeader>
+        <Separator className="mt-6" />
     </div>
 );
 

@@ -2,6 +2,7 @@
 
 import { use } from "react";
 
+import { ListButton } from "@/components/ui/list-button";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
 import type { ViewerDocuments } from "@/lib/types/viewer";
 
@@ -36,14 +37,10 @@ const ChangesList = ({
             <ul>
                 {changes.map((change) => (
                     <li key={change.path}>
-                        {/* eslint-disable-next-line no-restricted-syntax -- rows until the viewer gets a React Aria list or tree component */}
-                        <button
-                            type="button"
-                            aria-current={
-                                activePath === change.path || undefined
-                            }
-                            className="flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-sm px-3 py-1.5 text-start text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-current:bg-muted"
-                            onClick={() => onOpenDiff(change.path)}
+                        <ListButton
+                            isActive={activePath === change.path}
+                            className="flex-col items-start gap-0.5 px-3 py-1.5"
+                            onPress={() => onOpenDiff(change.path)}
                         >
                             <span className="w-full truncate font-medium">
                                 {change.path.split("/").at(-1)}
@@ -57,7 +54,7 @@ const ChangesList = ({
                                 {change.status}, +{change.additions} −
                                 {change.deletions}
                             </span>
-                        </button>
+                        </ListButton>
                     </li>
                 ))}
             </ul>

@@ -9,6 +9,7 @@ import {
     useSpring,
 } from "framer-motion";
 
+import { TileLabel } from "@/components/reviews/room/tile-label";
 import { Avatar } from "@/components/ui/avatar/avatar";
 import { AvatarFallback } from "@/components/ui/avatar/avatar-fallback";
 import { AvatarImage } from "@/components/ui/avatar/avatar-image";
@@ -71,7 +72,7 @@ const UserTile = ({
                     </AvatarFallback>
                 </Avatar>
             </div>
-            <span className="absolute bottom-3 left-3 flex items-center gap-2 rounded-md bg-background/80 px-2 py-1 text-xs font-medium">
+            <TileLabel>
                 {githubLogin ?? "You"}
                 {muted && (
                     <Badge variant="secondary">
@@ -79,7 +80,7 @@ const UserTile = ({
                         Muted
                     </Badge>
                 )}
-            </span>
+            </TileLabel>
         </Card>
     );
 };

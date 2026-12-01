@@ -1,8 +1,9 @@
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 
 // ReviewHeader's shape while a review page loads.
 const ReviewHeaderSkeleton = () => (
-    <div aria-hidden="true" className="space-y-4 border-b pb-6">
+    <div aria-hidden="true" className="space-y-4">
         <Skeleton className="h-4 w-20" />
         <div className="space-y-2">
             <Skeleton className="h-4 w-32" />
@@ -13,6 +14,7 @@ const ReviewHeaderSkeleton = () => (
             <Skeleton className="h-5 w-20 rounded-4xl" />
             <Skeleton className="h-4 w-56" />
         </div>
+        <Separator className="mt-6" />
     </div>
 );
 

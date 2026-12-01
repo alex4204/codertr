@@ -11,6 +11,7 @@ import {
 } from "framer-motion";
 import { useId, useRef } from "react";
 
+import { TileLabel } from "@/components/reviews/room/tile-label";
 import { Card } from "@/components/ui/card/card";
 
 // The colour inside: big circles filled with a radial gradient that fades to
@@ -179,9 +180,7 @@ const VoiceOrb = ({
                     />
                 </g>
             </motion.svg>
-            <span className="absolute bottom-3 left-3 rounded-md bg-background/80 px-2 py-1 text-xs font-medium">
-                {name}
-            </span>
+            <TileLabel>{name}</TileLabel>
         </Card>
     );
 };
