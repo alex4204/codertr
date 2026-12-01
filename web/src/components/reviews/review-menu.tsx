@@ -1,7 +1,7 @@
 "use client";
 
-import { TrashIcon } from "@heroicons/react/24/outline";
-import { useActionState } from "react";
+import { EllipsisHorizontalIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { useActionState, useState } from "react";
 
 import { deleteReviewAction } from "@/app/(site)/reviews/actions";
 import { Alert } from "@/components/ui/alert/alert";
@@ -12,24 +12,41 @@ import { AlertDialogDescription } from "@/components/ui/alert-dialog/alert-dialo
 import { AlertDialogFooter } from "@/components/ui/alert-dialog/alert-dialog-footer";
 import { AlertDialogHeader } from "@/components/ui/alert-dialog/alert-dialog-header";
 import { AlertDialogTitle } from "@/components/ui/alert-dialog/alert-dialog-title";
-import { AlertDialogTrigger } from "@/components/ui/alert-dialog/alert-dialog-trigger";
 import { Button } from "@/components/ui/button/button";
+import { DropdownMenu } from "@/components/ui/dropdown-menu/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu/dropdown-menu-item";
+import { DropdownMenuTrigger } from "@/components/ui/dropdown-menu/dropdown-menu-trigger";
 
-// Deletes the review after a confirmation, then goes back to the list. If
-// the API refuses (during a call, say), the dialog stays open with its reason.
-const DeleteReviewButton = ({ reviewId }: { reviewId: string }) => {
+// A review's "more" menu. Delete asks for confirmation, then deletes the
+// review and goes back to the list. If the API refuses (during a call, say),
+// the dialog stays open with its reason.
+const ReviewMenu = ({ reviewId }: { reviewId: string }) => {
+    const [isDeleting, setIsDeleting] = useState(false);
     const [state, formAction, isPending] = useActionState(
         deleteReviewAction,
         null,
     );
 
     return (
-        <AlertDialogTrigger>
-            <Button variant="outline" size="sm">
-                <TrashIcon aria-hidden="true" />
-                Delete
-            </Button>
-            <AlertDialogContent>
+        <>
+            <DropdownMenuTrigger>
+                <Button variant="ghost" size="icon" aria-label="Review options">
+                    <EllipsisHorizontalIcon aria-hidden="true" />
+                </Button>
+                <DropdownMenu placement="bottom end" className="w-auto">
+                    <DropdownMenuItem
+                        variant="destructive"
+                        onAction={() => setIsDeleting(true)}
+                    >
+                        <TrashIcon aria-hidden="true" />
+                        Delete review
+                    </DropdownMenuItem>
+                </DropdownMenu>
+            </DropdownMenuTrigger>
+            <AlertDialogContent
+                isOpen={isDeleting}
+                onOpenChange={setIsDeleting}
+            >
                 <form action={formAction} className="grid gap-6">
                     <input type="hidden" name="review_id" value={reviewId} />
                     <AlertDialogHeader>
@@ -56,8 +73,8 @@ const DeleteReviewButton = ({ reviewId }: { reviewId: string }) => {
                     </AlertDialogFooter>
                 </form>
             </AlertDialogContent>
-        </AlertDialogTrigger>
+        </>
     );
 };
 
-export { DeleteReviewButton };
+export { ReviewMenu };

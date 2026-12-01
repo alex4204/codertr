@@ -24,9 +24,10 @@ import {
 } from "@/lib/types/realtime";
 import { roomLayouts } from "@/lib/utils/reviews/room-layouts";
 
-// The call's controls, like a video call's, for the top of the room: Start
-// before the call (only ever on the user's press), then the time left, mute,
-// captions, the layout and End. `startable` is false when this review's call
+// The call's controls, like a video call's, beside the review's menu at the
+// top of the room: Start before the call (only ever on the user's press),
+// then the time left, mute, captions, the layout and End. On small screens
+// the buttons keep their icons and the labels go to screen readers only. `startable` is false when this review's call
 // has already started or ended elsewhere. The room shows the call's message.
 const CallControls = ({
     state,
@@ -58,14 +59,12 @@ const CallControls = ({
         <div
             role="toolbar"
             aria-label="Call controls"
-            className="flex w-full flex-wrap items-center justify-end gap-2"
+            className="flex flex-wrap items-center justify-end gap-2"
         >
             {phase === "live" ? (
                 <>
                     {state.endsAt !== undefined && (
-                        <span className="mr-auto">
-                            <CallTimer endsAt={state.endsAt} />
-                        </span>
+                        <CallTimer endsAt={state.endsAt} />
                     )}
                     <Toggle
                         variant="outline"
@@ -73,7 +72,7 @@ const CallControls = ({
                         onChange={onToggleMute}
                     >
                         <MicrophoneIcon aria-hidden="true" />
-                        Mute
+                        <span className="max-sm:sr-only">Mute</span>
                     </Toggle>
                     <Toggle
                         variant="outline"
@@ -81,7 +80,7 @@ const CallControls = ({
                         onChange={onToggleCaptions}
                     >
                         <ChatBubbleBottomCenterTextIcon aria-hidden="true" />
-                        Captions
+                        <span className="max-sm:sr-only">Captions</span>
                     </Toggle>
                     <Select
                         aria-label="Layout"
@@ -104,7 +103,7 @@ const CallControls = ({
                     </Select>
                     <Button variant="destructive" onPress={onEnd}>
                         <PhoneXMarkIcon aria-hidden="true" />
-                        End review
+                        <span className="max-sm:sr-only">End review</span>
                     </Button>
                 </>
             ) : phase === "ending" ? (
