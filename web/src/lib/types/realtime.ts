@@ -147,6 +147,8 @@ type CallState = {
     // The reviewer recently showed, read or listed code.
     codeActive: boolean;
     reviewerSpeaking: boolean;
+    // What the reviewer is looking up right now ("Reading src/app.ts…").
+    activity?: string;
 };
 
 // The parts of one call that live outside React's render.
@@ -164,6 +166,14 @@ type LiveCall = {
     ending: boolean;
     sentSelection?: string;
     codeTimer?: ReturnType<typeof setTimeout>;
+    // Tool calls in flight, by call ID, in the order they started.
+    lookups: Map<
+        string,
+        { name: string; startedAt: number; activity?: string }
+    >;
+    // performance.now() of the last reply the provider started.
+    lastReplyAt: number;
+    replyCheck?: ReturnType<typeof setTimeout>;
 };
 
 export {

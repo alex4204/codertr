@@ -141,6 +141,7 @@ const ReviewRoom = ({
                     <ReviewTranscript
                         title="Captions"
                         size="sm"
+                        status={call.state.activity ?? ""}
                         turns={call.state.transcript}
                         className={cn(
                             "h-56",

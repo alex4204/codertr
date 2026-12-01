@@ -8,6 +8,7 @@ import {
 } from "@/lib/types/realtime";
 import type { ReviewStart, TranscriptTurn } from "@/lib/types/reviews";
 import { summaryRequest } from "@/lib/utils/realtime/call-messages";
+import { toolActivity } from "@/lib/utils/realtime/tool-activity";
 import {
     boundTranscript,
     transcriptTurns,
@@ -20,6 +21,12 @@ import { wait } from "@/lib/utils/wait";
 // How long the room counts the reviewer as working with code after a code
 // tool, for the automatic layout.
 const codeFocusMs = 45_000;
+
+// How long after a tool's result the reviewer should have started replying;
+// in development, a quieter gap is logged.
+const replyCheckMs = 5_000;
+
+const isDevelopment = process.env.NODE_ENV === "development";
 
 // How long ending waits for a reply in progress, then for the summary.
 const replyWaitMs = 5_000;
@@ -44,6 +51,8 @@ const createLiveCall = (): LiveCall => ({
     transcript: [],
     responding: false,
     ending: false,
+    lookups: new Map(),
+    lastReplyAt: 0,
 });
 
 // Sends the reviewer a note as a system message: context it reads without
@@ -89,18 +98,72 @@ const followSession = (
         update({ transcript: live.transcript });
     });
     session.on("transport_event", ({ type }) => {
-        if (type === "response.created") live.responding = true;
+        if (type === "response.created") {
+            live.responding = true;
+            live.lastReplyAt = performance.now();
+        }
         if (type === "response.done") live.responding = false;
     });
-    session.on("agent_tool_start", (_context, _agent, { name }) => {
-        if (!codeToolNameSchema.safeParse(name).success) return;
-        update({ codeActive: true });
-        clearTimeout(live.codeTimer);
-        live.codeTimer = setTimeout(
-            () => update({ codeActive: false }),
-            codeFocusMs,
-        );
-    });
+    // The latest lookup still running, for the room's status line.
+    const showLookups = () =>
+        update({
+            activity: [...live.lookups.values()]
+                .filter(({ activity }) => activity)
+                .at(-1)?.activity,
+        });
+    session.on(
+        "agent_tool_start",
+        (_context, _agent, { name }, { toolCall }) => {
+            // The reviewer's tools are all function calls.
+            if (toolCall.type !== "function_call") return;
+            live.lookups.set(toolCall.callId, {
+                name,
+                startedAt: performance.now(),
+                activity: toolActivity(name, toolCall.arguments),
+            });
+            showLookups();
+            if (!codeToolNameSchema.safeParse(name).success) return;
+            update({ codeActive: true });
+            clearTimeout(live.codeTimer);
+            live.codeTimer = setTimeout(
+                () => update({ codeActive: false }),
+                codeFocusMs,
+            );
+        },
+    );
+    // The SDK sends the result and asks for a reply (response.create),
+    // holding that request until any reply in progress is reported done. In
+    // development, each lookup's duration is logged, and so is a reply that
+    // hasn't started a few seconds after the last result.
+    session.on(
+        "agent_tool_end",
+        (_context, _agent, { name }, _result, { toolCall }) => {
+            if (toolCall.type !== "function_call") return;
+            const lookup = live.lookups.get(toolCall.callId);
+            live.lookups.delete(toolCall.callId);
+            showLookups();
+            if (!isDevelopment) return;
+            const endedAt = performance.now();
+            console.info(
+                `[review call] ${name} took ${Math.round(endedAt - (lookup?.startedAt ?? endedAt))} ms`,
+            );
+            clearTimeout(live.replyCheck);
+            live.replyCheck = setTimeout(() => {
+                if (
+                    live.ending ||
+                    live.lookups.size > 0 ||
+                    live.lastReplyAt > endedAt
+                )
+                    return;
+                console.warn(
+                    `[review call] no reply ${replyCheckMs / 1000} s after ${name}'s result.`,
+                    live.responding
+                        ? "The previous reply was never reported done (no response.done), so the SDK is still holding the request."
+                        : "No reply was requested or the provider ignored it.",
+                );
+            }, replyCheckMs);
+        },
+    );
     session.transport.on("connection_change", (status) => {
         if (status === "disconnected" && live.connectedAt) onDisconnected();
     });
