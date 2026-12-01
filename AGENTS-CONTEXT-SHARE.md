@@ -45,7 +45,7 @@ The stock shadcn components will be restyled later.
 
 The web app needs these API changes. Move each into the relevant contract when it is implemented, and remove it from here.
 
-None open.
+- **Python ignore rules in `api/.gitignore`.** `codertr.code-workspace` opens `api/` as its own folder, and VS Code search only reads `.gitignore` files inside that folder, so `.venv/`, `__pycache__/` and the tool caches show up in search there. Move the Python section of the root `.gitignore` (`__pycache__/`, `*.py[cod]`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/`, `*.egg-info/`, `.coverage`, `htmlcov/`, `dist/`, `build/`) into `api/.gitignore`, keeping `.mypy_cache/` at the root too since one is created there. `web/.gitignore` already does this for the web app.
 
 ## Web handoffs from the API
 
