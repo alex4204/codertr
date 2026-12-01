@@ -13,38 +13,56 @@ const branchOptions = (names: string[]) =>
     names.map((name) => ({ id: name, label: name }));
 
 // The branches to review: any but the default branch and the one being
-// compared with, so the two can never be the same.
+// compared with, so the two can never be the same. The chosen one stays
+// listed even when a search didn't find it, so the dropdown can show it.
 const headBranchOptions = (
     names: string[],
     defaultBranch: string,
     base: string,
+    head: string | null,
 ) =>
-    branchOptions(
-        names.filter((name) => name !== defaultBranch && name !== base),
-    );
+    branchOptions([
+        ...(head && !names.includes(head) ? [head] : []),
+        ...names.filter((name) => name !== defaultBranch && name !== base),
+    ]);
 
 // The branches to compare with: the default branch first, always there even
 // when the listing is cut short, then any other but the one being reviewed.
+// The chosen one stays listed even when a search didn't find it.
 const baseBranchOptions = (
     names: string[],
     defaultBranch: string,
     head: string | null,
+    base: string,
 ) => [
     { id: defaultBranch, label: `${defaultBranch} (default)` },
-    ...branchOptions(
-        names.filter((name) => name !== defaultBranch && name !== head),
-    ),
+    ...branchOptions([
+        ...(base !== defaultBranch && !names.includes(base) ? [base] : []),
+        ...names.filter((name) => name !== defaultBranch && name !== head),
+    ]),
 ];
 
+const pullRequestLabel = (pull: PullRequestChoice) =>
+    `#${pull.number} ${pull.title} (${pull.head_ref} → ${pull.base_ref})`;
+
+// Pull requests to choose from, keeping the chosen one listed even when a
+// search didn't find it, so the dropdown can show it.
+const pullRequestChoices = (
+    pulls: PullRequestChoice[],
+    selected: PullRequestChoice | null,
+) =>
+    selected && !pulls.some((pull) => pull.html_url === selected.html_url)
+        ? [selected, ...pulls]
+        : pulls;
+
 const pullRequestOptions = (pulls: PullRequestChoice[]) =>
-    pulls.map((pull) => ({
-        id: pull.html_url,
-        label: `#${pull.number} ${pull.title} (${pull.head_ref} → ${pull.base_ref})`,
-    }));
+    pulls.map((pull) => ({ id: pull.html_url, label: pullRequestLabel(pull) }));
 
 export {
     baseBranchOptions,
     headBranchOptions,
+    pullRequestChoices,
+    pullRequestLabel,
     pullRequestOptions,
     repositoryOptions,
 };

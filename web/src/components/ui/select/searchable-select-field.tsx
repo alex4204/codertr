@@ -21,17 +21,28 @@ import { SelectValue } from "@/components/ui/select/select-value";
 // A labelled select whose popover starts with a search box that filters its
 // options as you type, for long lists. Lines up with the other form controls
 // like SelectField. With `name` it submits the chosen option's id in a form.
+// For a search done elsewhere (on a server), control the search text with
+// `inputValue` and `onInputChange`, turn off `isFiltered` once `options` are
+// the matches, and say what is happening in `status` under the list.
 const SearchableSelectField = ({
     label,
     options,
     searchLabel = "Search",
     emptyText = "No matches.",
+    inputValue,
+    onInputChange,
+    isFiltered = true,
+    status,
     ...props
 }: Omit<SelectProps<object>, "children" | "className" | "items"> & {
     label: string;
     options: { id: Key; label: string }[];
     searchLabel?: string;
     emptyText?: string;
+    inputValue?: string;
+    onInputChange?: (value: string) => void;
+    isFiltered?: boolean;
+    status?: string | null;
 }) => {
     const { contains } = useFilter({ sensitivity: "base" });
 
@@ -46,7 +57,11 @@ const SearchableSelectField = ({
                 <SelectValue />
             </SelectTrigger>
             <SelectPopover className="flex max-h-80 flex-col">
-                <Autocomplete filter={contains}>
+                <Autocomplete
+                    filter={isFiltered ? contains : undefined}
+                    inputValue={inputValue}
+                    onInputChange={onInputChange}
+                >
                     <SelectInput aria-label={searchLabel} />
                     <SelectList
                         items={options}
@@ -63,6 +78,14 @@ const SearchableSelectField = ({
                             </SelectItem>
                         )}
                     </SelectList>
+                    {status && (
+                        <p
+                            role="status"
+                            className="border-t px-3 py-2 text-xs text-muted-foreground"
+                        >
+                            {status}
+                        </p>
+                    )}
                 </Autocomplete>
             </SelectPopover>
         </SelectPrimitive>

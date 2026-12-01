@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useCallback, useState } from "react";
 
 import { PrivateCodeNotice } from "@/components/reviews/private-code-notice";
 import { UnavailableModeNotice } from "@/components/reviews/unavailable-mode-notice";
@@ -8,8 +8,8 @@ import { Alert } from "@/components/ui/alert/alert";
 import { AlertDescription } from "@/components/ui/alert/alert-description";
 import { Button } from "@/components/ui/button/button";
 import { Field } from "@/components/ui/field/field";
-import { FieldDescription } from "@/components/ui/field/field-description";
 import { SearchableSelectField } from "@/components/ui/select/searchable-select-field";
+import { useSelectSearch } from "@/hooks/use-select-search";
 import { useUnavailableMode } from "@/hooks/use-unavailable-mode";
 import type { GithubChoices, RepositoryChoice } from "@/lib/types/github";
 import {
@@ -20,7 +20,8 @@ import {
 // The branch to review and the one to compare with, searchable, from the
 // picked repository's branches. Suspends while they load. The comparison
 // starts on the default branch and can always go back to it; neither list
-// offers the branch chosen in the other, and Reset puts both back. With only
+// offers the branch chosen in the other, and Reset puts both back. With more
+// than the first 100 branches, typing in either searches all of them. With only
 // the default branch there is nothing to review, so a notice saying why
 // replaces the fields and the private-repository notice.
 const BranchFields = ({
@@ -35,6 +36,13 @@ const BranchFields = ({
     const defaultBranch = repository.default_branch;
     const [head, setHead] = useState<string | null>(null);
     const [base, setBase] = useState(defaultBranch);
+    const search = useCallback(
+        (query: string) => choices.branches(repository.full_name, query),
+        [choices, repository.full_name],
+    );
+    const isTruncated = listing.success && listing.data.truncated;
+    const headSearch = useSelectSearch(search, isTruncated);
+    const baseSearch = useSelectSearch(search, isTruncated);
     if (!listing.success)
         return (
             <Alert variant="destructive">
@@ -42,7 +50,8 @@ const BranchFields = ({
             </Alert>
         );
     if (unavailable) return <UnavailableModeNotice message={unavailable} />;
-    const names = listing.data.branches.map(({ name }) => name);
+    const names = ({ branches }: { branches: { name: string }[] }) =>
+        branches.map(({ name }) => name);
 
     return (
         <>
@@ -52,7 +61,13 @@ const BranchFields = ({
                     name="head_branch"
                     placeholder="Choose a branch"
                     searchLabel="Search branches"
-                    options={headBranchOptions(names, defaultBranch, base)}
+                    options={headBranchOptions(
+                        names(headSearch.found ?? listing.data),
+                        defaultBranch,
+                        base,
+                        head,
+                    )}
+                    {...headSearch.field}
                     selectedKey={head}
                     onSelectionChange={(key) =>
                         setHead(key === null ? null : String(key))
@@ -65,18 +80,18 @@ const BranchFields = ({
                     label="Compare with"
                     name="base_branch"
                     searchLabel="Search branches"
-                    options={baseBranchOptions(names, defaultBranch, head)}
+                    options={baseBranchOptions(
+                        names(baseSearch.found ?? listing.data),
+                        defaultBranch,
+                        head,
+                        base,
+                    )}
+                    {...baseSearch.field}
                     selectedKey={base}
                     onSelectionChange={(key) =>
                         setBase(key ? String(key) : defaultBranch)
                     }
                 />
-                {listing.data.truncated && (
-                    <FieldDescription>
-                        Only the first 100 branches are listed. Choose Any
-                        public repository to type another branch name.
-                    </FieldDescription>
-                )}
             </Field>
             <Button
                 variant="underline"

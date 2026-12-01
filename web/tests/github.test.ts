@@ -6,6 +6,7 @@ import { githubChoices } from "@/lib/utils/github/github-choices";
 import {
     baseBranchOptions,
     headBranchOptions,
+    pullRequestChoices,
 } from "@/lib/utils/github/github-options";
 import {
     noOpenPullRequests,
@@ -189,25 +190,57 @@ describe("branch options", () => {
     const ids = (options: { id: unknown }[]) => options.map(({ id }) => id);
 
     test("the branch to review is never the default or the comparison", () => {
-        expect(ids(headBranchOptions(names, "main", "main"))).toEqual([
+        expect(ids(headBranchOptions(names, "main", "main", null))).toEqual([
             "feature",
             "fix",
         ]);
-        expect(ids(headBranchOptions(names, "main", "fix"))).toEqual([
+        expect(ids(headBranchOptions(names, "main", "fix", null))).toEqual([
             "feature",
         ]);
     });
 
     test("the comparison always offers the default branch first", () => {
-        expect(ids(baseBranchOptions(names, "main", null))).toEqual([
+        expect(ids(baseBranchOptions(names, "main", null, "main"))).toEqual([
             "main",
             "feature",
             "fix",
         ]);
-        expect(ids(baseBranchOptions(names, "main", "feature"))).toEqual([
+        expect(
+            ids(baseBranchOptions(names, "main", "feature", "main")),
+        ).toEqual(["main", "fix"]);
+        expect(ids(baseBranchOptions([], "main", null, "main"))).toEqual([
             "main",
+        ]);
+    });
+
+    test("a chosen branch stays listed when a search didn't find it", () => {
+        expect(ids(headBranchOptions(["fix"], "main", "main", "old"))).toEqual([
+            "old",
             "fix",
         ]);
-        expect(ids(baseBranchOptions([], "main", null))).toEqual(["main"]);
+        expect(ids(baseBranchOptions(["fix"], "main", null, "old"))).toEqual([
+            "main",
+            "old",
+            "fix",
+        ]);
+    });
+});
+
+describe("pull request choices", () => {
+    const pull = (number: number) => ({
+        number,
+        title: `Change ${number}`,
+        state: "open" as const,
+        head_ref: "feature",
+        base_ref: "main",
+        html_url: `https://github.com/acme/api/pull/${number}`,
+    });
+
+    test("keep the chosen pull request listed when a search didn't find it", () => {
+        expect(
+            pullRequestChoices([pull(2)], pull(1)).map(({ number }) => number),
+        ).toEqual([1, 2]);
+        expect(pullRequestChoices([pull(1)], pull(1))).toHaveLength(1);
+        expect(pullRequestChoices([pull(2)], null)).toHaveLength(1);
     });
 });
