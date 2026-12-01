@@ -3,6 +3,7 @@
 import { PlayIcon, StopIcon } from "@heroicons/react/24/outline";
 import { cn } from "cn";
 import { startTransition, use, useActionState, useState } from "react";
+import { toast } from "sonner";
 
 import { saveVoiceAction } from "@/app/(site)/actions";
 import { Alert } from "@/components/ui/alert/alert";
@@ -17,7 +18,7 @@ import type { VoiceSettings as VoiceSettingsData } from "@/lib/types/settings";
 
 // The voice section: the voices offered, each with a sample to play when it
 // has one (with a bar, always shown so nothing moves, filling as it plays),
-// the user's saved voice selected, and Save. A voice the API no longer offers
+// the user's saved voice selected, and Save, which reports with a toast. A voice the API no longer offers
 // (`invalid_voice`) reloads the list and goes back to the saved voice. A
 // change applies from the next call.
 const VoiceSettings = ({
@@ -33,6 +34,11 @@ const VoiceSettings = ({
     const [state, formAction, isPending] = useActionState(
         async (...args: Parameters<typeof saveVoiceAction>) => {
             const result = await saveVoiceAction(...args);
+            if (result?.voice)
+                toast.success("Voice saved", {
+                    description: "The reviewer uses it from your next call.",
+                });
+            if (result?.message) toast.error(result.message);
             if (result?.isOutdated) {
                 setChosen(null);
                 onReload();
@@ -102,36 +108,24 @@ const VoiceSettings = ({
                                 <Progress
                                     value={isPlaying ? preview.progress : 0}
                                     aria-label={`${voice.name} sample played`}
-                                    className="pointer-events-none absolute inset-x-4 bottom-3"
+                                    className="pointer-events-none absolute inset-x-4 bottom-3 [&_[data-slot=progress-indicator]]:transition-none"
                                 />
                             )}
                         </div>
                     );
                 })}
             </RadioGroup>
-            {state?.message && (
-                <Alert variant="destructive">
-                    <AlertDescription>{state.message}</AlertDescription>
-                </Alert>
-            )}
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="text-muted-foreground">
                     Applies from your next call.
                 </p>
-                <div className="flex items-center gap-3">
-                    {state?.voice && selected === saved && (
-                        <p role="status" className="text-muted-foreground">
-                            Saved.
-                        </p>
-                    )}
-                    <Button
-                        type="submit"
-                        isDisabled={selected === saved}
-                        isPending={isPending}
-                    >
-                        {isPending ? "Saving…" : "Save"}
-                    </Button>
-                </div>
+                <Button
+                    type="submit"
+                    isDisabled={selected === saved}
+                    isPending={isPending}
+                >
+                    {isPending ? "Saving…" : "Save"}
+                </Button>
             </div>
         </form>
     );

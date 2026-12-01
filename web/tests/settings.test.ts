@@ -1,6 +1,7 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { saveVoiceAction } from "@/app/(site)/actions";
+import { GET as sampleGET } from "@/app/api/settings/voice/[id]/preview/route";
 import { GET } from "@/app/api/settings/voice/route";
 
 const brian = {
@@ -88,4 +89,40 @@ test("never calls the API without a voice", async () => {
     const state = await saveVoiceAction(null, voiceForm(" "));
     expect(state?.message).toBeTruthy();
     expect(fetch).not.toHaveBeenCalled();
+});
+
+describe("voice sample", () => {
+    const params = (id: string) => ({ params: Promise.resolve({ id }) });
+
+    test("passes on an offered voice's sample as audio", async () => {
+        const fetch = vi.fn((url: URL | string) =>
+            Promise.resolve(
+                String(url) === brian.preview_url
+                    ? new Response("mp3-bytes", {
+                          headers: { "Content-Type": "text/plain" },
+                      })
+                    : envelope({ voices: [brian], default_voice: brian.id }),
+            ),
+        );
+        vi.stubGlobal("fetch", fetch);
+        const response = await sampleGET(
+            new Request("http://x"),
+            params(brian.id),
+        );
+        expect(response.headers.get("Content-Type")).toBe("audio/mpeg");
+        await expect(response.text()).resolves.toBe("mp3-bytes");
+    });
+
+    test("never fetches a voice the API doesn't offer", async () => {
+        const fetch = respondByPath({
+            "/voices": () =>
+                envelope({ voices: [brian], default_voice: brian.id }),
+        });
+        const response = await sampleGET(
+            new Request("http://x"),
+            params("someone-else"),
+        );
+        expect(response.status).toBe(404);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
 });
