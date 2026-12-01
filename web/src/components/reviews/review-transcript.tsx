@@ -16,12 +16,17 @@ import type { TranscriptTurn } from "@/lib/types/reviews";
 
 // The conversation as chat bubbles, read-only. It opens at the start and
 // scrolls itself to the latest turn only as new ones arrive (during a call),
-// moving only its own scroll area, never the page.
+// moving only its own scroll area, never the page. The room shows it as the
+// call's live captions, titled and sized to sit beside the call tiles.
 const ReviewTranscript = ({
     turns,
+    title = "Transcript",
+    size,
     className,
 }: {
     turns: Pick<TranscriptTurn, "role" | "message">[];
+    title?: string;
+    size?: "default" | "sm";
     className?: string;
 }) => {
     const area = useRef<HTMLDivElement>(null);
@@ -34,10 +39,10 @@ const ReviewTranscript = ({
     }, [turns.length]);
 
     return (
-        <Card className={cn(className)}>
+        <Card size={size} className={cn(className)}>
             <CardHeader>
                 <CardTitle>
-                    <h2>Transcript</h2>
+                    <h2>{title}</h2>
                 </CardTitle>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">

@@ -1,6 +1,10 @@
 import { roomLayoutSchema, type RoomLayout } from "@/lib/types/realtime";
 
-// The room's layouts, as the picker offers them. "auto" follows what the
+// The layout every room uses for now. The others below stay supported so
+// a picker can let the user choose again later.
+const roomLayout: RoomLayout = "side";
+
+// The room's layouts, as a picker would offer them. "auto" follows what the
 // reviewer is doing (see resolveLayout).
 const roomLayouts = {
     auto: { label: "Automatic" },
@@ -57,6 +61,7 @@ const subscribeToStoredLayout = (changed: () => void) => {
 };
 
 export {
+    roomLayout,
     readStoredLayout,
     resolveLayout,
     roomLayouts,
