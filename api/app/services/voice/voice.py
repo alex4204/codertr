@@ -32,7 +32,6 @@ from app.utils.transaction import Transaction, TransactionFactory
 
 CREDENTIAL_REQUEST_SECONDS = 10
 FINALISATION_GRACE = timedelta(seconds=30)
-RESULT_RETENTION = timedelta(minutes=5)
 MAX_HIGHLIGHTS = 100
 TRANSCRIPT = TypeAdapter(list[TranscriptTurn])
 
@@ -86,7 +85,7 @@ class VoiceService:
             if review.state in FINISHED_STATES:
                 raise already_ended()
             call.connect_until = connect_until
-            await self._set_call_deadlines(tx, call, connect_until)
+            self._set_call_deadlines(call, connect_until)
         return await self._review_service.get_review(review_id, owner), credential
 
     async def confirm_connected(self, review_id: UUID, owner: UUID) -> Review:
@@ -159,7 +158,6 @@ class VoiceService:
             summary_status=status,
             files_discussed=[to_file_reference(record) for record in references],
             final=finished,
-            expires_at=review.expires_at,
         )
 
     async def _reserve_call_slot(self, review_id: UUID, owner: UUID) -> tuple[Review, datetime]:
@@ -188,7 +186,7 @@ class VoiceService:
                 connect_until=connect_by,
             )
             tx.voice.add_call(call)
-            await self._set_call_deadlines(tx, call, connect_by)
+            self._set_call_deadlines(call, connect_by)
         return review, connect_by
 
     async def _request_voice_credential(
@@ -222,12 +220,7 @@ class VoiceService:
             raise AppError("review_not_started", "Review has not started", 409)
         return call
 
-    async def _set_call_deadlines(
-        self, tx: Transaction, call: CallRecord, connect_by: datetime
-    ) -> None:
-        """Hold the slot for the longest call after `connect_by`, allow time to submit results,
-        and keep the review until those results have been available a while."""
+    def _set_call_deadlines(self, call: CallRecord, connect_by: datetime) -> None:
+        """Hold the slot for the longest call after `connect_by`, then time to submit results."""
         call.slot_until = connect_by + timedelta(seconds=self.settings.review_max_duration_seconds)
         call.finalisation_until = call.slot_until + FINALISATION_GRACE
-        until = call.finalisation_until + RESULT_RETENTION
-        await self._review_service.extend_expiry(tx, call.review_id, until)

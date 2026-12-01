@@ -669,23 +669,49 @@ def test_reads_do_not_wait_for_a_locked_review(client, review_database):
         assert client.get(f"/reviews/{rid}/results").status_code == 200
 
 
-def test_expired_review_and_creation_attempt_are_cleaned(client, settings, review_database):
+def test_owner_deletes_a_finished_review_with_its_call_data(client, review_database):
     rid = review_id(create(client))
     highlight = {"path": "src/new.py", "side": "head", "start_line": 1, "end_line": 1}
     assert client.post(f"/reviews/{rid}/references", headers=ORIGIN, json=highlight).is_success
     assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).is_success
-    with psycopg.connect(review_database) as connection:
-        connection.execute(
-            "UPDATE reviews.reviews SET expires_at = now() - interval '1 second' WHERE id = %s",
-            (rid,),
-        )
-        connection.execute(
-            "UPDATE reviews.creation_attempts "
-            "SET created_at = now() - interval '1 minute' WHERE id = %s",
-            (rid,),
-        )
-    assert client.get(f"/reviews/{rid}/results").status_code == 410
+    live = client.delete(f"/reviews/{rid}", headers=ORIGIN)
+    assert live.status_code == 409 and error_code(live) == "review_in_progress"
+    assert client.post(f"/reviews/{rid}/connected", headers=ORIGIN).is_success
+    ended = {"outcome": "interrupted", "transcript": [], "summary": None}
+    assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=ended).is_success
+
+    assert client.delete(f"/reviews/{rid}").status_code == 403
+    client.cookies.set("__Host-session_id", "two")
+    other = client.delete(f"/reviews/{rid}", headers=ORIGIN)
+    assert other.status_code == 404 and error_code(other) == "review_not_found"
+    client.cookies.set("__Host-session_id", "one")
+
+    deleted = client.delete(f"/reviews/{rid}", headers=ORIGIN)
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json()["data"] == {"review_id": rid}
+    assert deleted.headers["cache-control"] == "no-store"
+    assert client.get(f"/reviews/{rid}").status_code == 404
     assert client.get("/reviews").json()["data"] == {"reviews": []}
+    assert client.delete(f"/reviews/{rid}", headers=ORIGIN).status_code == 404
+    with psycopg.connect(review_database) as connection:
+        for table in ("calls", "file_references"):
+            assert connection.execute(f"SELECT count(*) FROM voice.{table}").fetchone() == (0,)
+
+
+def test_cleanup_keeps_reviews_and_removes_abandoned_creations(client, settings, review_database):
+    rid = review_id(create(client))
+    with psycopg.connect(review_database) as connection:
+        # A placeholder whose creation crashed before resolving or releasing its key.
+        connection.execute(
+            "INSERT INTO reviews.reviews "
+            "(id, user_id, idempotency_key, request, created_at, creating_until) "
+            "SELECT gen_random_uuid(), user_id, gen_random_uuid(), '{}', now(), "
+            "now() - interval '1 second' FROM reviews.reviews WHERE id = %s",
+            (rid,),
+        )
+        connection.execute(
+            "UPDATE reviews.creation_attempts SET created_at = now() - interval '1 minute'"
+        )
 
     async def cleanup():
         database = Database(settings)
@@ -695,18 +721,17 @@ def test_expired_review_and_creation_attempt_are_cleaned(client, settings, revie
                     transaction=transaction_factory(database),
                     github=GitHub(http),
                     settings=settings,
-                ).clean_up_expired()
+                ).clean_up()
         finally:
             await database.close()
 
     asyncio.run(cleanup())
-    assert client.get(f"/reviews/{rid}/results").status_code == 404
+    assert client.get(f"/reviews/{rid}").status_code == 200
     with psycopg.connect(review_database) as connection:
+        assert connection.execute("SELECT count(*) FROM reviews.reviews").fetchone() == (1,)
         assert connection.execute("SELECT count(*) FROM reviews.creation_attempts").fetchone() == (
             0,
         )
-        for table in ("calls", "file_references"):
-            assert connection.execute(f"SELECT count(*) FROM voice.{table}").fetchone() == (0,)
 
 
 def test_review_requires_configured_database(stub_identity, provider):

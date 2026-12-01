@@ -36,7 +36,7 @@ The launcher starts Uvicorn with reload at `http://127.0.0.1:8080`. Stop it with
 
 The [review API contract](app/routes/reviews/AGENTS.md) defines review creation, pinned reads, tools and results. Creation requires a UUID `Idempotency-Key`. FastAPI issues a short-lived client credential once per review. The browser connects directly to ElevenLabs over WebSocket and submits results to FastAPI through Next.js when the call ends.
 
-`GET /reviews` returns the signed-in user's unexpired reviews in `data.reviews`, newest first.
+`GET /reviews` returns the signed-in user's reviews in `data.reviews`, newest first. `DELETE /reviews/{id}` deletes one of them.
 
 Review settings have code defaults. Add an override to `api/.env` only when you need to change it.
 
@@ -46,14 +46,12 @@ Review settings have code defaults. Add an override to `api/.env` only when you 
 | `ELEVENLABS_REALTIME_VOICE`      | `brian`                   |
 | `REVIEW_MAX_DURATION_SECONDS`    | `600`                     |
 | `CONCURRENT_REVIEWS`             | `5`                       |
-| `REVIEW_TTL_SECONDS`             | `7200`                    |
-| `REVIEW_CAPACITY`                | `100`                     |
 | `CREATIONS_PER_MINUTE`           | `20`                      |
 | `CREATIONS_PER_OWNER_PER_MINUTE` | `3`                       |
 
 FastAPI requests a 60-second credential expiry. The database coordinates limits across API workers.
 
-Review state, pinned commits, code references and submitted results survive API restarts. The store defaults to 100 retained records with a two-hour expiry from creation, extended when an in-progress call needs time to finish. FastAPI removes expired rows during background cleanup. The browser submits the transcript and optional summary when the call ends. A tab crash before submission can lose that text. Raw audio and Realtime credentials stay out of the database.
+Review state, pinned commits, code references and submitted results survive API restarts. Reviews never expire; each stays until its owner deletes it. The browser submits the transcript and optional summary when the call ends. A tab crash before submission can lose that text. Raw audio and Realtime credentials stay out of the database.
 
 ## Authentication and requests
 
@@ -61,13 +59,13 @@ FastAPI owns GitHub OAuth and database-backed opaque sessions. See the [GitHub s
 
 The session cookie is HttpOnly and SameSite=Strict. HTTPS uses `__Host-session_id`; explicit local HTTP uses `session_id`. A separate five-minute SameSite=Lax cookie binds the OAuth callback to the initiating browser. Session TTL defaults to eight hours and ends at or before the GitHub access token's expiry. Sessions store the GitHub token with Fernet encryption and store only a hash of the opaque browser session ID.
 
-The API removes expired sessions, OAuth attempts, rate counters and reviews in a background task every 30 seconds. Sign-in starts are limited to 60 per minute per visitor IP. Next.js reports that IP in `X-Forwarded-For`, which FastAPI trusts only from `TRUSTED_PROXY_IPS` (default `["127.0.0.1"]`).
+The API removes expired sessions, OAuth attempts, rate counters and abandoned review creations in a background task every 30 seconds. Sign-in starts are limited to 60 per minute per visitor IP. Next.js reports that IP in `X-Forwarded-For`, which FastAPI trusts only from `TRUSTED_PROXY_IPS` (default `["127.0.0.1"]`).
 
 ## Structure and checks
 
 - `app/main.py` composes the app and owns resource lifetimes.
 - `app/routes/` defines HTTP routes and DTOs.
-- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, reading and expiring reviews), `code` (browsing pinned code and checking highlights), `repositories` (the user's repositories, branches and pull requests for the picker) and `voice` (the call on a review, its highlights and results).
+- `app/services/` holds the business rules: `auth` (sign-in and sessions), `reviews` (creating, reading and deleting reviews), `code` (browsing pinned code and checking highlights), `repositories` (the user's repositories, branches and pull requests for the picker) and `voice` (the call on a review, its highlights and results).
 - `app/repositories/` holds database access, and `app/integrations/` the GitHub and ElevenLabs clients.
 - `migrations/` owns the PostgreSQL `auth` and `reviews` schemas.
 - `tests/` covers API and integration behaviour through mocked providers.

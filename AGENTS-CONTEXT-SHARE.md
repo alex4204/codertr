@@ -17,7 +17,7 @@ CodeRTR is a hands-free review tool for GitHub repositories, branches and pull r
 
 - Open `codertr.code-workspace` from the repository root. It has separate repository, API and web roots.
 - Start PostgreSQL with `docker compose up -d --wait db`. The Compose project is `codertr` and the volume is `codertr_db-data`.
-- Run migrations from `api/` with `uv run alembic upgrade head`. Use `py -3.13 -m uv` if uv is missing from PATH on Windows. The migrations were rewritten as `0001_auth`, `0002_reviews` and `0003_voice`; a database migrated before that must be reset with `docker compose down -v` and `docker compose up -d --wait db`.
+- Run migrations from `api/` with `uv run alembic upgrade head`. Use `py -3.13 -m uv` if uv is missing from PATH on Windows. The migrations were rewritten as `0001_auth`, `0002_reviews` and `0003_voice`, then `0004_keep_reviews` added; a database migrated before the rewrite must be reset with `docker compose down -v` and `docker compose up -d --wait db`.
 - Run `uv run python dev.py` from `api/` (port 8080) and `pnpm dev` from `web/` (port 3000). Browse through `http://localhost:3000` so the origin matches the backend configuration.
 
 ## Status
@@ -30,7 +30,7 @@ CodeRTR is a hands-free review tool for GitHub repositories, branches and pull r
 | Code and diff viewer          | Implemented on `/reviews/[id]`: file tree, changed files, tabs, Shiki highlighting, highlight and selection. Not yet tried against a live review.                                                                                                                                                                                               |
 | Realtime room and results     | The room is built on `/reviews/[id]` (call controls, tiles, captions, layouts, the call through `@openai/agents-realtime` and `wavtools`). `start` now returns `realtime.session` for the client to resend unchanged. `/reviews/[id]/results` shows the summary, code discussed and transcript, polling until final. Neither is tried live yet. |
 | Private repositories          | Implemented in the API: access through the GitHub App and the `/github` picker endpoints. The GitHub App still needs read-only Contents, Pull requests and Metadata permissions, and `GITHUB_APP_SLUG` set. The web picker is built on `/reviews/new` with the private code notice; not tried against real installations.                       |
-| Review retention              | Every review expires after two hours. Owner deletion is not implemented.                                                                                                                                                                                                                                                                        |
+| Review retention              | Reviews never expire. `DELETE /reviews/{id}` is implemented in the API; the web has no delete button yet.                                                                                                                                                                                                                                       |
 
 The stock shadcn components will be restyled later.
 
@@ -38,7 +38,7 @@ The stock shadcn components will be restyled later.
 
 1. **Web: try a live call and the results page.** `start` now returns `realtime.session`. Check that the reviewer gets FastAPI's instructions and tools, that the client sends `audio.input.transcription: {language: "en"}` rather than the SDK's `gpt-4o-mini-transcribe` default, and that the user's speech reaches the transcript. Report anything the API must change under "API handoffs from the web".
 2. **Both: run end to end.** Review one public repository, one private repository and one pull request or branch. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions. Check that two GitHub accounts see only their own reviews.
-3. Add owner-scoped review deletion and keep finished reviews until the owner deletes them. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
+3. Expose the resolved branch names as `head_ref` and `base_ref` next to the pinned SHAs.
 4. After the basic call works, add transcript autosave. Save bounded JSONB drafts every 10–15 seconds when there are new completed turns, using an increasing revision per review to drop stale saves. Flush and finalise atomically, and reject saves after finalisation. Keep audio and provider credentials out of storage. Show interrupted results when a call drops before its summary.
 
 ## API handoffs from the web
@@ -49,11 +49,13 @@ None open.
 
 ## Web handoffs from the API
 
-None open.
+- **Reviews no longer expire.** `expires_at` is gone from `Review` and from the results, and `review_expired` (410) no longer exists. Remove the web's handling of both, and of creation's `capacity_exceeded` (it now only comes from `start`).
+- **Delete a review.** Add a delete action for the owner, calling `DELETE /reviews/{id}` with the usual mutation headers. It returns `{review_id}`. Handle `review_in_progress` (409, a call is connecting or active) and `review_not_found`. After deleting, leave the review's pages and refresh the list.
+- **New creation error.** `review_creation_timed_out` (409): GitHub took too long; submit again with the same key.
 
 ## Building the review room
 
-The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form already route `review_not_found`, `review_expired`, `github_reauthorization_required`, `idempotency_conflict`, `review_creating`, `capacity_exceeded` and `rate_limited`.
+The room's error handling follows the error table in the [review API contract](api/app/routes/reviews/AGENTS.md); the review page and creation form already route `review_not_found`, `github_reauthorization_required`, `idempotency_conflict`, `review_creating`, `capacity_exceeded` and `rate_limited`.
 
 The order of calls for one review, all through Next.js:
 

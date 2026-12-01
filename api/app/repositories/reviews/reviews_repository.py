@@ -27,14 +27,14 @@ class ReviewRepository:
         self._session = session
 
     async def lock_creation_limits(self) -> None:
-        """Serialise review creations so the capacity and rate counts stay exact.
+        """Serialise review creations so the rate counts stay exact.
 
         A transaction-level advisory lock in this app's (8080, n) namespace, so hold it only
         around that database work, never while calling a provider."""
         await self._session.execute(select(func.pg_advisory_xact_lock(8080, 1)))
 
     async def list_owned(self, owner: UUID) -> list[ReviewWithCall]:
-        """Return the owner's unexpired reviews and calls, newest first, without results."""
+        """Return the owner's reviews and calls, newest first, without results."""
         rows = await self._session.execute(
             owned_reviews(owner)
             .options(
@@ -42,7 +42,6 @@ class ReviewRepository:
                     ReviewRecord.repo,
                     ReviewRecord.target,
                     ReviewRecord.created_at,
-                    ReviewRecord.expires_at,
                     raiseload=True,
                 ),
                 load_only(
@@ -53,7 +52,6 @@ class ReviewRepository:
                     raiseload=True,
                 ),
             )
-            .where(ReviewRecord.expires_at > datetime.now(UTC))
             .order_by(ReviewRecord.created_at.desc(), ReviewRecord.id.desc())
         )
         return [cast(ReviewWithCall, tuple(row)) for row in rows]
@@ -79,14 +77,6 @@ class ReviewRepository:
             .with_for_update()
         )
 
-    async def count_unexpired(self) -> int:
-        count = await self._session.scalar(
-            select(func.count())
-            .select_from(ReviewRecord)
-            .where(ReviewRecord.expires_at > datetime.now(UTC))
-        )
-        return count or 0
-
     async def count_creations_since(self, owner: UUID, since: datetime) -> tuple[int, int]:
         """Return how many reviews were created after `since`, by everyone and by `owner`."""
         everyone, own = (
@@ -110,10 +100,10 @@ class ReviewRepository:
         # Flush so a replacement with the same idempotency key can be added in this transaction.
         await self._session.flush()
 
-    async def delete_expired(self) -> None:
-        """Delete expired reviews. The database deletes their calls and references with them."""
+    async def delete_abandoned_placeholders(self) -> None:
+        """Delete placeholders whose creation lease ran out, such as after a crash."""
         await self._session.execute(
-            delete(ReviewRecord).where(ReviewRecord.expires_at <= datetime.now(UTC))
+            delete(ReviewRecord).where(ReviewRecord.creating_until <= datetime.now(UTC))
         )
 
     async def delete_creations_before(self, cutoff: datetime) -> None:

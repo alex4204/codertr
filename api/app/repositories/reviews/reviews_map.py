@@ -10,13 +10,17 @@ from app.database import Base
 
 
 class ReviewRecord(Base):
-    """A review: who owns it, its pinned target and when it expires."""
+    """A review: who owns it and its pinned target. It stays until its owner deletes it."""
 
     __tablename__ = "reviews"
     __table_args__ = (
         UniqueConstraint("user_id", "idempotency_key", name="uq_reviews_reviews_owner_key"),
         # A review is a placeholder until its target resolves, then has both repo and target.
         CheckConstraint("(repo IS NULL) = (target IS NULL)", name="ck_reviews_reviews_resolved"),
+        # Only a placeholder has a lease, after which another request may replace it.
+        CheckConstraint(
+            "(target IS NULL) = (creating_until IS NOT NULL)", name="ck_reviews_reviews_lease"
+        ),
         {"schema": "reviews"},
     )
 
@@ -28,7 +32,7 @@ class ReviewRecord(Base):
     target: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     comparison: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    creating_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
 
 
 class ReviewCreation(Base):

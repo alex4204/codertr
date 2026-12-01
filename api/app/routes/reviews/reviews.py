@@ -12,6 +12,7 @@ from app.dependencies import (
 from app.integrations.elevenlabs.elevenlabs import REALTIME_WEBSOCKET_URL
 from app.integrations.github.github_models import Changes, Diff, Side, TreeListing
 from app.routes.reviews.reviews_dto import (
+    DeletedResponse,
     FileResponse,
     ReadinessResponse,
     RealtimeConnection,
@@ -32,7 +33,7 @@ router = APIRouter(
     prefix="/reviews",
     tags=["reviews"],
     route_class=BoundedRoute,
-    responses={status: {"model": ErrorResponse} for status in (404, 409, 410, 413, 429, 502, 503)},
+    responses={status: {"model": ErrorResponse} for status in (404, 409, 413, 429, 502, 503)},
 )
 
 
@@ -76,6 +77,14 @@ async def get_review(
     return SuccessResponse(
         data=ReviewResponse(review=await reviews.get_review(review_id, identity.user_id))
     )
+
+
+@router.delete("/{review_id}")
+async def delete_review(
+    reviews: ReviewServiceDependency, review_id: UUID, identity: CurrentIdentity
+) -> SuccessResponse[DeletedResponse]:
+    await reviews.delete_review(review_id, identity.user_id)
+    return SuccessResponse(data=DeletedResponse(review_id=review_id))
 
 
 @router.post("/{review_id}/start")

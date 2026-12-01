@@ -94,7 +94,6 @@ class Review(BaseModel):
     target: ReviewTarget
     state: ReviewState
     created_at: datetime
-    expires_at: datetime
     started_at: datetime | None
     ended_at: datetime | None
 
@@ -153,4 +152,3 @@ class ReviewResults(BaseModel):
     summary_status: SummaryStatus
     files_discussed: list[FileReference]
     final: bool
-    expires_at: datetime

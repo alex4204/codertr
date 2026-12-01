@@ -60,12 +60,12 @@ def create_unhealthy_app() -> FastAPI:
 
 
 async def clean_up_periodically(services: AppServices, database: Database) -> None:
-    """Delete expired sign-in and review data every 30 seconds while a database is configured."""
+    """Delete expired sign-in data and abandoned review creations every 30 seconds."""
     while database.engine is not None:
         await asyncio.sleep(30)
         try:
             await services["auth_service"].clean_up_expired()
-            await services["review_service"].clean_up_expired()
+            await services["review_service"].clean_up()
         except StorageUnavailable:
             logger.warning("Cleanup skipped: storage unavailable")
 
@@ -121,7 +121,7 @@ def create_healthy_app(
         CORSMiddleware,
         allow_origins=config.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-Requested-With", "Idempotency-Key"],
     )
     register_request_logging(app)

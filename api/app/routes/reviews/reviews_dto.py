@@ -1,4 +1,5 @@
 from typing import Any
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -17,6 +18,10 @@ class ReviewResponse(BaseModel):
 
 class ReviewsResponse(BaseModel):
     reviews: list[Review]
+
+
+class DeletedResponse(BaseModel):
+    review_id: UUID
 
 
 class RealtimeConnection(BaseModel):
