@@ -60,29 +60,28 @@ const codeStyleSyntax = [
     },
 ];
 
-// Outside src/components/ui/, raw controls and page headings are built from
-// the component library instead (see PROJECT-CONTEXT.md, Components). A
-// hidden form input is plain data, so it is allowed. A real exception gets an
-// eslint-disable-next-line comment saying why.
-const rawElement = (names, use) => ({
+// Outside src/components/ui/, interactive controls come from the component
+// library, which owns their focus, hover, disabled and keyboard behaviour
+// (see CODING-STANDARDS.md, UI and styling). A hidden form input is plain
+// data, so it is allowed. A real one-off gets an eslint-disable-next-line
+// comment saying why. Other HTML is fine; repeated styled markup should
+// become a component, which review catches rather than lint.
+const rawControl = (names, use) => ({
     selector: `JSXOpeningElement[name.name=/^(${names})$/]`,
-    message: `Use ${use} from the component library instead of a raw element.`,
+    message: `Use ${use} from the component library instead of a raw control.`,
 });
 
 const componentLibrarySyntax = [
-    rawElement("a", "TextLink, LinkButton or Item (with href)"),
-    rawElement("button", "Button, Toggle or a menu or list item"),
+    rawControl("a", "TextLink, LinkButton or Item (with href)"),
+    rawControl("button", "Button, ListButton, Toggle or a menu item"),
     {
         selector:
             "JSXOpeningElement[name.name='input']:not(:has(JSXAttribute[name.name='type'][value.value='hidden']))",
         message:
             "Use Input, Checkbox, RadioGroup or a field component instead of a raw input.",
     },
-    rawElement("select", "Select"),
-    rawElement("textarea", "Textarea"),
-    rawElement("label", "Label or FieldLabel"),
-    rawElement("table", "Table"),
-    rawElement("h1", "PageHeader"),
+    rawControl("select", "Select"),
+    rawControl("textarea", "Textarea"),
 ];
 
 const eslintConfig = defineConfig([

@@ -36,7 +36,6 @@ const HomePage = async () => {
         <div className="grid content-center items-center gap-12 lg:min-h-[calc(100dvh-18rem)] lg:grid-cols-2">
             <div className="flex flex-col items-center gap-8 text-center lg:items-start lg:text-left">
                 <div className="space-y-4">
-                    {/* eslint-disable-next-line no-restricted-syntax -- the landing hero headline is deliberately larger than PageHeader */}
                     <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
                         Talk through the code.
                     </h1>

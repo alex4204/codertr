@@ -96,11 +96,11 @@ Prettier decides. Do not hand-format or fight it.
 
 ## UI and styling
 
-- **Build every piece of UI from the component library** (`src/components/ui/`, the shadcn collection plus the project's own generic primitives). Feature code composes those components; it does not restyle raw HTML to look like one.
-    - Raw controls (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<label>`, `<table>`) and page headings (`<h1>`) belong only inside `src/components/ui/`. A lint rule enforces this. A hidden form input is allowed.
-    - If nothing in the library fits, first add the shadcn component with the CLI. If shadcn has none, add a generic primitive to `src/components/ui/` (no app logic), then use it. Never solve it inline in a feature.
-    - Tailwind in feature code is for layout (flex, grid, gap, spacing, width, responsive placement) and small adjustments to a component. A long class string giving a raw element colours, borders, hover and focus states means a component is missing.
-    - A real exception gets `// eslint-disable-next-line no-restricted-syntax -- <why>`. "It was quicker" is not a reason.
+- **Build UI from the component library** (`src/components/ui/`: the shadcn collection plus the project's own generic primitives). Use a component whenever one fits, for its look, its semantics and its accessibility.
+    - **Interactive controls always come from the library**: links, buttons and form fields (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`), because the library owns their focus, hover, disabled and keyboard behaviour. A lint rule enforces this outside `src/components/ui/`; a hidden form input is allowed. A real one-off gets `// eslint-disable-next-line no-restricted-syntax -- <why>`.
+    - **Plain HTML with Tailwind is fine for a one-off**: a wrapper, a small label, a single tweak. Once the same styled markup is needed a second time, or a long class string is recreating something the library has, make it a component (a generic primitive in `src/components/ui/`, or a feature component) and use that in both places. Never copy a class string between files.
+    - If nothing in the library fits, first add the shadcn component with the CLI. If shadcn has none, add a generic primitive to `src/components/ui/` (no app logic).
+    - Tailwind in feature code is mainly for layout (flex, grid, gap, spacing, width, responsive placement) and small adjustments to a component.
 - Colours, radius and fonts come from the theme tokens in the global stylesheet. **No hard-coded colours.** Every change must look right in both light and dark mode, and theme-dependent markup must not render before hydration.
 - Match the project's established look (described in `PROJECT-CONTEXT.md`). Do not introduce a new visual style.
 - **Animation is for navigation and transitions** (page changes, moving indicators). Do not add decorative animation. Respect `prefers-reduced-motion`.
