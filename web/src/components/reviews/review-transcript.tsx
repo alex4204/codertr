@@ -7,7 +7,6 @@ import { Bubble } from "@/components/ui/bubble/bubble";
 import { BubbleContent } from "@/components/ui/bubble/bubble-content";
 import { Card } from "@/components/ui/card/card";
 import { CardContent } from "@/components/ui/card/card-content";
-import { CardDescription } from "@/components/ui/card/card-description";
 import { CardHeader } from "@/components/ui/card/card-header";
 import { CardTitle } from "@/components/ui/card/card-title";
 import { Message } from "@/components/ui/message/message";
@@ -20,8 +19,9 @@ import type { TranscriptTurn } from "@/lib/types/reviews";
 // scrolls itself to the latest turn only as new ones arrive (during a call),
 // moving only its own scroll area, never the page. The room shows it as the
 // call's live captions, titled and sized to sit beside the call tiles, with
-// `status` (what the reviewer is looking up) on a line under the title that
-// keeps its height when empty, so nothing moves.
+// `status` (what the reviewer is looking up) as a small working indicator on
+// the reviewer's side after the last turn, where its reply will appear. It
+// takes no space when empty, and the captions scroll to it when it appears.
 const ReviewTranscript = ({
     turns,
     title = "Transcript",
@@ -39,10 +39,10 @@ const ReviewTranscript = ({
     const shownTurns = useRef(turns.length);
 
     useEffect(() => {
-        if (turns.length > shownTurns.current && area.current)
+        if ((turns.length > shownTurns.current || status) && area.current)
             area.current.scrollTop = area.current.scrollHeight;
         shownTurns.current = turns.length;
-    }, [turns.length]);
+    }, [turns.length, status]);
 
     return (
         <Card size={size} className={cn(className)}>
@@ -50,22 +50,6 @@ const ReviewTranscript = ({
                 <CardTitle>
                     <h2>{title}</h2>
                 </CardTitle>
-                {status !== undefined && (
-                    <CardDescription
-                        role="status"
-                        className="flex min-h-5 items-center gap-1.5 truncate"
-                    >
-                        {status && (
-                            <>
-                                <Spinner
-                                    aria-hidden="true"
-                                    className="size-3.5"
-                                />
-                                {status}
-                            </>
-                        )}
-                    </CardDescription>
-                )}
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
                 <ScrollArea ref={area} className="min-h-0 flex-1">
@@ -111,6 +95,19 @@ const ReviewTranscript = ({
                                 </li>
                             ))}
                         </ul>
+                    )}
+                    {status !== undefined && (
+                        <p role="status" className="pt-3 empty:hidden">
+                            {status && (
+                                <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed px-3 py-1 text-xs text-muted-foreground">
+                                    <Spinner
+                                        aria-hidden="true"
+                                        className="size-3 shrink-0"
+                                    />
+                                    <span className="truncate">{status}</span>
+                                </span>
+                            )}
+                        </p>
                     )}
                 </ScrollArea>
             </CardContent>
