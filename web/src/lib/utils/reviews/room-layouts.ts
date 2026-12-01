@@ -1,4 +1,4 @@
-import { roomLayoutSchema, type RoomLayout } from "@/lib/types/realtime";
+import type { RoomLayout } from "@/lib/types/realtime";
 
 // The layout every room uses for now. The others below stay supported so
 // a picker can let the user choose again later.
@@ -34,37 +34,4 @@ const resolveLayout = (
               ? "side"
               : "call";
 
-// The chosen layout is remembered in this browser. Storage can be missing or
-// blocked; the room then starts on automatic and the choice isn't kept.
-const storageKey = "codertr-room-layout";
-
-const readStoredLayout = (): RoomLayout => {
-    try {
-        return roomLayoutSchema
-            .catch("auto")
-            .parse(window.localStorage.getItem(storageKey));
-    } catch {
-        return "auto";
-    }
-};
-
-const storeLayout = (layout: RoomLayout) => {
-    try {
-        window.localStorage.setItem(storageKey, layout);
-    } catch {}
-};
-
-// Another tab changing the stored layout, for useSyncExternalStore.
-const subscribeToStoredLayout = (changed: () => void) => {
-    window.addEventListener("storage", changed);
-    return () => window.removeEventListener("storage", changed);
-};
-
-export {
-    roomLayout,
-    readStoredLayout,
-    resolveLayout,
-    roomLayouts,
-    storeLayout,
-    subscribeToStoredLayout,
-};
+export { roomLayout, resolveLayout, roomLayouts };
