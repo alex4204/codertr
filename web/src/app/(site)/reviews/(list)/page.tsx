@@ -21,7 +21,7 @@ const metadata: Metadata = { title: "Reviews" };
 // options once there are more than fit on the smallest page. A page past the
 // end (after deleting its last review, say) goes to the last page. A list
 // that can't be loaded is shown inline, under the layout's heading.
-const ReviewsPage = async ({ searchParams }: PageProps<"/reviews">) => {
+const Page = async ({ searchParams }: PageProps<"/reviews">) => {
     await verifySession();
     const { page, per_page: perPage } = reviewListParamsSchema.parse(
         await searchParams,
@@ -70,6 +70,6 @@ const ReviewsPage = async ({ searchParams }: PageProps<"/reviews">) => {
     );
 };
 
-export default ReviewsPage;
+export default Page;
 
 export { metadata };

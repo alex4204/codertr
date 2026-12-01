@@ -94,6 +94,7 @@ Prettier decides. Do not hand-format or fight it.
     Otherwise keep the markup in its parent: a page's own sections belong in its `page.tsx`.
 
 - **No pass-through wrappers.** A component that only wraps one child in a `div`, or forwards its props to one child, is merged into its parent or its child.
+- **Name pages as pages.** A `page.tsx` names its component `Page`. When a page needs a `"use client"` part (browser state such as a live call or polling), that component is its page body: name it after the page with a `Page` suffix, in a `-page.tsx` file (`ReviewRoomPage` in `review-room-page.tsx`), and keep data loading in `page.tsx`.
 - **Shared page structure belongs in the route's `layout.tsx`** (or a route group's), not in a wrapper component each page renders.
 - Aim for page → feature component → library components. Go deeper only for one of the reasons above.
 - Component and hook files hold the component or hook and nothing else: no helper functions, constants or standalone types beside it. Those go in `lib/utils/` and `lib/types/`. Keep hooks to wiring state and effects; put the steps they run in `lib/utils/<area>/`.

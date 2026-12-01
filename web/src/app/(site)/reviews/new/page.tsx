@@ -19,7 +19,7 @@ const metadata: Metadata = { title: "New review" };
 // they can't be listed, the form explains why and keeps the URL fields. When
 // every review the user may keep is used, a notice replaces the form. If the
 // count can't be read, the form shows and the API still enforces the limit.
-const NewReviewPage = async () => {
+const Page = async () => {
     await verifySession();
     const [repositories, reviews] = await Promise.all([
         listRepositories(),
@@ -53,6 +53,6 @@ const NewReviewPage = async () => {
     );
 };
 
-export default NewReviewPage;
+export default Page;
 
 export { metadata };

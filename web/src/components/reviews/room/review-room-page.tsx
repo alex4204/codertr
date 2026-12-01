@@ -28,7 +28,7 @@ import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 // Rooms are side by side for now (roomLayout): the tiles' column takes the
 // viewer's height, with the captions filling it under the tiles. Code focus
 // and call focus (tiles small above the code, or no code) remain supported.
-const ReviewRoom = ({
+const ReviewRoomPage = ({
     review,
     githubLogin,
 }: {
@@ -155,4 +155,4 @@ const ReviewRoom = ({
     );
 };
 
-export { ReviewRoom };
+export { ReviewRoomPage };

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { ReviewOutcome } from "@/components/reviews/results/review-outcome";
+import { ReviewResultsPage } from "@/components/reviews/results/review-results-page";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { reviewParamsSchema } from "@/lib/types/reviews";
@@ -14,9 +14,7 @@ const metadata: Metadata = { title: "Review results" };
 // A review's results: what it reviewed, the summary and the code discussed,
 // with the transcript beside them. A review that doesn't exist or is someone
 // else's is not found; any other failure is shown inline.
-const ReviewResultsPage = async ({
-    params,
-}: PageProps<"/reviews/[id]/results">) => {
+const Page = async ({ params }: PageProps<"/reviews/[id]/results">) => {
     await verifySession();
     const parsed = reviewParamsSchema.safeParse(await params);
     if (!parsed.success) notFound();
@@ -34,7 +32,7 @@ const ReviewResultsPage = async ({
     const action = failure ? reviewFailureActions[failure.code] : undefined;
 
     return review.success && results.success ? (
-        <ReviewOutcome review={review.data.review} initial={results.data} />
+        <ReviewResultsPage review={review.data.review} initial={results.data} />
     ) : (
         <>
             <PageHeader title="Results." />
@@ -50,6 +48,6 @@ const ReviewResultsPage = async ({
     );
 };
 
-export default ReviewResultsPage;
+export default Page;
 
 export { metadata };

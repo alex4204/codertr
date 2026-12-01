@@ -7,7 +7,7 @@ import { getUser } from "@/services/auth/session";
 
 // Landing page for visitors who aren't signed in; members go straight to
 // their reviews.
-const HomePage = async () => {
+const Page = async () => {
     if (await getUser()) redirect("/reviews");
 
     // The hero fills the space between the navigation and the footer (about
@@ -49,4 +49,4 @@ const HomePage = async () => {
     );
 };
 
-export default HomePage;
+export default Page;

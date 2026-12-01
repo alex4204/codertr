@@ -9,7 +9,7 @@ const metadata: Metadata = { title: "Sign in" };
 
 // Signed-in visitors have nothing to do here. `error` is the code the GitHub
 // callback sends back with; it is only ever mapped to a fixed message.
-const LoginPage = async ({ searchParams }: PageProps<"/login">) => {
+const Page = async ({ searchParams }: PageProps<"/login">) => {
     if (await getUser()) redirect("/reviews");
     const { error } = await searchParams;
 
@@ -22,6 +22,6 @@ const LoginPage = async ({ searchParams }: PageProps<"/login">) => {
     );
 };
 
-export default LoginPage;
+export default Page;
 
 export { metadata };

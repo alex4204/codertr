@@ -15,7 +15,7 @@ import { reviewModes } from "@/lib/utils/reviews/review-modes";
 // stacks, with the code between the summary and the transcript.
 // Until the results are final they are checked again every few seconds, so
 // a summary still being saved appears by itself.
-const ReviewOutcome = ({
+const ReviewResultsPage = ({
     review,
     initial,
 }: {
@@ -43,4 +43,4 @@ const ReviewOutcome = ({
     );
 };
 
-export { ReviewOutcome };
+export { ReviewResultsPage };

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
-import { ReviewRoom } from "@/components/reviews/room/review-room";
+import { ReviewRoomPage } from "@/components/reviews/room/review-room-page";
 import { ErrorAlert } from "@/components/ui/error-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import {
@@ -17,7 +17,7 @@ const metadata: Metadata = { title: "Review" };
 // The review room. An id that can't be a review, or one that doesn't exist
 // or is someone else's (`review_not_found`), is not found, and a review whose
 // call has ended opens its results. Anything else that fails is shown inline.
-const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
+const Page = async ({ params }: PageProps<"/reviews/[id]">) => {
     await verifySession();
     const parsed = reviewParamsSchema.safeParse(await params);
     if (!parsed.success) notFound();
@@ -37,7 +37,7 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
         : reviewFailureActions[result.error.code];
 
     return result.success ? (
-        <ReviewRoom
+        <ReviewRoomPage
             review={result.data.review}
             githubLogin={user?.github_login}
         />
@@ -54,6 +54,6 @@ const ReviewPage = async ({ params }: PageProps<"/reviews/[id]">) => {
     );
 };
 
-export default ReviewPage;
+export default Page;
 
 export { metadata };
