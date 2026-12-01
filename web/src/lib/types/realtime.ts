@@ -85,9 +85,11 @@ const showCodeArgsSchema = z.object({
 
 const readDiffArgsSchema = z.object({ path: z.string().min(1) });
 
-// `start` failures the user can try again after (never automatically).
+// `start` failures the user can try again after (never automatically). A
+// used-up daily voice budget leaves the review ready for tomorrow.
 const retryableStartErrorSchema = z.enum([
     "capacity_exceeded",
+    "daily_budget_reached",
     "rate_limited",
     "network_error",
     "integration_unavailable",

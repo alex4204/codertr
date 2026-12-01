@@ -26,6 +26,7 @@ import {
 } from "@/lib/utils/realtime/review-call";
 import { createReviewSession } from "@/lib/utils/realtime/review-session";
 import { reviewToolHandlers } from "@/lib/utils/realtime/review-tools";
+import { startErrorMessage } from "@/lib/utils/realtime/start-errors";
 import { boundTranscript } from "@/lib/utils/realtime/transcript";
 import { wait } from "@/lib/utils/wait";
 
@@ -102,7 +103,7 @@ const useReviewCall = ({
             ).success;
             update({
                 phase: again ? "ready" : "failed",
-                message: started.error.message,
+                message: startErrorMessage(started.error),
             });
             if (!again) router.refresh();
             return;
