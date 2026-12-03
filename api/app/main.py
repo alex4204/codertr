@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 from pydantic_ai.models import Model
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_config
 from app.database import Database, StorageUnavailable
 from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
@@ -44,7 +44,7 @@ def create_app(
     logging.getLogger("app").setLevel(logging.INFO)
     try:
         return _create_healthy_app(
-            settings or get_settings(), transport=transport, summary_model=summary_model
+            settings or get_config(), transport=transport, summary_model=summary_model
         )
     except ValidationError as exc:
         # Settings validation can contain raw environment secrets in its input details.

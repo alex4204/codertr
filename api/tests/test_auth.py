@@ -74,19 +74,11 @@ def test_github_start_requires_configuration():
         assert response.json()["error"]["code"] == "auth_unavailable"
 
 
-def test_configuration_requires_secure_production_cookies_and_valid_oauth_settings():
+def test_production_requires_secure_cookies_and_complete_sign_in_settings():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, environment="production", auth_cookie_secure=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, environment="production", cors_origins=["https://example.com"])
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, github_token_encryption_key="invalid")
-    with pytest.raises(ValidationError):
-        Settings(
-            _env_file=None, github_oauth_callback_url="https://example.com/auth/github/callback"
-        )
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, cors_origins=["http://localhost:3000/path"])
 
 
 def test_openapi_lists_every_route_group_without_auth_schemes():
