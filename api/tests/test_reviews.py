@@ -23,7 +23,7 @@ from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import BranchRequest
-from app.services.user_settings.user_settings import UserSettingsService
+from app.services.user.user import UserService
 from app.services.voice.voice import VoiceService
 from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
@@ -677,7 +677,7 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                     transaction=transaction_factory(database),
                     review_service=review_service,
                     code_service=CodeService(review_service=review_service, github=GitHub(client)),
-                    user_settings=UserSettingsService(
+                    user_service=UserService(
                         transaction=transaction_factory(database), settings=settings
                     ),
                     elevenlabs=ElevenLabs(
@@ -789,7 +789,7 @@ def test_user_picks_the_reviewer_voice_for_their_next_call(client, provider, set
     client.cookies.clear()
     assert client.get("/me/settings").status_code == 401
     with pytest.raises(ValueError):
-        UserSettingsService(
+        UserService(
             transaction=lambda: None,  # type: ignore[arg-type, return-value]
             settings=settings.model_copy(update={"elevenlabs_realtime_voice": "brian"}),
         )

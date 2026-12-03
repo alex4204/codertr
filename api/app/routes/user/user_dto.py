@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from app.services.user_settings.user_settings_models import Voice
+from app.services.user.user_models import Voice
 
 
 class VoicesResponse(BaseModel):

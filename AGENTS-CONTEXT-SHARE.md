@@ -49,6 +49,7 @@ None open.
 
 ## Web handoffs from the API
 
+- **The user settings contract moved** to [api/app/routes/user/AGENTS.md](api/app/routes/user/AGENTS.md). Only the folder changed; the endpoints are the same. Update the path in the comments in `web/src/lib/types/settings.ts` and `web/src/services/settings/settings.ts`.
 - **The API writes summaries now.** Stop asking the reviewer for a summary when the call ends: `submit_review_summary` is gone from the Realtime tools, and `end` ignores any `summary` it is sent. End the call straight away and send `{outcome, transcript}`. Completed calls with enough speech come back from `results` with `summary_status: "pending"` and `final: false` for a few seconds, then `available` or `unavailable`, so keep polling until `final`. Interrupted calls never get a summary. See the end section of the [review API contract](api/app/routes/reviews/AGENTS.md).
 - **Tool turns are accepted in the transcript.** `end` now takes `{role: "tool", message, time_in_call_seconds}` turns in order with the spoken ones, counted toward the 300-turn and 100,000-character limits, and `results` returns them unchanged. Send them from the room and show them in the results transcript. See `TranscriptTurn` in the [review API contract](api/app/routes/reviews/AGENTS.md).
 - **The reviewer still stops after a tool.** In a real call it said "Here is the rate limiting logic", showed code and then went silent until the user said "Hello?". The API's prompt now tells it to keep explaining after `show_code` returns, but the browser side needs checking too:

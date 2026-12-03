@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from app.config import Settings
-from app.services.user_settings.user_settings_models import UpdateSettings, UserSettings, Voice
+from app.services.user.user_models import UpdateSettings, UserSettings, Voice
 from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
 
@@ -33,7 +33,7 @@ VOICES = (
 VOICE_IDS = frozenset(voice.id for voice in VOICES)
 
 
-class UserSettingsService:
+class UserService:
     """Each user's own settings, starting with the voice the reviewer speaks with."""
 
     def __init__(self, *, transaction: TransactionFactory, settings: Settings) -> None:
@@ -50,13 +50,13 @@ class UserSettingsService:
         if update.voice not in VOICE_IDS:
             raise AppError("invalid_voice", "Choose one of the offered voices", 422)
         async with self._transaction() as tx:
-            await tx.user_settings.save_voice(owner, update.voice, datetime.now(UTC))
+            await tx.user.save_voice(owner, update.voice, datetime.now(UTC))
         return UserSettings(voice=update.voice)
 
     async def find_voice(self, tx: Transaction, owner: UUID) -> str:
         """The owner's voice in the caller's transaction. Owners who never chose one, or chose
         one no longer offered, get the default."""
-        record = await tx.user_settings.find(owner)
+        record = await tx.user.find(owner)
         if record is not None and record.voice in VOICE_IDS:
             return record.voice
         return self.default_voice

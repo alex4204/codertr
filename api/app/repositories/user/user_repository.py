@@ -4,10 +4,10 @@ from uuid import UUID
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.repositories.user_settings.user_settings_map import UserSettingsRecord
+from app.repositories.user.user_map import UserSettingsRecord
 
 
-class UserSettingsRepository:
+class UserRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 

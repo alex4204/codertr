@@ -30,7 +30,7 @@ from app.services.reviews.reviews_models import (
     TranscriptTurn,
 )
 from app.services.summaries.summary_prompt import deserves_summary
-from app.services.user_settings.user_settings import UserSettingsService
+from app.services.user.user import UserService
 from app.services.voice.voice_prompt import voice_instructions, voice_tools
 from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
@@ -64,7 +64,7 @@ class VoiceService:
         transaction: TransactionFactory,
         review_service: ReviewService,
         code_service: CodeService,
-        user_settings: UserSettingsService,
+        user_service: UserService,
         elevenlabs: ElevenLabs,
         llm: LLM,
         settings: Settings,
@@ -72,7 +72,7 @@ class VoiceService:
         self._transaction = transaction
         self._review_service = review_service
         self._code_service = code_service
-        self._user_settings = user_settings
+        self._user_service = user_service
         self._elevenlabs = elevenlabs
         self._llm = llm
         self.settings = settings
@@ -225,7 +225,7 @@ class VoiceService:
                 )
             )
             self._set_call_deadlines(call, connect_by)
-            voice = await self._user_settings.find_voice(tx, owner)
+            voice = await self._user_service.find_voice(tx, owner)
         return review, connect_by, voice
 
     async def _check_daily_budget(self, tx: Transaction, now: datetime) -> None:
