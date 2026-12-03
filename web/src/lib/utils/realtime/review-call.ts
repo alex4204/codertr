@@ -5,10 +5,10 @@ import {
     type CallAudio,
     type CallState,
     type LiveCall,
+    type ReplyNudge,
     transcriptDeltaSchema,
 } from "@/lib/types/realtime";
 import type { ReviewStart, TranscriptTurn } from "@/lib/types/reviews";
-import { summaryRequest } from "@/lib/utils/realtime/call-messages";
 import {
     boundTranscript,
     captionLines,
@@ -23,15 +23,17 @@ import { wait } from "@/lib/utils/wait";
 // tool, for the automatic layout.
 const codeFocusMs = 45_000;
 
-// How long after a tool's result the reviewer should have started replying;
-// in development, a quieter gap is logged.
+// How long after a tool's result the reviewer should have started replying
+// before the room nudges it.
 const replyCheckMs = 5_000;
 
 const isDevelopment = process.env.NODE_ENV === "development";
 
-// How long ending waits for a reply in progress, then for the summary.
-const replyWaitMs = 5_000;
-const summaryWaitMs = 10_000;
+// How long ending lets the reviewer finish its sentence, and how long its
+// audio must be quiet (below `quietLevel`) to count as finished.
+const replyWaitMs = 15_000;
+const quietMs = 600;
+const quietLevel = 0.02;
 
 // From this many seconds left, the call timer warns.
 const callWarningSeconds = 60;
@@ -55,7 +57,40 @@ const createLiveCall = (): LiveCall => ({
     ending: false,
     lookups: new Map(),
     lastReplyAt: 0,
+    reviewerAudio: false,
+    userSpeaking: false,
 });
+
+// What to do about a reply that hasn't started `replyCheckMs` after a tool
+// result at `resultAt` (a performance.now() time). Nothing while the call
+// ends, another lookup runs, the user speaks, or once a reply has started.
+// The SDK holds its reply request until the previous reply is reported done
+// (response.done) and has no way to release it, so a reply whose audio has
+// finished but was never reported done is cancelled, which reports it done.
+// Otherwise the reply was never requested or the provider ignored it, so it
+// is asked for.
+const replyNudge = (
+    live: Pick<
+        LiveCall,
+        | "ending"
+        | "lookups"
+        | "lastReplyAt"
+        | "responding"
+        | "reviewerAudio"
+        | "userSpeaking"
+    >,
+    resultAt: number,
+): ReplyNudge => {
+    if (
+        live.ending ||
+        live.lookups.size > 0 ||
+        live.userSpeaking ||
+        live.lastReplyAt > resultAt
+    )
+        return "none";
+    if (!live.responding) return "request";
+    return live.reviewerAudio ? "none" : "release";
+};
 
 // Sends the reviewer a note as a system message: context it reads without
 // replying, unless `reply` asks it to respond.
@@ -82,9 +117,16 @@ const followSession = (
     onDisconnected: () => void,
 ) => {
     session.on("audio", ({ data, responseId }) => audio.play(data, responseId));
-    session.on("audio_start", () => update({ reviewerSpeaking: true }));
-    session.on("audio_stopped", () => update({ reviewerSpeaking: false }));
+    session.on("audio_start", () => {
+        live.reviewerAudio = true;
+        update({ reviewerSpeaking: true });
+    });
+    session.on("audio_stopped", () => {
+        live.reviewerAudio = false;
+        update({ reviewerSpeaking: false });
+    });
     session.on("audio_interrupted", () => {
+        live.reviewerAudio = false;
         audio.interrupt();
         update({ reviewerSpeaking: false });
     });
@@ -107,7 +149,9 @@ const followSession = (
             live.firstHeard,
             live.streamed,
         );
-        update({ captions: captionLines(history, live.streamed) });
+        update({
+            captions: captionLines(history, live.firstHeard, live.streamed),
+        });
     };
     session.on("history_updated", refresh);
     session.on("transport_event", (event) => {
@@ -126,6 +170,10 @@ const followSession = (
             live.lastReplyAt = performance.now();
         }
         if (type === "response.done") live.responding = false;
+        if (type === "input_audio_buffer.speech_started")
+            live.userSpeaking = true;
+        if (type === "input_audio_buffer.speech_stopped")
+            live.userSpeaking = false;
     });
     session.on(
         "agent_tool_start",
@@ -146,34 +194,38 @@ const followSession = (
         },
     );
     // The SDK sends the result and asks for a reply (response.create),
-    // holding that request until any reply in progress is reported done. In
-    // development, each lookup's duration is logged, and so is a reply that
-    // hasn't started a few seconds after the last result.
+    // holding that request until any reply in progress is reported done. If
+    // no reply has started a few seconds after the last result, the room
+    // nudges the reviewer once (see replyNudge). In development, each
+    // lookup's duration and each nudge are logged.
     session.on(
         "agent_tool_end",
         (_context, _agent, { name }, _result, { toolCall }) => {
             if (toolCall.type !== "function_call") return;
             const lookup = live.lookups.get(toolCall.callId);
             live.lookups.delete(toolCall.callId);
-            if (!isDevelopment) return;
             const endedAt = performance.now();
-            console.info(
-                `[review call] ${name} took ${Math.round(endedAt - (lookup?.startedAt ?? endedAt))} ms`,
-            );
+            if (isDevelopment)
+                console.info(
+                    `[review call] ${name} took ${Math.round(endedAt - (lookup?.startedAt ?? endedAt))} ms`,
+                );
             clearTimeout(live.replyCheck);
             live.replyCheck = setTimeout(() => {
-                if (
-                    live.ending ||
-                    live.lookups.size > 0 ||
-                    live.lastReplyAt > endedAt
-                )
-                    return;
-                console.warn(
-                    `[review call] no reply ${replyCheckMs / 1000} s after ${name}'s result.`,
-                    live.responding
-                        ? "The previous reply was never reported done (no response.done), so the SDK is still holding the request."
-                        : "No reply was requested or the provider ignored it.",
-                );
+                const nudge = replyNudge(live, endedAt);
+                if (nudge === "none") return;
+                if (isDevelopment)
+                    console.warn(
+                        `[review call] no reply ${replyCheckMs / 1000} s after ${name}'s result.`,
+                        nudge === "release"
+                            ? "The previous reply was never reported done (no response.done), so the SDK was holding the request; cancelling that reply to release it."
+                            : "No reply was requested or the provider ignored it; asking for one.",
+                    );
+                session.transport.sendEvent({
+                    type:
+                        nudge === "release"
+                            ? "response.cancel"
+                            : "response.create",
+                });
             }, replyCheckMs);
         },
     );
@@ -202,17 +254,18 @@ const connectInTime = (
         ),
     ]);
 
-// Asks the reviewer for its summary once any reply in progress finishes,
-// then waits for it, for a bounded time either way.
-const requestSummary = async (session: RealtimeSession, live: LiveCall) => {
-    const replyBy = Date.now() + replyWaitMs;
-    while (live.responding && Date.now() < replyBy) await wait(100);
-    const arrived = new Promise<void>((resolve) => {
-        live.summaryArrived = resolve;
-        if (live.summary) resolve();
-    });
-    sendNote(session, summaryRequest, true);
-    await Promise.race([arrived, wait(summaryWaitMs)]);
+// Lets the reviewer finish its sentence before a completed call closes:
+// waits until no reply is in progress and its audio has played out, for a
+// bounded time.
+const letReplyFinish = async (live: LiveCall) => {
+    const by = Date.now() + replyWaitMs;
+    let quietSince = Date.now();
+    while (Date.now() < by) {
+        const playing = (live.audio?.reviewerLevel() ?? 0) > quietLevel;
+        if (live.responding || playing) quietSince = Date.now();
+        else if (Date.now() - quietSince >= quietMs) return;
+        await wait(100);
+    }
 };
 
 // The end request for a page closing mid-call, sent with keepalive: the
@@ -222,7 +275,6 @@ const endOnLeave = (reviewId: string, transcript: TranscriptTurn[]) => {
         const body = JSON.stringify({
             outcome: "interrupted",
             transcript: turns,
-            summary: null,
         });
         return body.length <= keepaliveLimit ? body : fitting(turns.slice(1));
     };
@@ -241,6 +293,7 @@ export {
     endOnLeave,
     followSession,
     initialCallState,
-    requestSummary,
+    letReplyFinish,
+    replyNudge,
     sendNote,
 };

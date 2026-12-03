@@ -74,7 +74,9 @@ const reviewListSchema = z.object({
 });
 
 const transcriptTurnSchema = z.object({
-    role: z.enum(["agent", "user"]),
+    // `tool` turns are the room's short labels for the reviewer's tool calls
+    // ("Read src/app.ts"), in order with what was said.
+    role: z.enum(["agent", "user", "tool"]),
     message: z.string().min(1).max(4000),
     time_in_call_seconds: z.number().min(0),
 });
@@ -184,11 +186,11 @@ const reviewStartSchema = z.object({
     max_duration_seconds: z.number(),
 });
 
-// What the browser submits when the call ends.
+// What the browser submits when the call ends. The API writes the summary
+// afterwards, from the transcript.
 const reviewEndSchema = z.object({
     outcome: z.enum(["completed", "interrupted"]),
     transcript: z.array(transcriptTurnSchema),
-    summary: summarySchema.nullable(),
 });
 
 // The review endpoints the browser may reach through the review Route

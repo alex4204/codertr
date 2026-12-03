@@ -72,8 +72,6 @@ const toolActivity = (
         }
         case "end_review":
             return say("Ending the review", "Ended the review");
-        case "submit_review_summary":
-            return say("Writing the summary", "Wrote the summary");
     }
 };
 

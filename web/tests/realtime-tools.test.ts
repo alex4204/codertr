@@ -100,16 +100,14 @@ const handlersFor = (
 ) => {
     const open = vi.fn();
     const onEndRequested = vi.fn();
-    const onSummary = vi.fn();
     const handlers = reviewToolHandlers({
         mode,
         reads,
         client: { reference },
         open,
         onEndRequested,
-        onSummary,
     });
-    return { handlers, open, reference, onEndRequested, onSummary };
+    return { handlers, open, reference, onEndRequested };
 };
 
 describe("tool text", () => {
@@ -282,23 +280,6 @@ describe("reviewer tools", () => {
         );
     });
 
-    test("submit_review_summary validates and hands the summary on", async () => {
-        const { handlers, onSummary } = handlersFor("repo");
-        expect(
-            await handlers.submit_review_summary({ overview: "x" }),
-        ).toContain("needs");
-        const summary = {
-            overview: "Solid.",
-            topics: ["auth"],
-            suggestions: [],
-            open_questions: [],
-        };
-        expect(await handlers.submit_review_summary(summary)).toBe(
-            "Summary received.",
-        );
-        expect(onSummary).toHaveBeenCalledWith(summary);
-    });
-
     test("end_review asks the room to end", async () => {
         const { handlers, onEndRequested } = handlersFor("repo");
         await handlers.end_review({});
@@ -383,7 +364,7 @@ describe("transcript", () => {
         ]);
     });
 
-    test("captions the reviewer's lookups where they happened", () => {
+    test("keeps the reviewer's tool calls where they happened", () => {
         const lookup = (itemId: string, status: "in_progress" | "completed") =>
             ({
                 itemId,
@@ -393,21 +374,40 @@ describe("transcript", () => {
                 arguments: '{"path":"src/a.ts"}',
                 output: null,
             }) as RealtimeItem;
-        expect(
-            captionLines(
-                [
-                    message("1", "assistant", "Let me look."),
-                    lookup("2", "completed"),
-                    message("3", "assistant", "Found it."),
-                    lookup("4", "in_progress"),
-                ],
-                new Map(),
-            ),
-        ).toEqual([
-            { role: "agent", message: "Let me look." },
-            { role: "tool", message: "Read src/a.ts", running: false },
-            { role: "agent", message: "Found it." },
-            { role: "tool", message: "Reading src/a.ts…", running: true },
+        const history = [
+            message("1", "assistant", "Let me look."),
+            lookup("2", "completed"),
+            message("3", "assistant", "Found it."),
+            lookup("4", "in_progress"),
+        ];
+        const firstHeard = new Map([
+            ["1", 1],
+            ["2", 2],
+            ["3", 5],
+            ["4", 6],
+        ]);
+        expect(captionLines(history, firstHeard, new Map())).toEqual([
+            { role: "agent", message: "Let me look.", time_in_call_seconds: 1 },
+            {
+                role: "tool",
+                message: "Read src/a.ts",
+                time_in_call_seconds: 2,
+                running: false,
+            },
+            { role: "agent", message: "Found it.", time_in_call_seconds: 5 },
+            {
+                role: "tool",
+                message: "Reading src/a.ts…",
+                time_in_call_seconds: 6,
+                running: true,
+            },
+        ]);
+        // The saved transcript keeps them too, in their finished wording.
+        expect(transcriptTurns(history, firstHeard)).toEqual([
+            { role: "agent", message: "Let me look.", time_in_call_seconds: 1 },
+            { role: "tool", message: "Read src/a.ts", time_in_call_seconds: 2 },
+            { role: "agent", message: "Found it.", time_in_call_seconds: 5 },
+            { role: "tool", message: "Read src/a.ts", time_in_call_seconds: 6 },
         ]);
     });
 

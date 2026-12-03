@@ -11,11 +11,7 @@ import {
     type ToolDependencies,
     type ToolHandler,
 } from "@/lib/types/realtime";
-import {
-    summarySchema,
-    type ReviewReads,
-    type Side,
-} from "@/lib/types/reviews";
+import type { ReviewReads, Side } from "@/lib/types/reviews";
 import type { LineRange } from "@/lib/types/viewer";
 import {
     formatChanges,
@@ -85,7 +81,6 @@ const reviewToolHandlers = ({
     client,
     open,
     onEndRequested,
-    onSummary,
 }: ToolDependencies): Record<ReviewToolName, ToolHandler> => {
     // Set once the review reaches its reference limit: code still shows, but
     // no more references are recorded.
@@ -184,15 +179,6 @@ const reviewToolHandlers = ({
             onEndRequested();
             return "Ending the review.";
         },
-
-        submit_review_summary: validated(
-            summarySchema,
-            "overview, topics, suggestions and open_questions",
-            async (summary) => {
-                onSummary(summary);
-                return "Summary received.";
-            },
-        ),
     };
 };
 

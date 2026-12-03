@@ -31,8 +31,4 @@ const selectionNote = (selection: ViewerLines, file?: ReviewFile) => {
     ].join("\n");
 };
 
-// Asks the reviewer to finish: submit the summary, without speaking.
-const summaryRequest =
-    "The user ended the review. Call submit_review_summary now with a summary grounded in this conversation. Don't say anything.";
-
-export { selectionNote, summaryRequest };
+export { selectionNote };

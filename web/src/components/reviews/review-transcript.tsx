@@ -28,7 +28,7 @@ const ReviewTranscript = ({
     size,
     className,
 }: {
-    turns: CaptionLine[];
+    turns: Pick<CaptionLine, "role" | "message" | "running">[];
     title?: string;
     size?: "default" | "sm";
     className?: string;

@@ -55,13 +55,15 @@ const ReviewSummary = ({
                         <Spinner aria-hidden="true" />
                         {state === "ready"
                             ? "This review hasn't started yet."
-                            : "Waiting for the call to finish and the summary to be saved…"}
+                            : state === "completed"
+                              ? "Writing the summary…"
+                              : "Waiting for the call to finish…"}
                     </p>
                 ) : (
                     <p className="text-muted-foreground">
                         {state === "interrupted"
-                            ? "The call ended before the reviewer could summarise it. The transcript and the code it showed are still here."
-                            : "There's no summary for this review. The transcript and the code it showed are still here."}
+                            ? "The call ended early, so there's no summary. The transcript and the code it showed are still here."
+                            : "There's no summary for this review: the call was too short, or it couldn't be written. The transcript and the code it showed are still here."}
                     </p>
                 )}
             </CardContent>

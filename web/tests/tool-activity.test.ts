@@ -46,7 +46,5 @@ test("says what each lookup did once it's done", () => {
     expect(
         toolActivity("show_code", '{"path":"a.ts","start_line":4}', true),
     ).toBe("Showed a.ts, line 4");
-    expect(toolActivity("submit_review_summary", "{}", true)).toBe(
-        "Wrote the summary",
-    );
+    expect(toolActivity("end_review", "{}", true)).toBe("Ended the review");
 });

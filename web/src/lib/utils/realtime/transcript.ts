@@ -51,43 +51,58 @@ const withStreamed = (
         })),
 ];
 
-// The call's turns in order, as the review saves them. `firstHeard` gives
-// each item's time in the call, in seconds, from when the room first saw it.
-const transcriptTurns = (
+// The call's lines in order: what was said, and the reviewer's tool calls
+// between, where they happened. `firstHeard` gives each item's time in the
+// call, in seconds, from when the room first saw it. A tool call runs until
+// its result is sent; it is labelled as running only when `live`.
+const callLines = (
     history: RealtimeItem[],
     firstHeard: ReadonlyMap<string, number>,
-    streamed: ReadonlyMap<string, string> = new Map(),
-): TranscriptTurn[] =>
-    withStreamed(history, streamed).flatMap((item) => {
+    streamed: ReadonlyMap<string, string>,
+    live: boolean,
+): CaptionLine[] =>
+    withStreamed(history, streamed).flatMap((item): CaptionLine[] => {
+        const time_in_call_seconds = firstHeard.get(item.itemId) ?? 0;
+        if (item.type === "function_call") {
+            const running = live && item.status === "in_progress";
+            const message = toolActivity(item.name, item.arguments, !running);
+            return message
+                ? [{ role: "tool", message, time_in_call_seconds, running }]
+                : [];
+        }
         const message = spokenText(item, streamed);
         return item.type === "message" && item.role !== "system" && message
             ? [
                   {
                       role: item.role === "user" ? "user" : "agent",
                       message,
-                      time_in_call_seconds: firstHeard.get(item.itemId) ?? 0,
-                  } satisfies TranscriptTurn,
+                      time_in_call_seconds,
+                  },
               ]
             : [];
     });
 
-// The room's live captions: the spoken turns with the reviewer's lookups in
-// between, where they happened, each running until its result is sent.
+// The call's turns as the review saves them, each tool call in its finished
+// wording ("Read src/app.ts").
+const transcriptTurns = (
+    history: RealtimeItem[],
+    firstHeard: ReadonlyMap<string, number>,
+    streamed: ReadonlyMap<string, string> = new Map(),
+): TranscriptTurn[] =>
+    callLines(history, firstHeard, streamed, false).map(
+        ({ role, message, time_in_call_seconds }) => ({
+            role,
+            message,
+            time_in_call_seconds,
+        }),
+    );
+
+// The room's live captions: the same lines, with running tool calls marked.
 const captionLines = (
     history: RealtimeItem[],
+    firstHeard: ReadonlyMap<string, number>,
     streamed: ReadonlyMap<string, string>,
-): CaptionLine[] =>
-    withStreamed(history, streamed).flatMap((item): CaptionLine[] => {
-        if (item.type === "function_call") {
-            const running = item.status === "in_progress";
-            const message = toolActivity(item.name, item.arguments, !running);
-            return message ? [{ role: "tool", message, running }] : [];
-        }
-        const message = spokenText(item, streamed);
-        return item.type === "message" && item.role !== "system" && message
-            ? [{ role: item.role === "user" ? "user" : "agent", message }]
-            : [];
-    });
+) => callLines(history, firstHeard, streamed, true);
 
 // The transcript within the API's limits: each turn cut to its maximum, then
 // the most recent turns that fit the turn and character budgets.

@@ -22,7 +22,7 @@ import {
     initialCallState,
     endOnLeave,
     followSession,
-    requestSummary,
+    letReplyFinish,
     sendNote,
 } from "@/lib/utils/realtime/review-call";
 import { createReviewSession } from "@/lib/utils/realtime/review-session";
@@ -54,8 +54,9 @@ const useReviewCall = ({
         setState((current) => ({ ...current, ...patch }));
     }, []);
 
-    // Ends the call once: the summary when it was live, then the connection,
-    // the audio, `end` and the results page.
+    // Ends the call once: the reviewer's sentence when it was live and
+    // completed, then the connection, the audio, `end` (the API writes the
+    // summary) and the results page.
     const finish = useCallback(
         async (outcome: ReviewEnd["outcome"]) => {
             const live = call.current;
@@ -63,15 +64,14 @@ const useReviewCall = ({
             live.ending = true;
             update({ phase: "ending" });
             await live.audio?.setMuted(true);
-            if (outcome === "completed" && live.session && live.connectedAt)
-                await requestSummary(live.session, live);
+            if (outcome === "completed" && live.connectedAt)
+                await letReplyFinish(live);
             live.session?.close();
             await live.audio?.close();
 
             const ended = await client.end({
                 outcome,
                 transcript: boundTranscript(live.transcript),
-                summary: live.summary ?? null,
             });
             if (ended.success || ended.error.code === "review_ended") {
                 toast.success("Review ended", {
@@ -121,7 +121,6 @@ const useReviewCall = ({
             await client.end({
                 outcome: "interrupted",
                 transcript: [],
-                summary: null,
             });
             return update({
                 phase: "failed",
@@ -141,10 +140,6 @@ const useReviewCall = ({
                 // After the tool's answer has gone back.
                 onEndRequested: () =>
                     void wait(500).then(() => finish("completed")),
-                onSummary: (summary) => {
-                    live.summary = summary;
-                    live.summaryArrived?.();
-                },
             }),
         );
         live.session = session;

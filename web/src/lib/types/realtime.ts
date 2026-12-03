@@ -7,7 +7,6 @@ import {
     type ReviewMode,
     type ReviewReads,
     type Side,
-    type Summary,
     type TranscriptTurn,
 } from "@/lib/types/reviews";
 import type { LineRange, ViewerDocument } from "@/lib/types/viewer";
@@ -53,7 +52,6 @@ const reviewToolNameSchema = z.enum([
     "list_changes",
     "read_diff",
     "end_review",
-    "submit_review_summary",
 ]);
 
 const codeToolNameSchema = reviewToolNameSchema.extract([
@@ -108,7 +106,7 @@ const retryableStartErrorSchema = z.enum([
 
 // Where a call is: ready to start (again, after a retryable failure),
 // starting (microphone and `start`), connecting to the provider, live,
-// ending (summary and `end`), or failed for good.
+// ending (closing and `end`), or failed for good.
 const callPhaseSchema = z.enum([
     "ready",
     "starting",
@@ -117,6 +115,12 @@ const callPhaseSchema = z.enum([
     "ending",
     "failed",
 ]);
+
+// What the room does when the reviewer hasn't replied a few seconds after a
+// tool's result: nothing (it has, or shouldn't yet), ask for the reply, or
+// cancel a reply the provider never reported done, which releases the reply
+// request the SDK holds until then.
+const replyNudgeSchema = z.enum(["none", "request", "release"]);
 
 // The room's layouts: automatic (following the reviewer), the participants
 // beside the code, the code with the participants small, or the call alone.
@@ -129,6 +133,7 @@ type RealtimeSessionSettings = z.infer<typeof realtimeSessionSchema>;
 type ReviewToolName = z.infer<typeof reviewToolNameSchema>;
 type CallPhase = z.infer<typeof callPhaseSchema>;
 type RoomLayout = z.infer<typeof roomLayoutSchema>;
+type ReplyNudge = z.infer<typeof replyNudgeSchema>;
 
 // The call's microphone and speaker (lib/utils/realtime/call-audio.ts).
 type CallAudio = Awaited<ReturnType<typeof openCallAudio>>;
@@ -143,14 +148,11 @@ type ToolDependencies = {
     client: Pick<ReviewClient, "reference">;
     open: (document: ViewerDocument, range?: LineRange, side?: Side) => void;
     onEndRequested: () => void;
-    onSummary: (summary: Summary) => void;
 };
 
 // One line of the room's captions: something said, or one of the reviewer's
-// lookups ("Reading src/app.ts…", then "Read src/app.ts").
-type CaptionLine =
-    | Pick<TranscriptTurn, "role" | "message">
-    | { role: "tool"; message: string; running: boolean };
+// tool calls ("Reading src/app.ts…" while `running`, then "Read src/app.ts").
+type CaptionLine = TranscriptTurn & { running?: boolean };
 
 // What the room shows about the call.
 type CallState = {
@@ -177,7 +179,6 @@ type LiveCall = {
     transcript: TranscriptTurn[];
     // The reviewer's words so far in each reply, by item ID, as they arrive.
     streamed: Map<string, string>;
-    summary?: Summary;
     summaryArrived?: () => void;
     responding: boolean;
     ending: boolean;
@@ -187,6 +188,10 @@ type LiveCall = {
     lookups: Map<string, { name: string; startedAt: number }>;
     // performance.now() of the last reply the provider started.
     lastReplyAt: number;
+    // The provider is still sending the reviewer's audio for a reply.
+    reviewerAudio: boolean;
+    // The provider hears the user speaking.
+    userSpeaking: boolean;
     replyCheck?: ReturnType<typeof setTimeout>;
 };
 
@@ -197,6 +202,7 @@ export {
     readDiffArgsSchema,
     readFileArgsSchema,
     realtimeFunctionSchema,
+    replyNudgeSchema,
     realtimeSessionSchema,
     retryableStartErrorSchema,
     reviewToolNameSchema,
@@ -211,6 +217,7 @@ export {
     type LiveCall,
     type RealtimeFunction,
     type RealtimeSessionSettings,
+    type ReplyNudge,
     type ReviewToolName,
     type RoomLayout,
     type ToolDependencies,
