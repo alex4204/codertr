@@ -17,7 +17,7 @@ from app.config import Settings
 from app.database import Database
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
-from app.integrations.text_model.text_model import TextModel
+from app.integrations.llm.llm import LLM
 from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
@@ -368,7 +368,7 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
     results = client.get(f"/reviews/{rid}/results").json()["data"]
     assert results["state"] == "completed"
-    # The browser's summary is ignored, and no text model is configured here.
+    # The browser's summary is ignored, and no LLM is configured here.
     assert results["summary"] is None and results["summary_status"] == "unavailable"
     assert results["final"]
     assert [turn["role"] for turn in results["transcript"]] == ["user", "tool"]
@@ -682,7 +682,7 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                         settings=settings,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
                     ),
-                    text_model=TextModel(settings=settings),
+                    llm=LLM(settings=settings),
                     settings=settings,
                 )
 

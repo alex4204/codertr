@@ -10,8 +10,8 @@ from app.config import Settings
 pydantic_ai.BANNER_ENABLED = False
 
 
-class TextModel:
-    """A text model for writing tasks, through Pydantic AI so the provider is a setting.
+class LLM:
+    """A large language model for writing tasks, through Pydantic AI so the provider is a setting.
 
     `SUMMARY_MODEL` names it as `provider:model`, such as `anthropic:claude-haiku-5-5`. Without
     that provider's key, such as `ANTHROPIC_API_KEY`, the model is not ready."""
@@ -36,7 +36,7 @@ class TextModel:
     async def write[T](self, output_type: type[T], *, instructions: str, prompt: str) -> T:
         """Ask the model for one structured answer, validated against `output_type`."""
         if self._model is None:
-            raise RuntimeError("No text model is configured")
+            raise RuntimeError("No LLM is configured")
         agent = Agent(self._model, output_type=NativeOutput(output_type), instructions=instructions)
         result = await agent.run(prompt)
         return result.output

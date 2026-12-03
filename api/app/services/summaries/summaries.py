@@ -2,7 +2,7 @@ import asyncio
 import logging
 from uuid import UUID
 
-from app.integrations.text_model.text_model import TextModel
+from app.integrations.llm.llm import LLM
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import Summary
 from app.services.summaries.summary_prompt import SUMMARY_INSTRUCTIONS, summary_prompt
@@ -27,11 +27,11 @@ class SummaryService:
         *,
         transaction: TransactionFactory,
         review_service: ReviewService,
-        text_model: TextModel,
+        llm: LLM,
     ) -> None:
         self._transaction = transaction
         self._review_service = review_service
-        self._text_model = text_model
+        self._llm = llm
         # Reviews whose summary this process is writing, so a repeat request never doubles one.
         self._writing: set[UUID] = set()
 
@@ -77,7 +77,7 @@ class SummaryService:
         for attempt in range(1, SUMMARY_ATTEMPTS + 1):
             try:
                 async with asyncio.timeout(SUMMARY_SECONDS):
-                    return await self._text_model.write(
+                    return await self._llm.write(
                         Summary, instructions=SUMMARY_INSTRUCTIONS, prompt=prompt
                     )
             except Exception as exc:

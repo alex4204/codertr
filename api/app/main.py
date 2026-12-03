@@ -15,7 +15,7 @@ from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import GitHub
 from app.integrations.github.github_oauth import GitHubOAuth
-from app.integrations.text_model.text_model import TextModel
+from app.integrations.llm.llm import LLM
 from app.middleware.middleware import register_middleware
 from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
@@ -104,7 +104,7 @@ def _create_healthy_app(
     review_service = ReviewService(transaction=transaction, github=github)
     code_service = CodeService(review_service=review_service, github=github)
     user_settings_service = UserSettingsService(transaction=transaction, settings=config)
-    text_model = TextModel(settings=config, model=summary_model)
+    llm = LLM(settings=config, model=summary_model)
     services: AppServices = {
         "auth_service": AuthService(
             transaction=transaction,
@@ -118,14 +118,14 @@ def _create_healthy_app(
             code_service=code_service,
             user_settings=user_settings_service,
             elevenlabs=ElevenLabs(settings=config, client=elevenlabs),
-            text_model=text_model,
+            llm=llm,
             settings=config,
         ),
         "code_service": code_service,
         "repository_service": RepositoryService(github=github, settings=config),
         "user_settings_service": user_settings_service,
         "summary_service": SummaryService(
-            transaction=transaction, review_service=review_service, text_model=text_model
+            transaction=transaction, review_service=review_service, llm=llm
         ),
     }
 

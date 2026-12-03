@@ -13,7 +13,7 @@ from app.integrations.elevenlabs.elevenlabs import (
     RealtimeCredential,
     request_failed,
 )
-from app.integrations.text_model.text_model import TextModel
+from app.integrations.llm.llm import LLM
 from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 from app.services.code.code import CodeService
 from app.services.code.code_models import RepositoryOverview
@@ -66,7 +66,7 @@ class VoiceService:
         code_service: CodeService,
         user_settings: UserSettingsService,
         elevenlabs: ElevenLabs,
-        text_model: TextModel,
+        llm: LLM,
         settings: Settings,
     ) -> None:
         self._transaction = transaction
@@ -74,7 +74,7 @@ class VoiceService:
         self._code_service = code_service
         self._user_settings = user_settings
         self._elevenlabs = elevenlabs
-        self._text_model = text_model
+        self._llm = llm
         self.settings = settings
 
     @property
@@ -139,7 +139,7 @@ class VoiceService:
             call.ended_at = _now()
             await self._charge_actual_time(tx, call)
             call.transcript = [turn.model_dump(mode="json") for turn in result.transcript]
-            summarise = self._text_model.ready and deserves_summary(result)
+            summarise = self._llm.ready and deserves_summary(result)
             call.summary_status = "pending" if summarise else "unavailable"
         return await self._review_service.get_review(review_id, owner)
 
