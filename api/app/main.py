@@ -57,20 +57,20 @@ def _create_unhealthy_app() -> FastAPI:
     return app
 
 
-async def _clean_up_periodically(services: AppServices, database: Database) -> None:
+async def _clean_up_periodically(auth_service: AuthService) -> None:
     """Delete expired sign-in data every 30 seconds."""
-    while database.engine is not None:
+    while True:
         await asyncio.sleep(30)
         try:
-            await services["auth_service"].clean_up_expired()
+            await auth_service.clean_up_expired()
         except StorageUnavailable:
             logger.warning("Cleanup skipped: storage unavailable")
 
 
-async def _resume_summaries(services: AppServices) -> None:
+async def _resume_summaries(summary_service: SummaryService) -> None:
     """Write the summaries a previous run left pending."""
     try:
-        await services["summary_service"].resume_pending()
+        await summary_service.resume_pending()
     except StorageUnavailable:
         logger.warning("Summary resume skipped: storage unavailable")
 
@@ -89,12 +89,14 @@ def _create_healthy_app(config: Settings) -> FastAPI:
     code_service = CodeService(review_service=review_service, github=github)
     user_service = UserService(transaction=transaction, settings=config)
     llm = LLM(settings=config)
+    auth_service = AuthService(
+        transaction=transaction, settings=config, oauth=GitHubOAuth(client=client, settings=config)
+    )
+    summary_service = SummaryService(
+        transaction=transaction, review_service=review_service, llm=llm
+    )
     services: AppServices = {
-        "auth_service": AuthService(
-            transaction=transaction,
-            settings=config,
-            oauth=GitHubOAuth(client=client, settings=config),
-        ),
+        "auth_service": auth_service,
         "review_service": review_service,
         "voice_service": VoiceService(
             transaction=transaction,
@@ -107,18 +109,21 @@ def _create_healthy_app(config: Settings) -> FastAPI:
         ),
         "code_service": code_service,
         "user_service": user_service,
-        "summary_service": SummaryService(
-            transaction=transaction, review_service=review_service, llm=llm
-        ),
+        "summary_service": summary_service,
     }
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[AppServices, None]:
         async with client:
-            tasks = [
-                asyncio.create_task(_clean_up_periodically(services, database)),
-                asyncio.create_task(_resume_summaries(services)),
-            ]
+            # Both tasks only touch the database, so without one there is nothing to run.
+            tasks = (
+                [
+                    asyncio.create_task(_clean_up_periodically(auth_service)),
+                    asyncio.create_task(_resume_summaries(summary_service)),
+                ]
+                if database.engine is not None
+                else []
+            )
             try:
                 yield services
             finally:
