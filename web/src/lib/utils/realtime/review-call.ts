@@ -5,12 +5,13 @@ import {
     type CallAudio,
     type CallState,
     type LiveCall,
+    transcriptDeltaSchema,
 } from "@/lib/types/realtime";
 import type { ReviewStart, TranscriptTurn } from "@/lib/types/reviews";
 import { summaryRequest } from "@/lib/utils/realtime/call-messages";
-import { toolActivity } from "@/lib/utils/realtime/tool-activity";
 import {
     boundTranscript,
+    captionLines,
     transcriptTurns,
 } from "@/lib/utils/realtime/transcript";
 import { wait } from "@/lib/utils/wait";
@@ -41,7 +42,7 @@ const keepaliveLimit = 60_000;
 const initialCallState: CallState = {
     phase: "ready",
     muted: false,
-    transcript: [],
+    captions: [],
     codeActive: false,
     reviewerSpeaking: false,
 };
@@ -49,6 +50,7 @@ const initialCallState: CallState = {
 const createLiveCall = (): LiveCall => ({
     firstHeard: new Map(),
     transcript: [],
+    streamed: new Map(),
     responding: false,
     ending: false,
     lookups: new Map(),
@@ -70,8 +72,8 @@ const sendNote = (session: RealtimeSession, text: string, reply = false) => {
 };
 
 // Keeps the room's call state in step with the session: the reviewer's audio
-// and interruptions, the transcript, whether it is replying or working with
-// code, and a dropped connection.
+// and interruptions, the transcript and captions, whether it is replying or
+// working with code, and a dropped connection.
 const followSession = (
     session: RealtimeSession,
     live: LiveCall,
@@ -86,31 +88,45 @@ const followSession = (
         audio.interrupt();
         update({ reviewerSpeaking: false });
     });
-    session.on("history_updated", (history) => {
+    // The transcript and captions from the session's history and the
+    // reviewer's words so far; each item's time is when the room first saw it.
+    const refresh = () => {
+        const { history } = session;
         const seconds = live.connectedAt
             ? Math.round((performance.now() - live.connectedAt) / 1000)
             : 0;
-        history.forEach(({ itemId }) => {
+        [
+            ...history.map(({ itemId }) => itemId),
+            ...live.streamed.keys(),
+        ].forEach((itemId) => {
             if (!live.firstHeard.has(itemId))
                 live.firstHeard.set(itemId, seconds);
         });
-        live.transcript = transcriptTurns(history, live.firstHeard);
-        update({ transcript: live.transcript });
-    });
-    session.on("transport_event", ({ type }) => {
+        live.transcript = transcriptTurns(
+            history,
+            live.firstHeard,
+            live.streamed,
+        );
+        update({ captions: captionLines(history, live.streamed) });
+    };
+    session.on("history_updated", refresh);
+    session.on("transport_event", (event) => {
+        const { type } = event;
+        const delta = transcriptDeltaSchema.safeParse(event);
+        if (delta.success) {
+            const { item_id: itemId } = delta.data;
+            live.streamed.set(
+                itemId,
+                (live.streamed.get(itemId) ?? "") + delta.data.delta,
+            );
+            refresh();
+        }
         if (type === "response.created") {
             live.responding = true;
             live.lastReplyAt = performance.now();
         }
         if (type === "response.done") live.responding = false;
     });
-    // The latest lookup still running, for the room's status line.
-    const showLookups = () =>
-        update({
-            activity: [...live.lookups.values()]
-                .filter(({ activity }) => activity)
-                .at(-1)?.activity,
-        });
     session.on(
         "agent_tool_start",
         (_context, _agent, { name }, { toolCall }) => {
@@ -119,9 +135,7 @@ const followSession = (
             live.lookups.set(toolCall.callId, {
                 name,
                 startedAt: performance.now(),
-                activity: toolActivity(name, toolCall.arguments),
             });
-            showLookups();
             if (!codeToolNameSchema.safeParse(name).success) return;
             update({ codeActive: true });
             clearTimeout(live.codeTimer);
@@ -141,7 +155,6 @@ const followSession = (
             if (toolCall.type !== "function_call") return;
             const lookup = live.lookups.get(toolCall.callId);
             live.lookups.delete(toolCall.callId);
-            showLookups();
             if (!isDevelopment) return;
             const endedAt = performance.now();
             console.info(

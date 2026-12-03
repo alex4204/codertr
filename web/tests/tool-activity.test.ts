@@ -27,3 +27,16 @@ test("says nothing for showing code, other tools or unreadable arguments", () =>
     expect(toolActivity("mystery", "{}")).toBeUndefined();
     expect(toolActivity("read_file", "not json")).toBe("Reading a file…");
 });
+
+test("says what each lookup did once it's done", () => {
+    expect(toolActivity("read_file", '{"path":"a.ts"}', true)).toBe(
+        "Read a.ts",
+    );
+    expect(toolActivity("search_code", '{"query":"x"}', true)).toBe(
+        "Searched for “x”",
+    );
+    expect(toolActivity("list_files", "{}", true)).toBe(
+        "Looked through the repository",
+    );
+    expect(toolActivity("show_code", '{"path":"a.ts"}', true)).toBeUndefined();
+});

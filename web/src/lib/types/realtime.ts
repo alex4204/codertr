@@ -85,6 +85,17 @@ const showCodeArgsSchema = z.object({
 
 const readDiffArgsSchema = z.object({ path: z.string().min(1) });
 
+// A piece of the reviewer's transcript as it speaks, under the current and
+// the older (beta) event names.
+const transcriptDeltaSchema = z.object({
+    type: z.enum([
+        "response.output_audio_transcript.delta",
+        "response.audio_transcript.delta",
+    ]),
+    item_id: z.string(),
+    delta: z.string(),
+});
+
 // `start` failures the user can try again after (never automatically). A
 // used-up daily voice budget leaves the review ready for tomorrow.
 const retryableStartErrorSchema = z.enum([
@@ -135,6 +146,12 @@ type ToolDependencies = {
     onSummary: (summary: Summary) => void;
 };
 
+// One line of the room's captions: something said, or one of the reviewer's
+// lookups ("Reading src/app.ts…", then "Read src/app.ts").
+type CaptionLine =
+    | Pick<TranscriptTurn, "role" | "message">
+    | { role: "tool"; message: string; running: boolean };
+
 // What the room shows about the call.
 type CallState = {
     phase: CallPhase;
@@ -143,12 +160,10 @@ type CallState = {
     muted: boolean;
     // When the call must end (a Date.now() timestamp), once live.
     endsAt?: number;
-    transcript: TranscriptTurn[];
+    captions: CaptionLine[];
     // The reviewer recently showed, read or listed code.
     codeActive: boolean;
     reviewerSpeaking: boolean;
-    // What the reviewer is looking up right now ("Reading src/app.ts…").
-    activity?: string;
 };
 
 // The parts of one call that live outside React's render.
@@ -160,6 +175,8 @@ type LiveCall = {
     // Each conversation item's time in the call, in seconds.
     firstHeard: Map<string, number>;
     transcript: TranscriptTurn[];
+    // The reviewer's words so far in each reply, by item ID, as they arrive.
+    streamed: Map<string, string>;
     summary?: Summary;
     summaryArrived?: () => void;
     responding: boolean;
@@ -167,10 +184,7 @@ type LiveCall = {
     sentSelection?: string;
     codeTimer?: ReturnType<typeof setTimeout>;
     // Tool calls in flight, by call ID, in the order they started.
-    lookups: Map<
-        string,
-        { name: string; startedAt: number; activity?: string }
-    >;
+    lookups: Map<string, { name: string; startedAt: number }>;
     // performance.now() of the last reply the provider started.
     lastReplyAt: number;
     replyCheck?: ReturnType<typeof setTimeout>;
@@ -189,9 +203,11 @@ export {
     roomLayoutSchema,
     searchCodeArgsSchema,
     showCodeArgsSchema,
+    transcriptDeltaSchema,
     type CallAudio,
     type CallPhase,
     type CallState,
+    type CaptionLine,
     type LiveCall,
     type RealtimeFunction,
     type RealtimeSessionSettings,

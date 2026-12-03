@@ -16,6 +16,7 @@ import {
 } from "@/lib/utils/realtime/tool-text";
 import {
     boundTranscript,
+    captionLines,
     transcriptTurns,
 } from "@/lib/utils/realtime/transcript";
 
@@ -334,6 +335,63 @@ describe("transcript", () => {
         expect(turns).toEqual([
             { role: "agent", message: "Hello.", time_in_call_seconds: 0 },
             { role: "user", message: "Hi.", time_in_call_seconds: 4 },
+        ]);
+    });
+
+    test("keeps a reply cut off before the provider finished it", () => {
+        const unfinished = {
+            itemId: "2",
+            type: "message",
+            role: "assistant",
+            status: "in_progress",
+            content: [],
+        } as RealtimeItem;
+        const streamed = new Map([
+            ["2", "That covers the"],
+            ["3", "And one more"],
+        ]);
+        expect(
+            transcriptTurns(
+                [message("1", "user", "Thanks."), unfinished],
+                new Map([["3", 9]]),
+                streamed,
+            ),
+        ).toEqual([
+            { role: "user", message: "Thanks.", time_in_call_seconds: 0 },
+            {
+                role: "agent",
+                message: "That covers the",
+                time_in_call_seconds: 0,
+            },
+            { role: "agent", message: "And one more", time_in_call_seconds: 9 },
+        ]);
+    });
+
+    test("captions the reviewer's lookups where they happened", () => {
+        const lookup = (itemId: string, status: "in_progress" | "completed") =>
+            ({
+                itemId,
+                type: "function_call",
+                status,
+                name: "read_file",
+                arguments: '{"path":"src/a.ts"}',
+                output: null,
+            }) as RealtimeItem;
+        expect(
+            captionLines(
+                [
+                    message("1", "assistant", "Let me look."),
+                    lookup("2", "completed"),
+                    message("3", "assistant", "Found it."),
+                    lookup("4", "in_progress"),
+                ],
+                new Map(),
+            ),
+        ).toEqual([
+            { role: "agent", message: "Let me look." },
+            { role: "tool", message: "Read src/a.ts", running: false },
+            { role: "agent", message: "Found it." },
+            { role: "tool", message: "Reading src/a.ts…", running: true },
         ]);
     });
 

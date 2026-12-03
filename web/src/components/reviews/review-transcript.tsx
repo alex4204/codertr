@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckIcon } from "@heroicons/react/24/outline";
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 
@@ -13,36 +14,37 @@ import { Message } from "@/components/ui/message/message";
 import { MessageContent } from "@/components/ui/message/message-content";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
-import type { TranscriptTurn } from "@/lib/types/reviews";
+import type { CaptionLine } from "@/lib/types/realtime";
 
 // The conversation as chat bubbles, read-only. It opens at the start and
-// scrolls itself to the latest turn only as new ones arrive (during a call),
-// moving only its own scroll area, never the page. The room shows it as the
-// call's live captions, titled and sized to sit beside the call tiles, with
-// `status` (what the reviewer is looking up) as a small working indicator on
-// the reviewer's side after the last turn, where its reply will appear. It
-// takes no space when empty, and the captions scroll to it when it appears.
+// scrolls itself to the latest line only as lines arrive or grow (during a
+// call), moving only its own scroll area, never the page. The room shows it
+// as the call's live captions, titled and sized to sit beside the call
+// tiles, with the reviewer's lookups as small pills on its side: a spinner
+// while one runs, a tick once it's done.
 const ReviewTranscript = ({
     turns,
     title = "Transcript",
     size,
-    status,
     className,
 }: {
-    turns: Pick<TranscriptTurn, "role" | "message">[];
+    turns: CaptionLine[];
     title?: string;
     size?: "default" | "sm";
-    status?: string;
     className?: string;
 }) => {
     const area = useRef<HTMLDivElement>(null);
-    const shownTurns = useRef(turns.length);
+    const latest = turns.at(-1)?.message;
+    const shown = useRef({ count: turns.length, latest });
 
     useEffect(() => {
-        if ((turns.length > shownTurns.current || status) && area.current)
+        const changed =
+            turns.length !== shown.current.count ||
+            latest !== shown.current.latest;
+        if (changed && area.current)
             area.current.scrollTop = area.current.scrollHeight;
-        shownTurns.current = turns.length;
-    }, [turns.length, status]);
+        shown.current = { count: turns.length, latest };
+    }, [turns.length, latest]);
 
     return (
         <Card size={size} className={cn(className)}>
@@ -61,53 +63,67 @@ const ReviewTranscript = ({
                         <ul className="flex flex-col gap-3 pr-2">
                             {turns.map((turn, index) => (
                                 <li key={index}>
-                                    <Message
-                                        align={
-                                            turn.role === "user"
-                                                ? "end"
-                                                : "start"
-                                        }
-                                    >
-                                        <MessageContent>
-                                            <Bubble
-                                                variant={
-                                                    turn.role === "user"
-                                                        ? "default"
-                                                        : "muted"
-                                                }
-                                                align={
-                                                    turn.role === "user"
-                                                        ? "end"
-                                                        : "start"
-                                                }
-                                            >
-                                                <BubbleContent>
-                                                    <span className="sr-only">
-                                                        {turn.role === "user"
-                                                            ? "You: "
-                                                            : "Reviewer: "}
-                                                    </span>
-                                                    {turn.message}
-                                                </BubbleContent>
-                                            </Bubble>
-                                        </MessageContent>
-                                    </Message>
+                                    {turn.role === "tool" ? (
+                                        <span
+                                            role={
+                                                turn.running
+                                                    ? "status"
+                                                    : undefined
+                                            }
+                                            className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed px-3 py-1 text-xs text-muted-foreground"
+                                        >
+                                            {turn.running ? (
+                                                <Spinner
+                                                    aria-hidden="true"
+                                                    className="size-3 shrink-0"
+                                                />
+                                            ) : (
+                                                <CheckIcon
+                                                    aria-hidden="true"
+                                                    className="size-3 shrink-0"
+                                                />
+                                            )}
+                                            <span className="truncate">
+                                                {turn.message}
+                                            </span>
+                                        </span>
+                                    ) : (
+                                        <Message
+                                            align={
+                                                turn.role === "user"
+                                                    ? "end"
+                                                    : "start"
+                                            }
+                                        >
+                                            <MessageContent>
+                                                <Bubble
+                                                    variant={
+                                                        turn.role === "user"
+                                                            ? "default"
+                                                            : "muted"
+                                                    }
+                                                    align={
+                                                        turn.role === "user"
+                                                            ? "end"
+                                                            : "start"
+                                                    }
+                                                >
+                                                    <BubbleContent>
+                                                        <span className="sr-only">
+                                                            {turn.role ===
+                                                            "user"
+                                                                ? "You: "
+                                                                : "Reviewer: "}
+                                                        </span>
+                                                        {turn.message}
+                                                    </BubbleContent>
+                                                </Bubble>
+                                            </MessageContent>
+                                        </Message>
+                                    )}
                                 </li>
                             ))}
                         </ul>
-                    )}
-                    {status !== undefined && (
-                        <p role="status" className="pt-3 empty:hidden">
-                            {status && (
-                                <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-dashed px-3 py-1 text-xs text-muted-foreground">
-                                    <Spinner
-                                        aria-hidden="true"
-                                        className="size-3 shrink-0"
-                                    />
-                                    <span className="truncate">{status}</span>
-                                </span>
-                            )}
-                        </p>
                     )}
                 </ScrollArea>
             </CardContent>
