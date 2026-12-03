@@ -8,7 +8,7 @@ from uuid import UUID
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import SecretStr
 
-from app.config import Settings
+from app.config import AuthConfig
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.repositories.auth.auth_map import GitHubOAuthAttempt, Session
 from app.utils.errors import AppError
@@ -57,12 +57,17 @@ def _is_well_formed_token(value: str | None) -> TypeGuard[str]:
 
 class AuthService:
     def __init__(
-        self, *, transaction: TransactionFactory, settings: Settings, oauth: GitHubOAuth
+        self,
+        *,
+        transaction: TransactionFactory,
+        config: AuthConfig,
+        token_encryption_key: SecretStr | None,
+        oauth: GitHubOAuth,
     ) -> None:
         self._transaction = transaction
-        self.settings = settings
+        self._config = config
         self._oauth = oauth
-        key = settings.github_token_encryption_key
+        key = token_encryption_key
         self._cipher = Fernet(key.get_secret_value()) if key else None
 
     async def begin_sign_in(self, ip: str, previous_token: str | None) -> tuple[str, str]:
@@ -103,7 +108,7 @@ class AuthService:
         profile = await self._oauth.user(github_token.access_token)
         now = datetime.now(UTC)
         expires_at = min(
-            now + timedelta(seconds=self.settings.auth_session_seconds),
+            now + timedelta(seconds=self._config.session_seconds),
             requested_at + timedelta(seconds=github_token.expires_in),
         )
         if expires_at <= now:

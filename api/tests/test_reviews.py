@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
-from app.config import Settings
+from app.config import Config, ElevenLabsConfig, GitHubConfig, ReviewConfig
 from app.database import Database
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
@@ -236,14 +236,14 @@ def provider():
 
 
 @pytest.fixture
-def settings(review_database):
-    return Settings(
+def config(review_database):
+    return Config(
         _env_file=None,
         environment="test",
         database_url=SecretStr(review_database),
-        elevenlabs_api_key=SecretStr("eleven-key"),
-        concurrent_reviews=1,
-        github_app_slug="codertr-test",
+        elevenlabs=ElevenLabsConfig(api_key=SecretStr("eleven-key")),
+        review=ReviewConfig(concurrent_calls=1),
+        github=GitHubConfig(app_slug="codertr-test"),
     )
 
 
@@ -263,9 +263,9 @@ def stub_identity(monkeypatch):
 
 
 @pytest.fixture
-def client(stub_identity, provider, settings):
+def client(stub_identity, provider, config):
     with TestClient(
-        build_app(settings, transport=httpx.MockTransport(provider.handle)),
+        build_app(config, transport=httpx.MockTransport(provider.handle)),
         base_url="https://localhost",
     ) as browser:
         browser.cookies.set("__Host-session_id", "one")
@@ -656,19 +656,19 @@ def test_failed_issuance_does_not_retry_or_free_an_ambiguous_slot(client, provid
 
 
 def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
-    settings, provider, review_database
+    config, provider, review_database
 ):
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(provider.handle)) as client:
             from elevenlabs import AsyncElevenLabs
 
-            first_db, second_db = Database(settings), Database(settings)
+            first_db, second_db = Database(config.database_url), Database(config.database_url)
 
             def reviews(database):
                 return ReviewService(
                     transaction=transaction_factory(database),
                     github=GitHub(client),
-                    settings=settings,
+                    github_app_slug=config.github.app_slug,
                 )
 
             def voice(database):
@@ -678,14 +678,16 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                     review_service=review_service,
                     code_service=CodeService(review_service=review_service, github=GitHub(client)),
                     user_service=UserService(
-                        transaction=transaction_factory(database), settings=settings
+                        transaction=transaction_factory(database),
+                        default_voice=config.elevenlabs.realtime_voice,
                     ),
                     elevenlabs=ElevenLabs(
-                        settings=settings,
+                        config=config.elevenlabs,
+                        max_duration_seconds=config.review.max_duration_seconds,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
                     ),
-                    llm=LLM(settings=settings),
-                    settings=settings,
+                    llm=LLM(model=config.llm.model, api_key=None),
+                    config=config.review,
                 )
 
             service, other = reviews(first_db), reviews(second_db)
@@ -730,13 +732,13 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
 
 
 def test_daily_voice_budget_outlives_deleted_reviews(
-    stub_identity, provider, settings, review_database
+    stub_identity, provider, config, review_database
 ):
-    budget = settings.model_copy(
+    budget = config.model_copy(
         update={
-            "daily_voice_minutes": 2,
-            "review_max_duration_seconds": 60,
-            "concurrent_reviews": 5,
+            "review": ReviewConfig(
+                daily_voice_minutes=2, max_duration_seconds=60, concurrent_calls=5
+            )
         }
     )
     with TestClient(
@@ -763,7 +765,7 @@ def test_daily_voice_budget_outlives_deleted_reviews(
 BRIAN, ALICE = "nPczCjzI2devNBz1zQrb", "Xb7hH8MSUJpSbSDYk0k2"
 
 
-def test_user_picks_the_reviewer_voice_for_their_next_call(client, provider, settings):
+def test_user_picks_the_reviewer_voice_for_their_next_call(client, provider, config):
     voices = client.get("/voices").json()["data"]
     assert [voice["name"] for voice in voices["voices"]] == ["Brian", "Alice", "Charlie"]
     assert all(voice["preview_url"].endswith(".mp3") for voice in voices["voices"])
@@ -791,7 +793,7 @@ def test_user_picks_the_reviewer_voice_for_their_next_call(client, provider, set
     with pytest.raises(ValueError):
         UserService(
             transaction=lambda: None,  # type: ignore[arg-type, return-value]
-            settings=settings.model_copy(update={"elevenlabs_realtime_voice": "brian"}),
+            default_voice="brian",
         )
 
 
@@ -812,7 +814,7 @@ def test_reviewer_shows_code_before_describing_it(client):
     assert "Prefer the repository map" in tools["search_code"]
 
 
-def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, provider, settings):
+def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, provider, config):
     written = {
         "overview": "Walked through how the rate limiter refuses repeated requests.",
         "topics": ["Rate limiting"],
@@ -842,7 +844,7 @@ def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, p
 
     with TestClient(
         build_app(
-            settings,
+            config,
             transport=httpx.MockTransport(provider.handle),
             model=FunctionModel(write),
         ),
@@ -863,10 +865,10 @@ def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, p
     assert "Read src/limits.py" not in prompt
 
 
-def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
+def test_review_survives_app_restart(stub_identity, provider, config, review_database):
     def app():
         return TestClient(
-            build_app(settings, transport=httpx.MockTransport(provider.handle)),
+            build_app(config, transport=httpx.MockTransport(provider.handle)),
             base_url="https://localhost",
         )
 
@@ -955,9 +957,9 @@ def test_owner_deletes_a_finished_review_with_its_call_data(client, review_datab
 
 
 def test_review_requires_configured_database(stub_identity, provider):
-    settings = Settings(_env_file=None, environment="test")
+    config = Config(_env_file=None, environment="test")
     with TestClient(
-        build_app(settings, transport=httpx.MockTransport(provider.handle)),
+        build_app(config, transport=httpx.MockTransport(provider.handle)),
         base_url="https://localhost",
     ) as browser:
         browser.cookies.set("__Host-session_id", "one")

@@ -14,6 +14,7 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from app.config import AuthConfig
 from app.database import Database
 from app.integrations.github.github_oauth import GitHubOAuth
 from app.services.auth.auth import AuthService, token_hash
@@ -88,13 +89,13 @@ class Provider:
 
 
 @pytest.fixture
-def settings(postgres, oauth_settings):
+def config(postgres, oauth_config):
     with psycopg.connect(postgres) as connection:
         connection.execute(
             "TRUNCATE auth.sessions, auth.github_oauth_attempts, "
             "auth.rate_limits, auth.users CASCADE"
         )
-    return oauth_settings.model_copy(update={"database_url": SecretStr(postgres)})
+    return oauth_config.model_copy(update={"database_url": SecretStr(postgres)})
 
 
 @pytest.fixture
@@ -103,10 +104,10 @@ def provider():
 
 
 @pytest.fixture
-def browser(settings, provider):
+def browser(config, provider):
     def app():
         return TestClient(
-            build_app(settings, transport=httpx.MockTransport(provider.handle)),
+            build_app(config, transport=httpx.MockTransport(provider.handle)),
             base_url="https://localhost",
         )
 
@@ -131,9 +132,7 @@ def log_in(client, code="one"):
     return response.json()["data"]
 
 
-def test_cookie_and_pkce_contract_and_session_survives_restart(
-    browser, settings, provider, postgres
-):
+def test_cookie_and_pkce_contract_and_session_survives_restart(browser, config, provider, postgres):
     with browser() as first:
         start, query = begin(first)
         setting = start.headers["Set-Cookie"]
@@ -181,7 +180,7 @@ def test_cookie_and_pkce_contract_and_session_survives_restart(
         ).fetchone()
         assert stored[0] == token_hash(raw_session)
         assert b"ghu_one" not in stored[1]
-        cipher = Fernet(settings.github_token_encryption_key.get_secret_value())
+        cipher = Fernet(config.github.token_encryption_key.get_secret_value())
         assert cipher.decrypt(stored[1]) == b"ghu_one"
     with browser() as second:
         second.cookies.set(SESSION_COOKIE, raw_session)
@@ -208,8 +207,8 @@ def test_wrong_state_and_wrong_browser_never_call_github(browser, provider):
         assert len(provider.exchanges) == 1
 
 
-def test_plain_http_development_cookie_names(settings, provider):
-    local = settings.model_copy(update={"auth_cookie_secure": False})
+def test_plain_http_development_cookie_names(config, provider):
+    local = config.model_copy(update={"auth": AuthConfig(cookie_secure=False)})
     with TestClient(
         build_app(local, transport=httpx.MockTransport(provider.handle)),
         base_url="http://localhost",
@@ -247,16 +246,17 @@ def test_denial_and_bad_exchange_consume_attempt(browser, provider):
         assert "bad_verification_code" not in response.text
 
 
-def test_claims_oauth_attempt_once_across_database_connections(settings, provider):
+def test_claims_oauth_attempt_once_across_database_connections(config, provider):
     async def run():
-        databases = (Database(settings), Database(settings))
+        databases = (Database(config.database_url), Database(config.database_url))
         try:
             async with httpx.AsyncClient(transport=httpx.MockTransport(provider.handle)) as client:
                 services = [
                     AuthService(
                         transaction=transaction_factory(db),
-                        settings=settings,
-                        oauth=GitHubOAuth(client=client, settings=settings),
+                        config=config.auth,
+                        token_encryption_key=config.github.token_encryption_key,
+                        oauth=GitHubOAuth(client=client, config=config.github),
                     )
                     for db in databases
                 ]
@@ -305,7 +305,7 @@ def test_rename_rotates_browser_session_and_logout_all(browser, provider):
         assert other.get("/auth/session").status_code == 401
 
 
-def test_expiry_disabled_accounts_and_cleanup(browser, provider, settings, postgres):
+def test_expiry_disabled_accounts_and_cleanup(browser, provider, config, postgres):
     with browser() as client:
         _, query = begin(client)
         with psycopg.connect(postgres) as connection:
@@ -328,12 +328,15 @@ def test_expiry_disabled_accounts_and_cleanup(browser, provider, settings, postg
         assert client.get("/auth/session").status_code == 401
 
     async def cleanup():
-        database = Database(settings)
+        database = Database(config.database_url)
         try:
             async with httpx.AsyncClient() as client:
-                oauth = GitHubOAuth(client=client, settings=settings)
+                oauth = GitHubOAuth(client=client, config=config.github)
                 await AuthService(
-                    transaction=transaction_factory(database), settings=settings, oauth=oauth
+                    transaction=transaction_factory(database),
+                    config=config.auth,
+                    token_encryption_key=config.github.token_encryption_key,
+                    oauth=oauth,
                 ).clean_up_expired()
         finally:
             await database.close()
@@ -364,7 +367,7 @@ def test_starts_share_a_database_rate_limit(browser, postgres, monkeypatch):
 
 
 def test_rate_limit_keys_on_the_visitor_ip_reported_by_a_trusted_proxy(
-    settings, provider, monkeypatch
+    config, provider, monkeypatch
 ):
     monkeypatch.setattr("app.services.auth.auth.SIGN_IN_START_LIMIT", 1)
     monkeypatch.setattr("app.services.auth.auth.SIGN_IN_WINDOW_SECONDS", 3600)
@@ -373,7 +376,7 @@ def test_rate_limit_keys_on_the_visitor_ip_reported_by_a_trusted_proxy(
         return client.post(START, headers=HEADERS | {"X-Forwarded-For": ip}).status_code
 
     # TestClient connects from "testclient", so trusting it stands in for the Next.js server.
-    trusted = settings.model_copy(update={"trusted_proxy_ips": ["testclient"]})
+    trusted = config.model_copy(update={"trusted_proxy_ips": ["testclient"]})
     transport = httpx.MockTransport(provider.handle)
     with TestClient(
         build_app(trusted, transport=transport), base_url="https://localhost"
@@ -381,9 +384,7 @@ def test_rate_limit_keys_on_the_visitor_ip_reported_by_a_trusted_proxy(
         assert [start(client, "203.0.113.1"), start(client, "203.0.113.2")] == [200, 200]
         assert start(client, "203.0.113.1") == 429
     # An untrusted peer's header is ignored, so its forged addresses share its own bucket.
-    with TestClient(
-        build_app(settings, transport=transport), base_url="https://localhost"
-    ) as client:
+    with TestClient(build_app(config, transport=transport), base_url="https://localhost") as client:
         assert [start(client, "198.51.100.1"), start(client, "198.51.100.2")] == [200, 429]
 
 

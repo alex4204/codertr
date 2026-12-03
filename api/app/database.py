@@ -1,6 +1,7 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
+from pydantic import SecretStr
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
@@ -11,7 +12,6 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
-from app.config import Settings
 from app.utils.errors import AppError
 
 
@@ -26,9 +26,9 @@ class StorageUnavailable(AppError):
         super().__init__("storage_unavailable", "Storage is temporarily unavailable", 503)
 
 
-def _asyncpg_url(settings: Settings) -> URL | None:
+def _asyncpg_url(database_url: SecretStr | None) -> URL | None:
     """Return DATABASE_URL for the asyncpg driver, or None when it is not set."""
-    raw = settings.database_url.get_secret_value() if settings.database_url else ""
+    raw = database_url.get_secret_value() if database_url else ""
     if not raw:
         return None
     url = make_url(raw.replace("postgres://", "postgresql://", 1))
@@ -38,8 +38,8 @@ def _asyncpg_url(settings: Settings) -> URL | None:
 
 
 class Database:
-    def __init__(self, settings: Settings) -> None:
-        url = _asyncpg_url(settings)
+    def __init__(self, database_url: SecretStr | None) -> None:
+        url = _asyncpg_url(database_url)
         self.engine: AsyncEngine | None = None
         if url is not None:
             self.engine = create_async_engine(

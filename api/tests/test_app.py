@@ -1,14 +1,14 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
+from app.config import Config
 from tests.build_app import build_app
 
 
 @pytest.fixture
 def client() -> TestClient:
-    settings = Settings(environment="test", cors_origins=["http://localhost:3000"])
-    return TestClient(build_app(settings))
+    config = Config(environment="test", cors_origins=["http://localhost:3000"])
+    return TestClient(build_app(config))
 
 
 def test_health_returns_liveness(client: TestClient) -> None:
@@ -45,7 +45,7 @@ def test_unknown_origin_is_rejected(client: TestClient) -> None:
 
 
 def test_application_uses_explicit_settings() -> None:
-    app = build_app(Settings(app_name="Isolated test API", environment="test"))
+    app = build_app(Config(app_name="Isolated test API", environment="test"))
     assert app.title == "Isolated test API"
 
 

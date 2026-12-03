@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.dependencies import (
     CodeServiceDependency,
+    ConfigDependency,
     ReviewServiceDependency,
     SummaryServiceDependency,
     VoiceServiceDependency,
@@ -89,7 +90,10 @@ async def delete_review(
 
 @router.post("/{review_id}/start")
 async def start(
-    voice: VoiceServiceDependency, review_id: UUID, identity: CurrentIdentity
+    voice: VoiceServiceDependency,
+    config: ConfigDependency,
+    review_id: UUID,
+    identity: CurrentIdentity,
 ) -> SuccessResponse[StartResponse]:
     review, credential = await voice.start_call(
         review_id, identity.user_id, token=identity.github_token
@@ -100,11 +104,11 @@ async def start(
             realtime=RealtimeConnection(
                 client_secret=credential.value.get_secret_value(),
                 expires_at=credential.expires_at,
-                model=voice.settings.elevenlabs_realtime_model,
+                model=config.elevenlabs.realtime_model,
                 websocket_url=REALTIME_WEBSOCKET_URL,
                 session=credential.session,
             ),
-            max_duration_seconds=voice.settings.review_max_duration_seconds,
+            max_duration_seconds=config.review.max_duration_seconds,
         )
     )
 

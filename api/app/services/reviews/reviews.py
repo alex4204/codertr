@@ -4,7 +4,6 @@ from uuid import UUID, uuid4
 
 from pydantic import SecretStr
 
-from app.config import Settings
 from app.integrations.github.github import GitHub, parse_github_url
 from app.integrations.github.github_models import (
     BranchChoice,
@@ -73,16 +72,16 @@ class ReviewService:
     The voice and code services read reviews here."""
 
     def __init__(
-        self, *, transaction: TransactionFactory, github: GitHub, settings: Settings
+        self, *, transaction: TransactionFactory, github: GitHub, github_app_slug: str | None
     ) -> None:
         self._transaction = transaction
         self._github = github
-        self._settings = settings
+        self._github_app_slug = github_app_slug
 
     @property
     def install_url(self) -> str | None:
         """Where users install the GitHub App or change which repositories it can read."""
-        slug = self._settings.github_app_slug
+        slug = self._github_app_slug
         return f"https://github.com/apps/{slug}/installations/new" if slug else None
 
     async def list_repositories(self, *, token: SecretStr) -> tuple[list[RepositoryChoice], bool]:

@@ -8,7 +8,7 @@ from elevenlabs import AsyncElevenLabs
 from fastapi import FastAPI
 from pydantic import ValidationError
 
-from app.config import Settings, get_config
+from app.config import Config, get_config
 from app.database import Database, StorageUnavailable
 from app.dependencies import AppServices
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
@@ -37,7 +37,7 @@ def create_app() -> FastAPI:
     try:
         return _create_healthy_app(get_config())
     except ValidationError as exc:
-        # Settings validation can contain raw environment secrets in its input details.
+        # Config validation can contain raw environment secrets in its input details.
         logger.error(
             "Application configuration invalid fields=%s",
             [error["loc"] for error in exc.errors(include_input=False)],
@@ -75,22 +75,29 @@ async def _resume_summaries(summary_service: SummaryService) -> None:
         logger.warning("Summary resume skipped: storage unavailable")
 
 
-def _create_healthy_app(config: Settings) -> FastAPI:
+def _create_healthy_app(config: Config) -> FastAPI:
     """Build the full application after validating required configuration."""
     client = httpx.AsyncClient(timeout=10.0)
-    database = Database(config)
+    database = Database(config.database_url)
     transaction = transaction_factory(database)
     github = GitHub(client)
     elevenlabs = AsyncElevenLabs(
-        api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
+        api_key=key.get_secret_value() if (key := config.elevenlabs.api_key) else None,
         httpx_client=client,
     )
-    review_service = ReviewService(transaction=transaction, github=github, settings=config)
+    review_service = ReviewService(
+        transaction=transaction, github=github, github_app_slug=config.github.app_slug
+    )
     code_service = CodeService(review_service=review_service, github=github)
-    user_service = UserService(transaction=transaction, settings=config)
-    llm = LLM(settings=config)
+    user_service = UserService(
+        transaction=transaction, default_voice=config.elevenlabs.realtime_voice
+    )
+    llm = LLM(model=config.llm.model, api_key=config.llm_api_key)
     auth_service = AuthService(
-        transaction=transaction, settings=config, oauth=GitHubOAuth(client=client, settings=config)
+        transaction=transaction,
+        config=config.auth,
+        token_encryption_key=config.github.token_encryption_key,
+        oauth=GitHubOAuth(client=client, config=config.github),
     )
     summary_service = SummaryService(
         transaction=transaction, review_service=review_service, llm=llm
@@ -103,9 +110,13 @@ def _create_healthy_app(config: Settings) -> FastAPI:
             review_service=review_service,
             code_service=code_service,
             user_service=user_service,
-            elevenlabs=ElevenLabs(settings=config, client=elevenlabs),
+            elevenlabs=ElevenLabs(
+                config=config.elevenlabs,
+                max_duration_seconds=config.review.max_duration_seconds,
+                client=elevenlabs,
+            ),
             llm=llm,
-            settings=config,
+            config=config.review,
         ),
         "code_service": code_service,
         "user_service": user_service,
@@ -135,7 +146,7 @@ def _create_healthy_app(config: Settings) -> FastAPI:
 
     app = FastAPI(title=config.app_name, version="0.1.0", lifespan=lifespan)
     app.state.healthy = True
-    app.state.settings = config
+    app.state.config = config
     register_exception_handlers(app)
     register_middleware(app, config)
     app.include_router(create_api_router())

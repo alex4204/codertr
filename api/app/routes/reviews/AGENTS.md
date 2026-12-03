@@ -107,7 +107,7 @@ The browser ends a call by submitting `{outcome: "completed" | "interrupted", tr
 
 ### Summaries
 
-`SummaryService` writes them with an LLM through Pydantic AI, so the provider is configuration: `SUMMARY_MODEL` (`anthropic:claude-haiku-5-5` by default) and that provider's key, `ANTHROPIC_API_KEY`. Without the key, every summary is `unavailable`. Writing starts as a background task once `end` has responded. Summaries still pending when the API stops are written when it next starts.
+`SummaryService` writes them with an LLM through Pydantic AI, so the provider is configuration: `LLM_MODEL` (`anthropic:claude-haiku-5-5` by default) and that provider's key, `ANTHROPIC_API_KEY`. Without the key, every summary is `unavailable`. Writing starts as a background task once `end` has responded. Summaries still pending when the API stops are written when it next starts.
 
 ## References
 

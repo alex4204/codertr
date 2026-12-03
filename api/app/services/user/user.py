@@ -1,7 +1,6 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from app.config import Settings
 from app.services.user.user_models import UpdateSettings, UserSettings, Voice
 from app.utils.errors import AppError
 from app.utils.transaction import Transaction, TransactionFactory
@@ -36,11 +35,11 @@ VOICE_IDS = frozenset(voice.id for voice in VOICES)
 class UserService:
     """Each user's own settings, starting with the voice the reviewer speaks with."""
 
-    def __init__(self, *, transaction: TransactionFactory, settings: Settings) -> None:
-        if settings.elevenlabs_realtime_voice not in VOICE_IDS:
+    def __init__(self, *, transaction: TransactionFactory, default_voice: str) -> None:
+        if default_voice not in VOICE_IDS:
             raise ValueError("ELEVENLABS_REALTIME_VOICE must be the ID of an offered voice")
         self._transaction = transaction
-        self.default_voice = settings.elevenlabs_realtime_voice
+        self.default_voice = default_voice
 
     async def get_settings(self, owner: UUID) -> UserSettings:
         async with self._transaction() as tx:

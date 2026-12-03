@@ -2,7 +2,7 @@ from typing import Annotated, TypedDict, cast
 
 from fastapi import Depends, Request
 
-from app.config import Settings
+from app.config import Config
 from app.services.auth.auth import AuthService
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
@@ -20,8 +20,8 @@ class AppServices(TypedDict):
     summary_service: SummaryService
 
 
-def get_app_settings(request: Request) -> Settings:
-    return cast(Settings, request.app.state.settings)
+def get_app_config(request: Request) -> Config:
+    return cast(Config, request.app.state.config)
 
 
 def get_auth_service(request: Request) -> AuthService:
@@ -48,7 +48,7 @@ def get_summary_service(request: Request) -> SummaryService:
     return cast(SummaryService, request.state.summary_service)
 
 
-SettingsDependency = Annotated[Settings, Depends(get_app_settings)]
+ConfigDependency = Annotated[Config, Depends(get_app_config)]
 AuthServiceDependency = Annotated[AuthService, Depends(get_auth_service)]
 ReviewServiceDependency = Annotated[ReviewService, Depends(get_review_service)]
 VoiceServiceDependency = Annotated[VoiceService, Depends(get_voice_service)]

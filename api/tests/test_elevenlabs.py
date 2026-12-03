@@ -10,16 +10,16 @@ from elevenlabs.types.open_ai_session_config_input_tools_item import (
 )
 from pydantic import SecretStr
 
-from app.config import Settings
+from app.config import ElevenLabsConfig
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.utils.errors import AppError
 
 
 async def issue(handler, key="test-key"):
-    settings = Settings(_env_file=None, elevenlabs_api_key=SecretStr(key) if key else None)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         elevenlabs = ElevenLabs(
-            settings=settings,
+            config=ElevenLabsConfig(api_key=SecretStr(key) if key else None),
+            max_duration_seconds=600,
             client=AsyncElevenLabs(api_key=key or "unused", httpx_client=client),
         )
         return await elevenlabs.create_client_secret(

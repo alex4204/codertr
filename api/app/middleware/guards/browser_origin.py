@@ -1,15 +1,15 @@
 from fastapi import Request
 
-from app.dependencies import SettingsDependency
+from app.dependencies import ConfigDependency
 from app.utils.errors import AppError
 
 
-async def require_browser_origin(request: Request, settings: SettingsDependency) -> None:
+async def require_browser_origin(request: Request, config: ConfigDependency) -> None:
     """Require a mutation to come from the web app's origin with its JSON request headers."""
     if request.method in {"GET", "HEAD", "OPTIONS"}:
         return
     if (
-        request.headers.get("origin") not in settings.cors_origins
+        request.headers.get("origin") not in config.cors_origins
         or request.headers.get("sec-fetch-site") == "cross-site"
         # A custom header requires CORS preflight for browser cross-origin requests.
         or request.headers.get("x-requested-with") != "codertr-web"

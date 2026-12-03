@@ -21,7 +21,7 @@ from elevenlabs.types.open_ai_session_config_input_tools_item import (
 )
 from pydantic import BaseModel, Field, SecretStr
 
-from app.config import Settings
+from app.config import ElevenLabsConfig
 from app.utils.errors import AppError
 
 REALTIME_WEBSOCKET_URL = "wss://api.elevenlabs.io/v1/convai/realtime"
@@ -44,13 +44,16 @@ def request_failed() -> AppError:
 class ElevenLabs:
     """Issue browser credentials for standalone ElevenLabs Realtime sessions."""
 
-    def __init__(self, *, settings: Settings, client: AsyncElevenLabs) -> None:
-        self._settings = settings
+    def __init__(
+        self, *, config: ElevenLabsConfig, max_duration_seconds: int, client: AsyncElevenLabs
+    ) -> None:
+        self._config = config
+        self._max_duration_seconds = max_duration_seconds
         self._client = client
 
     @property
     def ready(self) -> bool:
-        return bool(self._settings.elevenlabs_api_key)
+        return bool(self._config.api_key)
 
     async def create_client_secret(
         self,
@@ -59,16 +62,15 @@ class ElevenLabs:
         *,
         voice: str,
     ) -> RealtimeCredential:
-        settings = self._settings
         if not self.ready:
             raise AppError("integration_unavailable", "ElevenLabs Realtime is not configured", 503)
         session = OpenAiSessionConfigInput(
             type="realtime",
-            model=settings.elevenlabs_realtime_model,
+            model=self._config.realtime_model,
             instructions=instructions,
             tools=list(tools),
             output_modalities=["audio"],
-            max_duration_seconds=settings.review_max_duration_seconds,
+            max_duration_seconds=self._max_duration_seconds,
             audio=OpenAiAudioConfigInput(
                 input=OpenAiAudioInputConfigInput(
                     format=OpenAiAudioInputFormat(type="audio/pcm", rate=24000),

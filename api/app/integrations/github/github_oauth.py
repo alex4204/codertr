@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
-from app.config import Settings
+from app.config import GitHubConfig
 from app.utils.errors import AppError
 
 AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
@@ -26,15 +26,14 @@ class GitHubUser(BaseModel):
 
 
 class GitHubOAuth:
-    def __init__(self, *, client: httpx.AsyncClient, settings: Settings) -> None:
+    def __init__(self, *, client: httpx.AsyncClient, config: GitHubConfig) -> None:
         self._client = client
-        self._settings = settings
+        self._config = config
 
     def _configuration(self) -> tuple[str, str, SecretStr]:
-        settings = self._settings
-        client_id = settings.github_oauth_client_id
-        callback = settings.github_oauth_callback_url
-        secret = settings.github_oauth_client_secret
+        client_id = self._config.oauth_client_id
+        callback = self._config.oauth_callback_url
+        secret = self._config.oauth_client_secret
         if not client_id or not callback or not secret:
             raise AppError("auth_unavailable", "GitHub sign-in is not configured", 503)
         return client_id, callback, secret

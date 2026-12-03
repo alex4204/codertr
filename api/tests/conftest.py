@@ -13,19 +13,21 @@ from psycopg import sql
 from pydantic import SecretStr
 from sqlalchemy.engine import make_url
 
-from app.config import Settings
+from app.config import Config, GitHubConfig
 from app.services.auth.auth import AuthService, Identity
 
 
 @pytest.fixture
-def oauth_settings():
-    return Settings(
+def oauth_config():
+    return Config(
         _env_file=None,
         environment="test",
-        github_oauth_client_id="test-client",
-        github_oauth_client_secret=SecretStr("test-client-secret"),
-        github_oauth_callback_url="http://localhost:3000/auth/github/callback",
-        github_token_encryption_key=SecretStr(Fernet.generate_key().decode()),
+        github=GitHubConfig(
+            oauth_client_id="test-client",
+            oauth_client_secret=SecretStr("test-client-secret"),
+            oauth_callback_url="http://localhost:3000/auth/github/callback",
+            token_encryption_key=SecretStr(Fernet.generate_key().decode()),
+        ),
     )
 
 
@@ -94,7 +96,7 @@ def postgres():
             assert connection.execute("SELECT id FROM public.unmanaged_sentinel").fetchone() == (1,)
             schemas = connection.execute(
                 "SELECT schema_name FROM information_schema.schemata "
-                "WHERE schema_name IN ('auth', 'reviews', 'voice', 'settings', 'migrations')"
+                "WHERE schema_name IN ('auth', 'reviews', 'voice', 'config', 'migrations')"
             ).fetchall()
             # Downgrading removes every app schema; only Alembic's version table remains.
             assert schemas == [("migrations",)]

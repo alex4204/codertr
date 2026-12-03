@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import SecretStr, TypeAdapter
 
-from app.config import Settings
+from app.config import ReviewConfig
 from app.integrations.elevenlabs.elevenlabs import (
     CLIENT_SECRET_TTL_SECONDS,
     ElevenLabs,
@@ -67,7 +67,7 @@ class VoiceService:
         user_service: UserService,
         elevenlabs: ElevenLabs,
         llm: LLM,
-        settings: Settings,
+        config: ReviewConfig,
     ) -> None:
         self._transaction = transaction
         self._review_service = review_service
@@ -75,7 +75,7 @@ class VoiceService:
         self._user_service = user_service
         self._elevenlabs = elevenlabs
         self._llm = llm
-        self.settings = settings
+        self._config = config
 
     @property
     def available(self) -> bool:
@@ -200,7 +200,7 @@ class VoiceService:
                 raise AppError(
                     "integration_unavailable", "ElevenLabs Realtime is not configured", 503
                 )
-            if await tx.voice.count_reserved_call_slots() >= self.settings.concurrent_reviews:
+            if await tx.voice.count_reserved_call_slots() >= self._config.concurrent_calls:
                 raise AppError(
                     "capacity_exceeded", "All review call slots are in use", 429, retry_after=60
                 )
@@ -221,7 +221,7 @@ class VoiceService:
                 UsageRecord(
                     review_id=review_id,
                     started_at=started_at,
-                    seconds=self.settings.review_max_duration_seconds,
+                    seconds=self._config.max_duration_seconds,
                 )
             )
             self._set_call_deadlines(call, connect_by)
@@ -234,10 +234,7 @@ class VoiceService:
         Runs under the call slot lock, so overlapping starts cannot both pass it."""
         today = now.replace(hour=0, minute=0, second=0, microsecond=0)
         used = await tx.voice.used_seconds_since(today)
-        if (
-            used + self.settings.review_max_duration_seconds
-            > self.settings.daily_voice_minutes * 60
-        ):
+        if used + self._config.max_duration_seconds > self._config.daily_voice_minutes * 60:
             tomorrow = today + timedelta(days=1)
             raise AppError(
                 "daily_budget_reached",
@@ -304,5 +301,5 @@ class VoiceService:
 
     def _set_call_deadlines(self, call: CallRecord, connect_by: datetime) -> None:
         """Hold the slot for the longest call after `connect_by`, then time to submit results."""
-        call.slot_until = connect_by + timedelta(seconds=self.settings.review_max_duration_seconds)
+        call.slot_until = connect_by + timedelta(seconds=self._config.max_duration_seconds)
         call.finalisation_until = call.slot_until + FINALISATION_GRACE

@@ -19,7 +19,7 @@ Configure `api/.env` before starting:
 - For local plain HTTP use `AUTH_COOKIE_SECURE=false`. Set `CORS_ORIGINS` to the exact frontend origin, normally `["http://localhost:3000"]`.
 - Register a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with expiring user tokens enabled. Set `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET` to its OAuth credentials. Set `GITHUB_OAUTH_CALLBACK_URL` to the exact registered Next.js callback, normally `http://localhost:3000/auth/github/callback`. Give the app read-only **Contents**, **Pull requests** and **Metadata** repository permissions. Public repositories need no installation; private ones need the app installed on them. Set `GITHUB_APP_SLUG` to the app's URL name (`github.com/apps/<slug>`) so the repository picker can link to the installation page. After changing permissions, users approve them on GitHub before private reads work.
 - Generate `GITHUB_TOKEN_ENCRYPTION_KEY` once with `uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and keep it in the backend env. All workers share this key.
-- Set `ANTHROPIC_API_KEY` so completed reviews get a summary. `SUMMARY_MODEL` picks the model as `provider:model` in [Pydantic AI's format](https://ai.pydantic.dev/models/); another provider also needs its key setting in `LLM` and its Pydantic AI extra installed.
+- Set `ANTHROPIC_API_KEY` so completed reviews get a summary. `LLM_MODEL` picks the model as `provider:model` in [Pydantic AI's format](https://ai.pydantic.dev/models/); another provider also needs its key in `Config.llm_api_key` and its Pydantic AI extra installed.
 - Set `ELEVENLABS_API_KEY` for [standalone Eleven Realtime](https://elevenlabs.io/docs/eleven-agents/guides/openai-realtime-compatibility). FastAPI requests a short-lived credential, and the browser connects directly to ElevenLabs.
 
 Migrations create one schema per area: `0001_auth`, `0002_reviews` and `0003_voice`. Alembic keeps its version table in its own `migrations` schema. The migrations were last rewritten on 1 December 2026, so a database migrated before then must be reset with `docker compose down -v` and `docker compose up -d --wait db` from the repository root. That clears local accounts, sign-ins and reviews.
@@ -39,18 +39,18 @@ The [review API contract](app/routes/reviews/AGENTS.md) defines review creation,
 
 `GET /reviews` returns the signed-in user's reviews in `data.reviews`, newest first. `DELETE /reviews/{id}` deletes one of them.
 
-Review settings have code defaults. Add an override to `api/.env` only when you need to change it.
+Review settings have code defaults. Config is grouped by prefix: `AUTH_*`, `GITHUB_*`, `ELEVENLABS_*`, `REVIEW_*` and `LLM_*` each fill one section of `Config` in `app/config.py`. Add an override to `api/.env` only when you need to change it.
 
 | Optional override             | Default                      |
 | ----------------------------- | ---------------------------- |
 | `ELEVENLABS_REALTIME_MODEL`   | `eleven_realtime_v1_mini`    |
 | `ELEVENLABS_REALTIME_VOICE`   | `nPczCjzI2devNBz1zQrb`       |
 | `REVIEW_MAX_DURATION_SECONDS` | `600`                        |
-| `CONCURRENT_REVIEWS`          | `5`                          |
-| `DAILY_VOICE_MINUTES`         | `60`                         |
-| `SUMMARY_MODEL`               | `anthropic:claude-haiku-5-5` |
+| `REVIEW_CONCURRENT_CALLS`     | `5`                          |
+| `REVIEW_DAILY_VOICE_MINUTES`  | `60`                         |
+| `LLM_MODEL`                   | `anthropic:claude-haiku-5-5` |
 
-`ELEVENLABS_REALTIME_VOICE` is the default reviewer voice, as an ElevenLabs voice ID (Brian by default). It must be one of the voices in the [user settings contract](app/routes/user/AGENTS.md), or the API starts unhealthy. Users can pick their own voice from that list. FastAPI requests a 60-second credential expiry. The database coordinates limits across API workers. `DAILY_VOICE_MINUTES` caps ElevenLabs time across all users per UTC day: each start reserves the full call duration and ending the call refunds unused time.
+`ELEVENLABS_REALTIME_VOICE` is the default reviewer voice, as an ElevenLabs voice ID (Brian by default). It must be one of the voices in the [user settings contract](app/routes/user/AGENTS.md), or the API starts unhealthy. Users can pick their own voice from that list. FastAPI requests a 60-second credential expiry. The database coordinates limits across API workers. `REVIEW_DAILY_VOICE_MINUTES` caps ElevenLabs time across all users per UTC day: each start reserves the full call duration and ending the call refunds unused time.
 
 Review state, pinned commits, code references and submitted results survive API restarts. Reviews never expire; each stays until its owner deletes it. The browser submits the transcript when the call ends, and the API then writes the summary for a completed call. A tab crash before submission can lose that text. Raw audio and Realtime credentials stay out of the database.
 
