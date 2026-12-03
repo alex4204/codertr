@@ -213,6 +213,10 @@ const reviewWriteEndpointSchema = z.enum([
 // The review pages' route parameters.
 const reviewParamsSchema = z.object({ id: z.uuid() });
 
+// How the reviews list shows a page: a table whose rows can be selected for
+// bulk actions, or the earlier cards, kept as a fallback.
+const reviewListViewSchema = z.enum(["table", "cards"]);
+
 // The reviews selected on one list page for deleting together: at most a
 // page's worth (30), each once.
 const deleteReviewsFormSchema = z.object({
@@ -283,6 +287,7 @@ type Repo = z.infer<typeof repoSchema>;
 type ReviewTarget = z.infer<typeof reviewTargetSchema>;
 type Review = z.infer<typeof reviewSchema>;
 type ReviewList = z.infer<typeof reviewListSchema>;
+type ReviewListView = z.infer<typeof reviewListViewSchema>;
 type ReviewPageSize = z.infer<typeof reviewPageSizeSchema>;
 type TranscriptTurn = z.infer<typeof transcriptTurnSchema>;
 type Summary = z.infer<typeof summarySchema>;
@@ -330,6 +335,7 @@ export {
     reviewEndSchema,
     reviewParamsSchema,
     deleteReviewsFormSchema,
+    reviewListViewSchema,
     reviewPageSizeSchema,
     reviewListParamsSchema,
     reviewReadEndpointSchema,
@@ -342,6 +348,7 @@ export {
     type ReviewTarget,
     type Review,
     type ReviewList,
+    type ReviewListView,
     type ReviewPageSize,
     type TranscriptTurn,
     type Summary,

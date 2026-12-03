@@ -57,7 +57,7 @@ const ReviewBulkActions = ({
         <>
             <DropdownMenuTrigger>
                 <Button variant="outline">
-                    Actions
+                    {count > 0 ? `Actions (${count})` : "Actions"}
                     <ChevronDownIcon aria-hidden="true" />
                 </Button>
                 <DropdownMenu placement="bottom end" className="w-auto">
