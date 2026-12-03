@@ -177,6 +177,11 @@ const followSession = (
             }, replyCheckMs);
         },
     );
+    // Provider errors, such as a refused reply request, are logged in
+    // development; the call carries on either way.
+    session.on("error", ({ error }) => {
+        if (isDevelopment) console.warn("[review call] provider error", error);
+    });
     session.transport.on("connection_change", (status) => {
         if (status === "disconnected" && live.connectedAt) onDisconnected();
     });
