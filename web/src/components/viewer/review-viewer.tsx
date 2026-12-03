@@ -44,6 +44,12 @@ const ReviewViewer = ({
         state.selection?.documentKey === state.activeKey
             ? state.selection
             : undefined;
+    // Where the active document scrolls: what was just revealed in it, or
+    // its highlight when the user comes back to it.
+    const target =
+        state.reveal?.documentKey === state.activeKey
+            ? state.reveal
+            : highlight;
 
     return (
         <section
@@ -80,6 +86,7 @@ const ReviewViewer = ({
                                 path={active.path}
                                 side={active.side}
                                 highlight={highlight?.range}
+                                target={target?.range}
                                 selection={selection?.range}
                                 onSelect={(range) =>
                                     select({
@@ -95,6 +102,7 @@ const ReviewViewer = ({
                                 documents={documents}
                                 path={active.path}
                                 highlight={highlight}
+                                target={target}
                                 selection={selection}
                                 onSelect={(side, range) =>
                                     select({

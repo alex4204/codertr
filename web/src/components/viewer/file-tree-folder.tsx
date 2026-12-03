@@ -12,6 +12,7 @@ import { ListButton } from "@/components/ui/list-button";
 import { DocumentLoading } from "@/components/viewer/document-loading";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
 import type { ViewerDocuments } from "@/lib/types/viewer";
+import { revealListItem } from "@/lib/utils/scroll-into-area";
 import { compareTreeEntries } from "@/lib/utils/viewer/tree-order";
 
 // One folder's children. Suspends while it loads; open subfolders render
@@ -45,6 +46,11 @@ const FileTreeFolder = ({
                 return (
                     <li key={entry.path}>
                         <ListButton
+                            ref={
+                                activePath === entry.path
+                                    ? revealListItem
+                                    : undefined
+                            }
                             aria-expanded={isFolder ? isOpen : undefined}
                             isActive={activePath === entry.path}
                             style={{

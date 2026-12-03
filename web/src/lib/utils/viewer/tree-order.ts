@@ -8,4 +8,18 @@ const compareTreeEntries = (a: TreeEntry, b: TreeEntry) =>
           ? -1
           : 1;
 
-export { compareTreeEntries };
+// The folders that hold `path`, outermost first: "src/lib/a.ts" is in "src"
+// and "src/lib".
+const parentFolders = (path: string) =>
+    path
+        .split("/")
+        .slice(0, -1)
+        .map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+
+// `folders` with `path`'s parents opened too, keeping those already open.
+const withParentsOpen = (folders: string[], path: string) => [
+    ...folders,
+    ...parentFolders(path).filter((folder) => !folders.includes(folder)),
+];
+
+export { compareTreeEntries, parentFolders, withParentsOpen };

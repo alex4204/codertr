@@ -10,6 +10,7 @@ import {
     normaliseRange,
 } from "@/lib/utils/viewer/line-range";
 import { parseDiff } from "@/lib/utils/viewer/parse-diff";
+import { parentFolders, withParentsOpen } from "@/lib/utils/viewer/tree-order";
 import {
     initialViewerState,
     reduceViewer,
@@ -240,6 +241,32 @@ describe("viewer state", () => {
         expect(state.highlight?.range).toEqual(range);
     });
 
+    test("reveals read lines without highlighting them", () => {
+        const highlight = {
+            documentKey: documentKey(file),
+            path: "a.ts",
+            side: "head",
+            range,
+        } as const;
+        const read = {
+            documentKey: documentKey(diff),
+            path: "b.ts",
+            side: "head",
+            range: { start: 7, end: 9 },
+        } as const;
+        const state = [
+            { type: "open", document: file, highlight },
+            { type: "open", document: diff, reveal: read },
+        ] as const;
+        const revealed = state.reduce(reduceViewer, initialViewerState);
+        expect(revealed.highlight).toEqual(highlight);
+        expect(revealed.reveal).toEqual(read);
+        // Opening a document without lines doesn't scroll it.
+        expect(
+            reduceViewer(revealed, { type: "open", document: file }).reveal,
+        ).toBeNull();
+    });
+
     test("closing the active tab moves to its neighbour and forgets its lines", () => {
         const lines = {
             documentKey: documentKey(diff),
@@ -256,6 +283,7 @@ describe("viewer state", () => {
         const closed = state.reduce(reduceViewer, initialViewerState);
         expect(closed.activeKey).toBe(documentKey(file));
         expect(closed.highlight).toBeNull();
+        expect(closed.reveal).toBeNull();
         expect(closed.selection).toBeNull();
     });
 });
@@ -279,5 +307,17 @@ describe("resolveLayout", () => {
                 hasOpenCode: true,
             }),
         ).toBe("call");
+    });
+});
+
+describe("file tree", () => {
+    test("opens the folders that hold a file, keeping those already open", () => {
+        expect(parentFolders("src/lib/a.ts")).toEqual(["src", "src/lib"]);
+        expect(parentFolders("README.md")).toEqual([]);
+        expect(withParentsOpen(["docs", "src"], "src/lib/a.ts")).toEqual([
+            "docs",
+            "src",
+            "src/lib",
+        ]);
     });
 });

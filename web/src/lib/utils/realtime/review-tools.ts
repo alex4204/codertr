@@ -73,13 +73,15 @@ const diffShowing = async (
 // The reviewer's tools, as the review contract defines them. Each reads
 // through the shared cache and answers with short text; failures come back as
 // sentences, never as thrown errors, so the reviewer can recover in speech.
-// A file or diff the reviewer reads opens in the viewer too, so what it talks
-// about is on screen even when it doesn't call show_code.
+// A file or diff the reviewer reads opens in the viewer too, scrolled to the
+// lines it read but not highlighted, so what it talks about is on screen even
+// when it doesn't call show_code.
 const reviewToolHandlers = ({
     mode,
     reads,
     client,
     open,
+    reveal,
     onEndRequested,
 }: ToolDependencies): Record<ReviewToolName, ToolHandler> => {
     // Set once the review reaches its reference limit: code still shows, but
@@ -114,7 +116,16 @@ const reviewToolHandlers = ({
             "a file path",
             async ({ path, side, start_line, end_line }) => {
                 const file = await reads.file(path, side);
-                if (file.success) open({ kind: "file", path, side });
+                if (file.success)
+                    reveal(
+                        { kind: "file", path, side },
+                        start_line === undefined
+                            ? undefined
+                            : (normaliseRange(
+                                  start_line,
+                                  end_line ?? start_line,
+                              ) ?? undefined),
+                    );
                 return answer(file, ({ file }) =>
                     formatFileLines(file, start_line, end_line),
                 );
@@ -170,7 +181,7 @@ const reviewToolHandlers = ({
             async ({ path }) => {
                 if (mode === "repo") return notComparing;
                 const diff = await reads.diff(path);
-                if (diff.success) open({ kind: "diff", path });
+                if (diff.success) reveal({ kind: "diff", path });
                 return answer(diff, formatDiff);
             },
         ),

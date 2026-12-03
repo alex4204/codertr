@@ -20,6 +20,7 @@ const FileDocument = ({
     path,
     side,
     highlight,
+    target,
     selection,
     onSelect,
 }: {
@@ -27,6 +28,8 @@ const FileDocument = ({
     path: string;
     side: Side;
     highlight?: LineRange;
+    // The lines to scroll to.
+    target?: LineRange;
     selection?: LineRange;
     onSelect: (range: LineRange) => void;
 }) => {
@@ -34,9 +37,9 @@ const FileDocument = ({
     const content = useRef<HTMLPreElement>(null);
 
     useEffect(() => {
-        if (highlight)
-            revealLine(content.current, `[data-line="${highlight.start}"]`);
-    }, [highlight]);
+        if (target)
+            revealLine(content.current, `[data-line="${target.start}"]`);
+    }, [target]);
 
     if (!loaded.ok) return <ViewerNotice>{loaded.message}</ViewerNotice>;
 

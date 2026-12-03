@@ -137,6 +137,7 @@ const useReviewCall = ({
                 reads,
                 client,
                 open: viewer.open,
+                reveal: viewer.reveal,
                 // After the tool's answer has gone back.
                 onEndRequested: () =>
                     void wait(500).then(() => finish("completed")),
@@ -154,6 +155,9 @@ const useReviewCall = ({
         if (!connected) return finish("interrupted");
         live.connectedAt = performance.now();
         update({ phase: "live", endsAt: Date.now() + maxSeconds * 1000 });
+        // Nothing else asks for a reply until the user speaks, so ask for the
+        // reviewer's one-sentence greeting.
+        session.transport.sendEvent({ type: "response.create" });
     }, [
         client,
         finish,
@@ -162,6 +166,7 @@ const useReviewCall = ({
         router,
         update,
         viewer.open,
+        viewer.reveal,
     ]);
 
     const toggleMute = useCallback(async () => {

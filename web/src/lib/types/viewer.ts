@@ -23,8 +23,8 @@ type LineRange = { start: number; end: number };
 type ViewerDocument =
     { kind: "file"; path: string; side: Side } | { kind: "diff"; path: string };
 
-// Lines on one side of an open document: the reviewer's highlight or the
-// user's selection.
+// Lines on one side of an open document: the reviewer's highlight, the lines
+// it read, or the user's selection.
 type ViewerLines = {
     documentKey: string;
     path: string;
@@ -36,11 +36,19 @@ type ViewerState = {
     documents: ViewerDocument[];
     activeKey: string | null;
     highlight: ViewerLines | null;
+    // Where the open document scrolls to: the latest highlight, or lines the
+    // reviewer read (scrolled to, not highlighted).
+    reveal: ViewerLines | null;
     selection: ViewerLines | null;
 };
 
 type ViewerAction =
-    | { type: "open"; document: ViewerDocument; highlight?: ViewerLines }
+    | {
+          type: "open";
+          document: ViewerDocument;
+          highlight?: ViewerLines;
+          reveal?: ViewerLines;
+      }
     | { type: "activate"; key: string }
     | { type: "close"; key: string }
     | { type: "select"; selection: ViewerLines | null };

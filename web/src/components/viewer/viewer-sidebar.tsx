@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import type { Key } from "react-aria-components";
 
 import { Tabs } from "@/components/ui/tabs/tabs";
 import { TabsContent } from "@/components/ui/tabs/tabs-content";
@@ -13,12 +14,16 @@ import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import type { ReviewMode } from "@/lib/types/reviews";
 import type { ViewerDocument, ViewerDocuments } from "@/lib/types/viewer";
 import { toggleItem } from "@/lib/utils/toggle-item";
+import { withParentsOpen } from "@/lib/utils/viewer/tree-order";
 
 // The viewer's sidebar: the repository's files, and for a branch or pull
 // request also its changed files, as Changes and Files tabs. A whole
 // repository review has only the files, so it gets no tabs (a tab panel
 // without its tab list breaks React Aria's labelling). The lists load from
-// the browser, so the server renders them as loading.
+// the browser, so the server renders them as loading. The tree follows the
+// viewer: whatever it shows, the user's or the reviewer's, is highlighted in
+// the files with its folders opened (folders the user opened stay open) and
+// scrolled into view, and the tab switches to the list that holds it.
 const ViewerSidebar = ({
     mode,
     documents,
@@ -30,7 +35,23 @@ const ViewerSidebar = ({
     active: ViewerDocument | undefined;
     onOpen: (document: ViewerDocument) => void;
 }) => {
-    const [openFolders, setOpenFolders] = useState<string[]>([]);
+    const activePath = active?.path;
+    const [openFolders, setOpenFolders] = useState(() =>
+        activePath ? withParentsOpen([], activePath) : [],
+    );
+    const [tab, setTab] = useState<Key>(
+        active?.kind === "file" ? "files" : "changes",
+    );
+    // Following the viewer when it shows something else, during render, as
+    // React recommends for state that follows a prop.
+    const [followed, setFollowed] = useState(active);
+    if (active !== followed) {
+        setFollowed(active);
+        if (active) {
+            setOpenFolders((folders) => withParentsOpen(folders, active.path));
+            setTab(active.kind === "file" ? "files" : "changes");
+        }
+    }
     const isHydrated = useIsHydrated();
     const loading = <DocumentLoading label="Loading the files" />;
     const files = (
@@ -40,7 +61,7 @@ const ViewerSidebar = ({
                 path=""
                 depth={0}
                 openFolders={openFolders}
-                activePath={active?.kind === "file" ? active.path : undefined}
+                activePath={activePath}
                 onToggleFolder={(path) =>
                     setOpenFolders((folders) => toggleItem(folders, path))
                 }
@@ -55,7 +76,7 @@ const ViewerSidebar = ({
     if (mode === "repo") return <Suspense fallback={loading}>{files}</Suspense>;
 
     return (
-        <Tabs defaultSelectedKey="changes">
+        <Tabs selectedKey={tab} onSelectionChange={setTab}>
             <TabsList aria-label="Browse" className="m-2 w-[calc(100%-1rem)]">
                 <TabsTrigger id="changes">Changes</TabsTrigger>
                 <TabsTrigger id="files">Files</TabsTrigger>

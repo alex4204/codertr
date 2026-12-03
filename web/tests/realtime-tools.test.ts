@@ -99,15 +99,17 @@ const handlersFor = (
     ),
 ) => {
     const open = vi.fn();
+    const reveal = vi.fn();
     const onEndRequested = vi.fn();
     const handlers = reviewToolHandlers({
         mode,
         reads,
         client: { reference },
         open,
+        reveal,
         onEndRequested,
     });
-    return { handlers, open, reference, onEndRequested };
+    return { handlers, open, reveal, reference, onEndRequested };
 };
 
 describe("tool text", () => {
@@ -168,29 +170,38 @@ describe("reviewer tools", () => {
     });
 
     test("read_file explains a missing file instead of throwing", async () => {
-        const { handlers, open } = handlersFor("repo");
+        const { handlers, reveal } = handlersFor("repo");
         expect(await handlers.read_file({ path: "nope.ts" })).toBe(
             "That path doesn't exist at this commit.",
         );
         expect(await handlers.read_file({})).toBe(
             "This tool needs a file path.",
         );
-        expect(open).not.toHaveBeenCalled();
+        expect(reveal).not.toHaveBeenCalled();
     });
 
-    test("read_file and read_diff open what the reviewer reads", async () => {
-        const { handlers, open } = handlersFor("pull_request");
+    test("read_file and read_diff reveal what the reviewer reads, unhighlighted", async () => {
+        const { handlers, open, reveal } = handlersFor("pull_request");
         await handlers.read_file({ path: "src/a.ts" });
-        expect(open).toHaveBeenLastCalledWith({
-            kind: "file",
+        expect(reveal).toHaveBeenLastCalledWith(
+            { kind: "file", path: "src/a.ts", side: "head" },
+            undefined,
+        );
+        await handlers.read_file({
             path: "src/a.ts",
-            side: "head",
+            start_line: 8,
+            end_line: 4,
         });
+        expect(reveal).toHaveBeenLastCalledWith(
+            { kind: "file", path: "src/a.ts", side: "head" },
+            { start: 4, end: 8 },
+        );
         await handlers.read_diff({ path: "src/a.ts" });
-        expect(open).toHaveBeenLastCalledWith({
+        expect(reveal).toHaveBeenLastCalledWith({
             kind: "diff",
             path: "src/a.ts",
         });
+        expect(open).not.toHaveBeenCalled();
     });
 
     test("show_code opens the file in a whole-repo review and records the reference", async () => {

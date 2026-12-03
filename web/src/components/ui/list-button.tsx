@@ -1,10 +1,8 @@
 "use client";
 
 import { cn } from "cn";
-import {
-    Button as ButtonPrimitive,
-    type ButtonProps as ButtonPrimitiveProps,
-} from "react-aria-components";
+import type { ComponentProps } from "react";
+import { Button as ButtonPrimitive } from "react-aria-components";
 
 // A full-width, left-aligned row in a list of choices, such as a file tree:
 // highlighted on hover and, with `isActive`, marked as the current one.
@@ -12,7 +10,7 @@ const ListButton = ({
     className,
     isActive = false,
     ...props
-}: Omit<ButtonPrimitiveProps, "className"> & {
+}: Omit<ComponentProps<typeof ButtonPrimitive>, "className"> & {
     className?: string;
     isActive?: boolean;
 }) => (

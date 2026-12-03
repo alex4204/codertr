@@ -29,12 +29,15 @@ const DiffDocument = ({
     documents,
     path,
     highlight,
+    target,
     selection,
     onSelect,
 }: {
     documents: ViewerDocuments;
     path: string;
     highlight?: ViewerLines;
+    // The lines to scroll to.
+    target?: ViewerLines;
     selection?: ViewerLines;
     onSelect: (side: Side, range: LineRange) => void;
 }) => {
@@ -42,12 +45,12 @@ const DiffDocument = ({
     const content = useRef<HTMLPreElement>(null);
 
     useEffect(() => {
-        if (highlight)
+        if (target)
             revealLine(
                 content.current,
-                `[data-${highlight.side}-line="${highlight.range.start}"]`,
+                `[data-${target.side}-line="${target.range.start}"]`,
             );
-    }, [highlight]);
+    }, [target]);
 
     if (!loaded.ok) return <ViewerNotice>{loaded.message}</ViewerNotice>;
     if (loaded.rows.length === 0)

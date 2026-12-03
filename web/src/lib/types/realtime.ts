@@ -147,6 +147,7 @@ type ToolDependencies = {
     reads: ReviewReads;
     client: Pick<ReviewClient, "reference">;
     open: (document: ViewerDocument, range?: LineRange, side?: Side) => void;
+    reveal: (document: ViewerDocument, range?: LineRange, side?: Side) => void;
     onEndRequested: () => void;
 };
 
