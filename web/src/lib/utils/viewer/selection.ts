@@ -20,14 +20,41 @@ const selectedRange = (container: HTMLElement, attribute: string) => {
     return first === null || last === null ? null : normaliseRange(first, last);
 };
 
-// Scrolls the first element matching `selector` to the middle of the view,
-// smoothly unless the user asked for reduced motion.
-const revealLine = (container: HTMLElement | null, selector: string) =>
-    container?.querySelector(selector)?.scrollIntoView({
-        block: "center",
+// The nearest ancestor of `element` that scrolls vertically, below the page
+// itself; null when there's none.
+const scrollParent = (element: HTMLElement) => {
+    for (
+        let node = element.parentElement;
+        node && node !== document.body;
+        node = node.parentElement
+    ) {
+        const { overflowY } = getComputedStyle(node);
+        if (
+            ["auto", "scroll"].includes(overflowY) &&
+            node.scrollHeight > node.clientHeight
+        )
+            return node;
+    }
+    return null;
+};
+
+// Scrolls the first element matching `selector` to the middle of the code's
+// own scroll area, smoothly unless the user asked for reduced motion. Only
+// that area moves: scrollIntoView would also scroll the page to it.
+const revealLine = (container: HTMLElement | null, selector: string) => {
+    const line = container?.querySelector<HTMLElement>(selector);
+    const area = line && scrollParent(line);
+    if (!line || !area) return;
+    const top =
+        line.getBoundingClientRect().top -
+        area.getBoundingClientRect().top +
+        area.scrollTop;
+    area.scrollTo({
+        top: top - (area.clientHeight - line.offsetHeight) / 2,
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
             ? "auto"
             : "smooth",
     });
+};
 
 export { revealLine, selectedRange };

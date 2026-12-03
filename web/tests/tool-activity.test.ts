@@ -21,9 +21,14 @@ test("says what each lookup is doing", () => {
     );
 });
 
-test("says nothing for showing code, other tools or unreadable arguments", () => {
-    expect(toolActivity("show_code", '{"path":"a.ts"}')).toBeUndefined();
-    expect(toolActivity("end_review", "{}")).toBeUndefined();
+test("labels the other tools, and copes with unknown tools and arguments", () => {
+    expect(
+        toolActivity(
+            "show_code",
+            '{"path":"a.ts","start_line":3,"end_line":9}',
+        ),
+    ).toBe("Showing a.ts, lines 3–9…");
+    expect(toolActivity("end_review", "{}")).toBe("Ending the review…");
     expect(toolActivity("mystery", "{}")).toBeUndefined();
     expect(toolActivity("read_file", "not json")).toBe("Reading a file…");
 });
@@ -38,5 +43,10 @@ test("says what each lookup did once it's done", () => {
     expect(toolActivity("list_files", "{}", true)).toBe(
         "Looked through the repository",
     );
-    expect(toolActivity("show_code", '{"path":"a.ts"}', true)).toBeUndefined();
+    expect(
+        toolActivity("show_code", '{"path":"a.ts","start_line":4}', true),
+    ).toBe("Showed a.ts, line 4");
+    expect(toolActivity("submit_review_summary", "{}", true)).toBe(
+        "Wrote the summary",
+    );
 });

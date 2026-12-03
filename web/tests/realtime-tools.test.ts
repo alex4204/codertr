@@ -170,13 +170,29 @@ describe("reviewer tools", () => {
     });
 
     test("read_file explains a missing file instead of throwing", async () => {
-        const { handlers } = handlersFor("repo");
+        const { handlers, open } = handlersFor("repo");
         expect(await handlers.read_file({ path: "nope.ts" })).toBe(
             "That path doesn't exist at this commit.",
         );
         expect(await handlers.read_file({})).toBe(
             "This tool needs a file path.",
         );
+        expect(open).not.toHaveBeenCalled();
+    });
+
+    test("read_file and read_diff open what the reviewer reads", async () => {
+        const { handlers, open } = handlersFor("pull_request");
+        await handlers.read_file({ path: "src/a.ts" });
+        expect(open).toHaveBeenLastCalledWith({
+            kind: "file",
+            path: "src/a.ts",
+            side: "head",
+        });
+        await handlers.read_diff({ path: "src/a.ts" });
+        expect(open).toHaveBeenLastCalledWith({
+            kind: "diff",
+            path: "src/a.ts",
+        });
     });
 
     test("show_code opens the file in a whole-repo review and records the reference", async () => {

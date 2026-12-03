@@ -77,6 +77,8 @@ const diffShowing = async (
 // The reviewer's tools, as the review contract defines them. Each reads
 // through the shared cache and answers with short text; failures come back as
 // sentences, never as thrown errors, so the reviewer can recover in speech.
+// A file or diff the reviewer reads opens in the viewer too, so what it talks
+// about is on screen even when it doesn't call show_code.
 const reviewToolHandlers = ({
     mode,
     reads,
@@ -112,10 +114,16 @@ const reviewToolHandlers = ({
                 ),
         ),
 
-        read_file: validated(readFileArgsSchema, "a file path", async (args) =>
-            answer(await reads.file(args.path, args.side), ({ file }) =>
-                formatFileLines(file, args.start_line, args.end_line),
-            ),
+        read_file: validated(
+            readFileArgsSchema,
+            "a file path",
+            async ({ path, side, start_line, end_line }) => {
+                const file = await reads.file(path, side);
+                if (file.success) open({ kind: "file", path, side });
+                return answer(file, ({ file }) =>
+                    formatFileLines(file, start_line, end_line),
+                );
+            },
         ),
 
         show_code: validated(
@@ -164,10 +172,12 @@ const reviewToolHandlers = ({
         read_diff: validated(
             readDiffArgsSchema,
             "a changed file's path",
-            async ({ path }) =>
-                mode === "repo"
-                    ? notComparing
-                    : answer(await reads.diff(path), formatDiff),
+            async ({ path }) => {
+                if (mode === "repo") return notComparing;
+                const diff = await reads.diff(path);
+                if (diff.success) open({ kind: "diff", path });
+                return answer(diff, formatDiff);
+            },
         ),
 
         end_review: async () => {

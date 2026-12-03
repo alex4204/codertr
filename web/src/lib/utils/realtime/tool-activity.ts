@@ -4,11 +4,16 @@ import { reviewToolNameSchema } from "@/lib/types/realtime";
 
 // What the captions say about one of the reviewer's lookups, from the tool's
 // name and its arguments (a JSON string from the model): what it is doing
-// while the lookup runs, and what it did once `done`. Tools the user sees the
-// result of, or that aren't lookups, say nothing.
+// while the tool runs, and what it did once `done`. Unknown tools say
+// nothing.
 
 const argsSchema = z
-    .object({ path: z.string().optional(), query: z.string().optional() })
+    .object({
+        path: z.string().optional(),
+        query: z.string().optional(),
+        start_line: z.number().optional(),
+        end_line: z.number().optional(),
+    })
     .catch({});
 
 const parseArgs = (json: string) => {
@@ -26,7 +31,7 @@ const toolActivity = (
 ): string | undefined => {
     const tool = reviewToolNameSchema.safeParse(name);
     if (!tool.success) return undefined;
-    const { path, query } = parseArgs(json);
+    const { path, query, start_line: start, end_line: end } = parseArgs(json);
     const say = (running: string, finished: string) =>
         done ? finished : `${running}…`;
     switch (tool.data) {
@@ -55,8 +60,20 @@ const toolActivity = (
                       `Read the changes to ${path}`,
                   )
                 : say("Reading the changes", "Read the changes");
-        default:
-            return undefined;
+        case "show_code": {
+            const lines =
+                start === undefined
+                    ? ""
+                    : end === undefined || end === start
+                      ? `, line ${start}`
+                      : `, lines ${start}–${end}`;
+            const what = path ? `${path}${lines}` : "some code";
+            return say(`Showing ${what}`, `Showed ${what}`);
+        }
+        case "end_review":
+            return say("Ending the review", "Ended the review");
+        case "submit_review_summary":
+            return say("Writing the summary", "Wrote the summary");
     }
 };
 
