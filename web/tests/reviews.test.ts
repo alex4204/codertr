@@ -3,8 +3,10 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import {
     createReviewAction,
     deleteReviewAction,
+    deleteReviewsAction,
 } from "@/app/(site)/reviews/actions";
 import { createReviewFormSchema, type Review } from "@/lib/types/reviews";
+import { plural } from "@/lib/utils/plural";
 import { describeTarget } from "@/lib/utils/reviews/describe-review";
 import { getReviewResults, listReviews } from "@/services/reviews/reviews";
 
@@ -275,4 +277,68 @@ describe("deleteReviewAction", () => {
         ).resolves.toEqual({ message: "That review doesn't exist." });
         expect(fetch).not.toHaveBeenCalled();
     });
+});
+
+describe("deleteReviewsAction", () => {
+    const otherId = "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
+    const thirdId = "9a8b7c6d-5e4f-4a3b-9c1d-0e9f8a7b6c5d";
+    const idsForm = (ids: string[]) => {
+        const data = new FormData();
+        ids.forEach((id) => data.append("review_id", id));
+        return data;
+    };
+
+    test("deletes each selected review and counts the ones already gone", async () => {
+        const fetch = vi.fn((url: URL) =>
+            Promise.resolve(
+                url.pathname.endsWith(thirdId)
+                    ? failed("review_not_found", "Review not found", 404)
+                    : envelope({ review_id: "x" }),
+            ),
+        );
+        vi.stubGlobal("fetch", fetch);
+        await expect(
+            deleteReviewsAction(null, idsForm([reviewId, otherId, thirdId])),
+        ).resolves.toEqual({ deleted: 3, failed: 0, message: undefined });
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(revalidatePath).toHaveBeenCalledWith("/reviews");
+    });
+
+    test("deletes the rest and says why one couldn't go", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn((url: URL) =>
+                Promise.resolve(
+                    url.pathname.endsWith(otherId)
+                        ? failed(
+                              "review_in_progress",
+                              "End the call before deleting",
+                              409,
+                          )
+                        : envelope({ review_id: "x" }),
+                ),
+            ),
+        );
+        await expect(
+            deleteReviewsAction(null, idsForm([reviewId, otherId])),
+        ).resolves.toEqual({
+            deleted: 1,
+            failed: 1,
+            message: "End the call before deleting",
+        });
+    });
+
+    test("never calls the API without valid, distinct ids", async () => {
+        const fetch = respondWith(envelope({}));
+        for (const ids of [[], ["nope"], [reviewId, reviewId]])
+            await expect(
+                deleteReviewsAction(null, idsForm(ids)),
+            ).resolves.toMatchObject({ deleted: 0 });
+        expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+test("plural counts nouns", () => {
+    expect(plural(1, "review")).toBe("1 review");
+    expect(plural(3, "review")).toBe("3 reviews");
 });

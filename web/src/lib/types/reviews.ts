@@ -213,6 +213,16 @@ const reviewWriteEndpointSchema = z.enum([
 // The review pages' route parameters.
 const reviewParamsSchema = z.object({ id: z.uuid() });
 
+// The reviews selected on one list page for deleting together: at most a
+// page's worth (30), each once.
+const deleteReviewsFormSchema = z.object({
+    review_ids: z
+        .array(z.uuid())
+        .min(1)
+        .max(30)
+        .refine((ids) => new Set(ids).size === ids.length),
+});
+
 // The reviews list's page sizes; the API allows up to 30 a page.
 const reviewPageSizeSchema = z.literal([10, 20, 30]);
 
@@ -319,6 +329,7 @@ export {
     reviewStartSchema,
     reviewEndSchema,
     reviewParamsSchema,
+    deleteReviewsFormSchema,
     reviewPageSizeSchema,
     reviewListParamsSchema,
     reviewReadEndpointSchema,

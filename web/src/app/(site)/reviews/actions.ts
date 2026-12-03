@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import {
     createReviewFormSchema,
+    deleteReviewsFormSchema,
     reviewParamsSchema,
 } from "@/lib/types/reviews";
 import { formatValidationErrors } from "@/lib/utils/validation-errors";
@@ -72,9 +73,51 @@ const deleteReviewAction = async (
     return { deleted: true };
 };
 
+// How many selected reviews were deleted, how many weren't, and the first
+// reason one wasn't; null before trying.
+type DeleteReviewsState = {
+    deleted: number;
+    failed: number;
+    message?: string;
+} | null;
+
+// Delete the selected reviews and refresh the list. Each is deleted on its
+// own until the API has a bulk endpoint (see AGENTS-CONTEXT-SHARE.md), so
+// some can fail (during a call, say) while the rest go. One already gone
+// counts as deleted.
+const deleteReviewsAction = async (
+    _previous: DeleteReviewsState,
+    formData: FormData,
+): Promise<DeleteReviewsState> => {
+    const form = deleteReviewsFormSchema.safeParse({
+        review_ids: formData.getAll("review_id"),
+    });
+    if (!form.success)
+        return {
+            deleted: 0,
+            failed: 0,
+            message: "Those reviews can't be deleted together.",
+        };
+
+    const results = await Promise.all(form.data.review_ids.map(deleteReview));
+    const reasons = results.flatMap((result) =>
+        !result.success && result.error.code !== "review_not_found"
+            ? [result.error.message]
+            : [],
+    );
+    revalidatePath("/reviews");
+    return {
+        deleted: results.length - reasons.length,
+        failed: reasons.length,
+        message: reasons[0],
+    };
+};
+
 export {
     createReviewAction,
     deleteReviewAction,
+    deleteReviewsAction,
     type CreateReviewState,
     type DeleteReviewState,
+    type DeleteReviewsState,
 };

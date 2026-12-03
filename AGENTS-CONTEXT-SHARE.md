@@ -45,7 +45,11 @@ The stock shadcn components will be restyled later.
 
 The web app needs these API changes. Move each into the relevant contract when it is implemented, and remove it from here.
 
-None open.
+- **Delete several reviews in one request.** The reviews list now lets the user select reviews and delete them together, which matters because each user can keep only `max_reviews` and clearing old ones one at a time is slow. Until there's an endpoint, the web calls `DELETE /reviews/{id}` once per selected review, at most 30 (the largest list page) in parallel. Please add:
+  - `POST /reviews/delete` with `{review_ids: string[]}`: 1 to 30 unique review IDs, rejected with a validation error otherwise.
+  - Delete each of the user's reviews independently, with the same rules as `DELETE /reviews/{id}`: refuse a review whose call is connecting or active (`review_in_progress`), and treat another user's review as not found (`review_not_found`), so the endpoint never reveals whether it exists.
+  - Return success with `{deleted: string[], not_deleted: [{review_id, error: {code, message}}]}`, even when some weren't deleted, so the web can say "Deleted 4 reviews. 1 couldn't be deleted: …". The web counts `review_not_found` as already deleted.
+  - Update the review contract and tell the web here; it will then switch to the one request.
 
 ## Web handoffs from the API
 

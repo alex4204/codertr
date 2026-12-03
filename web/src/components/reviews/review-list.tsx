@@ -1,8 +1,16 @@
-import { CodeBracketSquareIcon, PlusIcon } from "@heroicons/react/24/outline";
-import { ChevronRightIcon } from "@heroicons/react/24/outline";
+"use client";
 
+import {
+    ChevronRightIcon,
+    CodeBracketSquareIcon,
+    PlusIcon,
+} from "@heroicons/react/24/outline";
+import { useState } from "react";
+
+import { ReviewBulkActions } from "@/components/reviews/review-bulk-actions";
 import { Badge } from "@/components/ui/badge/badge";
 import { LinkButton } from "@/components/ui/button/link-button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Empty } from "@/components/ui/empty/empty";
 import { EmptyContent } from "@/components/ui/empty/empty-content";
 import { EmptyDescription } from "@/components/ui/empty/empty-description";
@@ -22,13 +30,21 @@ import {
     reviewStateLabels,
 } from "@/lib/utils/reviews/describe-review";
 import { reviewHref } from "@/lib/utils/reviews/review-href";
+import { toggleItem } from "@/lib/utils/toggle-item";
 
 // The signed-in user's reviews, newest first as the API returns them, or an
 // empty state that points at the first one. Each row shows what was reviewed,
 // when, and its state, and links to the review: its room, or its results
-// once it has ended.
-const ReviewList = ({ reviews }: { reviews: Review[] }) =>
-    reviews.length === 0 ? (
+// once it has ended. A checkbox beside each row selects it, so several can
+// be deleted at once from the bar above. Reviews that leave the page (once
+// deleted, say) drop out of the selection.
+const ReviewList = ({ reviews }: { reviews: Review[] }) => {
+    const [selection, setSelection] = useState<string[]>([]);
+    const selected = selection.filter((id) =>
+        reviews.some((review) => review.id === id),
+    );
+
+    return reviews.length === 0 ? (
         <Empty className="border">
             <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -54,10 +70,31 @@ const ReviewList = ({ reviews }: { reviews: Review[] }) =>
             <h2 id="reviews-heading" className="sr-only">
                 Your reviews
             </h2>
+            <ReviewBulkActions
+                reviewIds={reviews.map((review) => review.id)}
+                selected={selected}
+                onSelectedChange={setSelection}
+            />
             <ItemGroup>
                 {reviews.map((review) => (
-                    <div key={review.id} role="listitem">
-                        <Item variant="outline" href={reviewHref(review)}>
+                    <div
+                        key={review.id}
+                        role="listitem"
+                        className="flex items-center gap-3"
+                    >
+                        <Checkbox
+                            aria-label={`Select ${review.repo.full_name}, ${describeTarget(review)}`}
+                            isSelected={selected.includes(review.id)}
+                            onChange={() =>
+                                setSelection(toggleItem(selected, review.id))
+                            }
+                            className="ms-4"
+                        />
+                        <Item
+                            variant="outline"
+                            href={reviewHref(review)}
+                            className="min-w-0 flex-1"
+                        >
                             <ItemContent>
                                 <ItemTitle>
                                     <h3>{review.repo.full_name}</h3>
@@ -84,5 +121,6 @@ const ReviewList = ({ reviews }: { reviews: Review[] }) =>
             </ItemGroup>
         </section>
     );
+};
 
 export { ReviewList };
