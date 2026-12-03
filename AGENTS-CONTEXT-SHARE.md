@@ -45,7 +45,11 @@ The stock shadcn components will be restyled later.
 
 The web app needs these API changes. Move each into the relevant contract when it is implemented, and remove it from here.
 
-None open.
+- **Keep the reviewer's tool calls in the saved transcript.** The room's live captions show each tool call where it happened ("Read src/app.ts", "Showed src/app.ts, lines 3–9"), and the user wants the results page transcript to show them too, so a review reads back the way the call went. Today `TranscriptTurn.role` is only `agent` or `user`, so the web can't send them without `end` rejecting the request.
+  - Accept `role: "tool"` turns in the `end` transcript: `{role: "tool", message, time_in_call_seconds}`, where `message` is the web's short past-tense label for the call. The web writes the wording, as it already does for spoken turns. Keep them in order with the spoken turns and count them toward the 300-turn and 100,000-character limits.
+  - Return them unchanged in `GET /reviews/{id}/results`.
+  - Leave them out of anything that treats the transcript as speech, such as summary generation, if the API ever builds one from the transcript.
+  - Update the review contract and tell the web here. Until then, the web keeps sending only spoken turns.
 
 ## Web handoffs from the API
 
