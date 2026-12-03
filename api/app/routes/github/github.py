@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
 
-from app.dependencies import RepositoryServiceDependency
+from app.dependencies import ReviewServiceDependency
 from app.middleware.guards.auth import CurrentIdentity
 from app.routes.github.github_dto import (
     BranchesResponse,
@@ -25,25 +25,23 @@ router = APIRouter(
 
 @router.get("/repos")
 async def list_repositories(
-    repositories: RepositoryServiceDependency, identity: CurrentIdentity
+    reviews: ReviewServiceDependency, identity: CurrentIdentity
 ) -> SuccessResponse[RepositoriesResponse]:
-    repos, truncated = await repositories.list_repositories(token=identity.github_token)
+    repos, truncated = await reviews.list_repositories(token=identity.github_token)
     return SuccessResponse(
-        data=RepositoriesResponse(
-            repos=repos, truncated=truncated, install_url=repositories.install_url
-        )
+        data=RepositoriesResponse(repos=repos, truncated=truncated, install_url=reviews.install_url)
     )
 
 
 @router.get("/repos/{owner}/{repo}/branches")
 async def list_branches(
-    repositories: RepositoryServiceDependency,
+    reviews: ReviewServiceDependency,
     owner: NamePart,
     repo: NamePart,
     identity: CurrentIdentity,
     query: SearchQuery = None,
 ) -> SuccessResponse[BranchesResponse]:
-    branches, truncated = await repositories.list_branches(
+    branches, truncated = await reviews.list_branches(
         f"{owner}/{repo}", query=query, token=identity.github_token
     )
     return SuccessResponse(data=BranchesResponse(branches=branches, truncated=truncated))
@@ -51,13 +49,13 @@ async def list_branches(
 
 @router.get("/repos/{owner}/{repo}/pulls")
 async def list_pull_requests(
-    repositories: RepositoryServiceDependency,
+    reviews: ReviewServiceDependency,
     owner: NamePart,
     repo: NamePart,
     identity: CurrentIdentity,
     query: SearchQuery = None,
 ) -> SuccessResponse[PullRequestsResponse]:
-    pulls, truncated = await repositories.list_pull_requests(
+    pulls, truncated = await reviews.list_pull_requests(
         f"{owner}/{repo}", query=query, token=identity.github_token
     )
     return SuccessResponse(data=PullRequestsResponse(pull_requests=pulls, truncated=truncated))
@@ -65,9 +63,9 @@ async def list_pull_requests(
 
 @router.get("/resolve")
 async def resolve(
-    repositories: RepositoryServiceDependency,
+    reviews: ReviewServiceDependency,
     url: Annotated[str, Query(min_length=1, max_length=2048)],
     identity: CurrentIdentity,
 ) -> SuccessResponse[ResolveResponse]:
-    repository, pull_request = await repositories.resolve_link(url, token=identity.github_token)
+    repository, pull_request = await reviews.resolve_link(url, token=identity.github_token)
     return SuccessResponse(data=ResolveResponse(repository=repository, pull_request=pull_request))

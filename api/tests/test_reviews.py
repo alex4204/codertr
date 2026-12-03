@@ -666,7 +666,9 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
 
             def reviews(database):
                 return ReviewService(
-                    transaction=transaction_factory(database), github=GitHub(client)
+                    transaction=transaction_factory(database),
+                    github=GitHub(client),
+                    settings=settings,
                 )
 
             def voice(database):

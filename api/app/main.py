@@ -21,7 +21,6 @@ from app.routes.health.health import router as health_router
 from app.routes.router import create_api_router
 from app.services.auth.auth import AuthService
 from app.services.code.code import CodeService
-from app.services.repositories.repositories import RepositoryService
 from app.services.reviews.reviews import ReviewService
 from app.services.summaries.summaries import SummaryService
 from app.services.user_settings.user_settings import UserSettingsService
@@ -101,7 +100,7 @@ def _create_healthy_app(
         api_key=config.elevenlabs_api_key.get_secret_value() if config.elevenlabs_api_key else None,
         httpx_client=client,
     )
-    review_service = ReviewService(transaction=transaction, github=github)
+    review_service = ReviewService(transaction=transaction, github=github, settings=config)
     code_service = CodeService(review_service=review_service, github=github)
     user_settings_service = UserSettingsService(transaction=transaction, settings=config)
     llm = LLM(settings=config, model=summary_model)
@@ -122,7 +121,6 @@ def _create_healthy_app(
             settings=config,
         ),
         "code_service": code_service,
-        "repository_service": RepositoryService(github=github, settings=config),
         "user_settings_service": user_settings_service,
         "summary_service": SummaryService(
             transaction=transaction, review_service=review_service, llm=llm
