@@ -45,10 +45,10 @@ class Settings(BaseSettings):
     concurrent_reviews: int = Field(default=5, ge=1, le=100)
     # ElevenLabs minutes all users together may use per UTC day.
     daily_voice_minutes: int = Field(default=60, ge=1, le=100_000)
-    # The text model that writes review summaries, as provider:model, and that provider's key.
-    # Without a key, reviews have no summary.
+    # The text model that writes review summaries, as provider:model. Without its provider's key,
+    # reviews have no summary.
     summary_model: str = Field(default="anthropic:claude-haiku-5-5", min_length=3)
-    summary_api_key: SecretStr | None = None
+    anthropic_api_key: SecretStr | None = None
 
     @property
     def auth_cookie_name(self) -> str:

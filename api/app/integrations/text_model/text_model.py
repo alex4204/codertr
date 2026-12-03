@@ -1,4 +1,5 @@
 import pydantic_ai
+from pydantic import SecretStr
 from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.models import Model, infer_model
 from pydantic_ai.providers import Provider, infer_provider_class
@@ -12,11 +13,13 @@ pydantic_ai.BANNER_ENABLED = False
 class TextModel:
     """A text model for writing tasks, through Pydantic AI so the provider is a setting.
 
-    `SUMMARY_MODEL` names it as `provider:model`, such as `anthropic:claude-haiku-5-5`, and
-    `SUMMARY_API_KEY` is that provider's key. Without a key the model is not ready."""
+    `SUMMARY_MODEL` names it as `provider:model`, such as `anthropic:claude-haiku-5-5`. Without
+    that provider's key, such as `ANTHROPIC_API_KEY`, the model is not ready."""
 
     def __init__(self, *, settings: Settings, model: Model | None = None) -> None:
-        key = settings.summary_api_key
+        # Another provider needs its key setting here, and its Pydantic AI extra installed.
+        keys: dict[str, SecretStr | None] = {"anthropic": settings.anthropic_api_key}
+        key = keys.get(settings.summary_model.partition(":")[0])
         if model is None and key is not None:
 
             def provider(name: str) -> Provider[object]:
