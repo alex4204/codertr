@@ -27,6 +27,9 @@
 - The model treats showing as answering. It said "Here is the rate limiting logic", called `show_code` and stopped. The prompt and the `show_code` description say to carry on explaining after it returns.
 - A greeting rule fires more than once. "When the call connects, greet the user" made the reviewer greet again when the user said "Hello?" mid-call. Say to greet once and what a later "hello" means.
 - Without context, the model explores. With only a repository name, a simple question became a search, a listing and a read, one after another, in silence.
+- The model judges code by its file names. Asked how to improve a feature, it listed a folder and gave four suggestions, the first wrong ("add a sliding window" to code that already had one). It had never read the file. The prompt now says to read code before describing or suggesting changes to it, and to give one or two suggestions at a time, each with its code shown.
+- The model says it is showing code without showing it. "Here are the key lines" came with no `show_code` call, twice, and it named single lines while the viewer still showed a 12-line block. The prompt says to show exactly the lines it means, and to call `show_code` whenever the user asks to see something.
+- The model stops after a lookup, or partway through an explanation. "Let me look inside" and "The component starts by grouping…" each ended a reply, leaving the user to say "And?". The prompt says a lookup is part of the answer, for every tool, not just `show_code`. Some of these stops are on the browser or provider side; see the web handoff in [AGENTS-CONTEXT-SHARE.md](../../../../AGENTS-CONTEXT-SHARE.md).
 
 ## Changing the prompt
 
