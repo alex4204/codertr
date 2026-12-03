@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.config import Settings
-from app.main import create_app
+from tests.build_app import build_app
 
 
 def test_shared_transport_is_used_and_closed_on_shutdown(review_database: str) -> None:
@@ -36,7 +36,7 @@ def test_shared_transport_is_used_and_closed_on_shutdown(review_database: str) -
         environment="test",
         database_url=SecretStr(review_database),
     )
-    app = create_app(settings, transport=transport)
+    app = build_app(settings, transport=transport)
     with TestClient(app) as client:
         response = client.post(
             "/reviews",

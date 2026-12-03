@@ -8,7 +8,7 @@ Prefer straightforward, cohesive modules and explicit dependencies. Do not copy 
 
 - Use Python 3.12+ and the installable `app/` package. Use absolute package imports; never modify `sys.path`.
 - Keep every `__init__.py` limited to a single `#` comment. Do not add docstrings, imports, re-exports, or initialisation logic to these files.
-- Construct services once per application and pass dependencies through their constructors. Make constructors that take more than one dependency keyword-only (`*`) and call them with named arguments, assigning one attribute per line. Expose service instances through lifespan and inject them into handlers with typed `Depends` parameters. Keep access to lifespan state in dependency functions. Reserve `app.state` for global application configuration/status: `healthy` and the validated `settings`, read through `SettingsDependency`. Lifespan owns the shared HTTP client's cleanup. Tests can pass a mock transport into `create_app` and should enter `TestClient` as a context manager to run lifespan.
+- Construct services once per application and pass dependencies through their constructors. Make constructors that take more than one dependency keyword-only (`*`) and call them with named arguments, assigning one attribute per line. Expose service instances through lifespan and inject them into handlers with typed `Depends` parameters. Keep access to lifespan state in dependency functions. Reserve `app.state` for global application configuration/status: `healthy` and the validated `settings`, read through `SettingsDependency`. Lifespan owns the shared HTTP client's cleanup. `create_app()` takes no arguments and reads `get_config()`. Tests build apps with `tests/build_app.py`, which supplies their settings, a mock transport and a fake LLM, and should enter `TestClient` as a context manager to run lifespan.
 - Every route collection has a matching subfolder: `routes/<name>/<name>.py`, with Pydantic request/response DTOs alongside it in `routes/<name>/<name>_dto.py`.
 - Use a module-level `APIRouter` and decorate module-level endpoint functions, as in the health router.
 - `routes/router.py` is the exception: keep this router aggregator directly in `routes/`, without its own subfolder.
@@ -54,7 +54,7 @@ Explain complex regular expressions in a nearby comment covering purpose, matchi
 
 - `pyproject.toml` is the dependency and tool configuration source. Commit `uv.lock`; use `uv sync --locked` for reproducible installs.
 - Run commands from `api/`: `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy app`, and `uv run pytest`.
-- Tests must not require live credentials or network access. Use the application factory with mock transports and constructor-injected services; do not introduce production dependency overrides.
+- Tests must not require live credentials or network access. Use `build_app` with mock transports and constructor-injected services; do not introduce production dependency overrides.
 - Update `.env.example` and `README.md` whenever setup changes.
 
 Run checks from `api/` for code changes:

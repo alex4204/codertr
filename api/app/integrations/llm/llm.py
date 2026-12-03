@@ -16,11 +16,12 @@ class LLM:
     `SUMMARY_MODEL` names it as `provider:model`, such as `anthropic:claude-haiku-5-5`. Without
     that provider's key, such as `ANTHROPIC_API_KEY`, the model is not ready."""
 
-    def __init__(self, *, settings: Settings, model: Model | None = None) -> None:
+    def __init__(self, *, settings: Settings) -> None:
         # Another provider needs its key setting here, and its Pydantic AI extra installed.
         keys: dict[str, SecretStr | None] = {"anthropic": settings.anthropic_api_key}
         key = keys.get(settings.summary_model.partition(":")[0])
-        if model is None and key is not None:
+        model: Model | None = None
+        if key is not None:
 
             def provider(name: str) -> Provider[object]:
                 # Each provider class takes api_key, but their abstract base does not declare it.

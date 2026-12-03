@@ -7,7 +7,6 @@ import httpx
 from elevenlabs import AsyncElevenLabs
 from fastapi import FastAPI
 from pydantic import ValidationError
-from pydantic_ai.models import Model
 
 from app.config import Settings, get_config
 from app.database import Database, StorageUnavailable
@@ -31,21 +30,12 @@ from app.utils.transaction import transaction_factory
 logger = logging.getLogger(__name__)
 
 
-def create_app(
-    settings: Settings | None = None,
-    *,
-    transport: httpx.AsyncBaseTransport | None = None,
-    summary_model: Model | None = None,
-) -> FastAPI:
-    """Serve an unhealthy fallback if application construction fails.
-
-    Tests pass `transport` and `summary_model` in place of the real providers."""
+def create_app() -> FastAPI:
+    """Build the app from the environment's config, or an unhealthy fallback if that fails."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("app").setLevel(logging.INFO)
     try:
-        return _create_healthy_app(
-            settings or get_config(), transport=transport, summary_model=summary_model
-        )
+        return _create_healthy_app(get_config())
     except ValidationError as exc:
         # Settings validation can contain raw environment secrets in its input details.
         logger.error(
@@ -85,14 +75,9 @@ async def _resume_summaries(services: AppServices) -> None:
         logger.warning("Summary resume skipped: storage unavailable")
 
 
-def _create_healthy_app(
-    config: Settings,
-    *,
-    transport: httpx.AsyncBaseTransport | None = None,
-    summary_model: Model | None = None,
-) -> FastAPI:
+def _create_healthy_app(config: Settings) -> FastAPI:
     """Build the full application after validating required configuration."""
-    client = httpx.AsyncClient(timeout=10.0, transport=transport)
+    client = httpx.AsyncClient(timeout=10.0)
     database = Database(config)
     transaction = transaction_factory(database)
     github = GitHub(client)
@@ -103,7 +88,7 @@ def _create_healthy_app(
     review_service = ReviewService(transaction=transaction, github=github, settings=config)
     code_service = CodeService(review_service=review_service, github=github)
     user_service = UserService(transaction=transaction, settings=config)
-    llm = LLM(settings=config, model=summary_model)
+    llm = LLM(settings=config)
     services: AppServices = {
         "auth_service": AuthService(
             transaction=transaction,

@@ -16,10 +16,10 @@ from pydantic import SecretStr
 
 from app.database import Database
 from app.integrations.github.github_oauth import GitHubOAuth
-from app.main import create_app
 from app.services.auth.auth import AuthService, token_hash
 from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
+from tests.build_app import build_app
 from tests.test_auth import HEADERS
 
 # Run the real browser-origin guard and session lookup (see conftest.py).
@@ -106,7 +106,7 @@ def provider():
 def browser(settings, provider):
     def app():
         return TestClient(
-            create_app(settings, transport=httpx.MockTransport(provider.handle)),
+            build_app(settings, transport=httpx.MockTransport(provider.handle)),
             base_url="https://localhost",
         )
 
@@ -211,7 +211,7 @@ def test_wrong_state_and_wrong_browser_never_call_github(browser, provider):
 def test_plain_http_development_cookie_names(settings, provider):
     local = settings.model_copy(update={"auth_cookie_secure": False})
     with TestClient(
-        create_app(local, transport=httpx.MockTransport(provider.handle)),
+        build_app(local, transport=httpx.MockTransport(provider.handle)),
         base_url="http://localhost",
     ) as client:
         start, query = begin(client)
@@ -376,13 +376,13 @@ def test_rate_limit_keys_on_the_visitor_ip_reported_by_a_trusted_proxy(
     trusted = settings.model_copy(update={"trusted_proxy_ips": ["testclient"]})
     transport = httpx.MockTransport(provider.handle)
     with TestClient(
-        create_app(trusted, transport=transport), base_url="https://localhost"
+        build_app(trusted, transport=transport), base_url="https://localhost"
     ) as client:
         assert [start(client, "203.0.113.1"), start(client, "203.0.113.2")] == [200, 200]
         assert start(client, "203.0.113.1") == 429
     # An untrusted peer's header is ignored, so its forged addresses share its own bucket.
     with TestClient(
-        create_app(settings, transport=transport), base_url="https://localhost"
+        build_app(settings, transport=transport), base_url="https://localhost"
     ) as client:
         assert [start(client, "198.51.100.1"), start(client, "198.51.100.2")] == [200, 429]
 

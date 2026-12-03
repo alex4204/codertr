@@ -18,7 +18,6 @@ from app.database import Database
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
 from app.integrations.llm.llm import LLM
-from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
@@ -27,6 +26,7 @@ from app.services.user.user import UserService
 from app.services.voice.voice import VoiceService
 from app.utils.errors import AppError
 from app.utils.transaction import transaction_factory
+from tests.build_app import build_app
 
 # Run the real browser-origin guard and session lookup (see conftest.py).
 REAL_GUARDS = True
@@ -265,7 +265,7 @@ def stub_identity(monkeypatch):
 @pytest.fixture
 def client(stub_identity, provider, settings):
     with TestClient(
-        create_app(settings, transport=httpx.MockTransport(provider.handle)),
+        build_app(settings, transport=httpx.MockTransport(provider.handle)),
         base_url="https://localhost",
     ) as browser:
         browser.cookies.set("__Host-session_id", "one")
@@ -740,7 +740,7 @@ def test_daily_voice_budget_outlives_deleted_reviews(
         }
     )
     with TestClient(
-        create_app(budget, transport=httpx.MockTransport(provider.handle)),
+        build_app(budget, transport=httpx.MockTransport(provider.handle)),
         base_url="https://localhost",
     ) as client:
         client.cookies.set("__Host-session_id", "one")
@@ -841,10 +841,10 @@ def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, p
         return client.get(f"/reviews/{rid}/results").json()["data"]
 
     with TestClient(
-        create_app(
+        build_app(
             settings,
             transport=httpx.MockTransport(provider.handle),
-            summary_model=FunctionModel(write),
+            model=FunctionModel(write),
         ),
         base_url="https://localhost",
     ) as client:
@@ -866,7 +866,7 @@ def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, p
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
     def app():
         return TestClient(
-            create_app(settings, transport=httpx.MockTransport(provider.handle)),
+            build_app(settings, transport=httpx.MockTransport(provider.handle)),
             base_url="https://localhost",
         )
 
@@ -957,7 +957,7 @@ def test_owner_deletes_a_finished_review_with_its_call_data(client, review_datab
 def test_review_requires_configured_database(stub_identity, provider):
     settings = Settings(_env_file=None, environment="test")
     with TestClient(
-        create_app(settings, transport=httpx.MockTransport(provider.handle)),
+        build_app(settings, transport=httpx.MockTransport(provider.handle)),
         base_url="https://localhost",
     ) as browser:
         browser.cookies.set("__Host-session_id", "one")
