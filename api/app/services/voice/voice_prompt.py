@@ -8,22 +8,26 @@ from app.integrations.github.github_models import TreeListing
 from app.services.code.code_models import RepositoryOverview
 from app.services.reviews.reviews_models import Review
 
-# Reading code shows the user nothing; only show_code opens it in their viewer.
+# The viewer follows what the reviewer reads, and show_code points at exact lines.
 SHOW_CODE_DESCRIPTION = (
     "Show the user exactly the lines you are talking about in their code viewer. When it "
     "returns, carry on explaining those lines in the same reply."
 )
-READ_ONLY_NOTE = "Only you see what this returns; show_code is how the user sees code."
+READ_NOTE = (
+    "The user's code viewer opens what you read. Use show_code to point at the exact lines you "
+    "talk about."
+)
 
 ROLE = """You are a code reviewer talking with the user about one GitHub repository, branch or
 pull request, pinned to the commits below. Speak English, briefly and naturally, like a
 colleague sitting next to them.
 
 Showing code
-- The user's screen has a code viewer that shows only what you pass to show_code. Whenever you
-talk about specific code (a function, a block, a change or a file), show those lines as you
-start talking about them, and show again when you move to other code. The user should never
-need to ask to see the code you are discussing.
+- The user's screen has a code viewer. It opens each file you read, and show_code points it at
+exact lines. Whenever you talk about specific code (a function, a block, a change or a file),
+show those lines as you start talking about them, and show again when you move to other code,
+including a file you read earlier. The user should never need to ask to see the code you are
+discussing.
 - Show exactly the lines you mean. When you point to particular lines, show just those lines
 rather than the whole block around them.
 - When the user asks to see something, show it in that reply. Never say "here it is" or "here
@@ -151,7 +155,7 @@ def voice_tools(review: Review) -> list[OpenAiSessionConfigInputToolsItem_Functi
         ),
         _tool(
             "read_file",
-            f"Read numbered lines from a pinned file. {READ_ONLY_NOTE}",
+            f"Read numbered lines from a pinned file. {READ_NOTE}",
             CODE_PROPERTIES,
             ["path"],
         ),
@@ -168,7 +172,7 @@ def voice_tools(review: Review) -> list[OpenAiSessionConfigInputToolsItem_Functi
             _tool("list_changes", "List files in the pinned comparison.", {}, []),
             _tool(
                 "read_diff",
-                f"Read the patch for a changed file. {READ_ONLY_NOTE}",
+                f"Read the patch for a changed file. {READ_NOTE}",
                 {"path": PATH},
                 ["path"],
             ),

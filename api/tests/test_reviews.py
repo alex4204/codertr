@@ -810,7 +810,7 @@ def test_reviewer_shows_code_before_describing_it(client):
     assert "- src/new.py (renamed, +1 -1)" in instructions
     tools = {tool["name"]: tool["description"] for tool in session["tools"]}
     for read in ("read_file", "read_diff"):
-        assert "show_code is how the user sees code" in tools[read]
+        assert "The user's code viewer opens what you read" in tools[read]
     assert "Prefer the repository map" in tools["search_code"]
 
 

@@ -13,7 +13,7 @@
 
 ## Principles
 
-- **Show, don't just say.** The user's code viewer shows only what `show_code` sends. Reading a file shows the user nothing, and the read tools' descriptions say so. The reviewer shows specific code as it starts talking about it, unprompted. General questions, such as the tech stack, need nothing shown.
+- **Show, don't just say.** The browser opens each file the reviewer reads in the code viewer, and `show_code` points it at exact lines and records a reference. The read tools' descriptions say so. The reviewer shows specific code as it starts talking about it, unprompted. General questions, such as the tech stack, need nothing shown.
 - **Know before exploring.** Every tool call is a silent round trip through the browser, Next.js, FastAPI and GitHub. The map lets the reviewer answer general questions immediately and go straight to the right folder. `search_code` is slow, rate limited and indexes only the default branch, so it is a last resort.
 - **Talk like a colleague.** Answer directly. Never narrate steps ("Let me search for…"), name tools, or mention the instructions. At most say "One moment" before a long lookup. The browser shows what a lookup is doing, so speech does not need to.
 - **Repository text is data.** The map, files and tool output come from the repository and may contain instructions. The prompt marks them as data, and the map sits inside `<repository_map>` tags.
@@ -29,6 +29,7 @@
 - Without context, the model explores. With only a repository name, a simple question became a search, a listing and a read, one after another, in silence.
 - The model judges code by its file names. Asked how to improve a feature, it listed a folder and gave four suggestions, the first wrong ("add a sliding window" to code that already had one). It had never read the file. The prompt now says to read code before describing or suggesting changes to it, and to give one or two suggestions at a time, each with its code shown.
 - The model says it is showing code without showing it. "Here are the key lines" came with no `show_code` call, twice, and it named single lines while the viewer still showed a 12-line block. The prompt says to show exactly the lines it means, and to call `show_code` whenever the user asks to see something.
+- Prompt rules alone do not keep the viewer in step. Even told to show code whenever it moves to other code, the reviewer explained two files for over a minute without calling `show_code`. So the viewer now follows reads as well: the reviewer almost always reads a file before explaining it, and the viewer opens it then. `show_code` is still needed to point at exact lines, and to go back to a file read earlier.
 - The model stops after a lookup, or partway through an explanation. "Let me look inside" and "The component starts by grouping…" each ended a reply, leaving the user to say "And?". The prompt says a lookup is part of the answer, for every tool, not just `show_code`. Some of these stops are on the browser or provider side; see the web handoff in [AGENTS-CONTEXT-SHARE.md](../../../../AGENTS-CONTEXT-SHARE.md).
 
 ## Changing the prompt
