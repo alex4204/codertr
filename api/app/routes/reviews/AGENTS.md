@@ -38,7 +38,7 @@ File {
 
 SearchMatch { path: string, fragments: string[], html_url: string }
 
-TranscriptTurn { role: "agent" | "user", message: string, time_in_call_seconds: number }
+TranscriptTurn { role: "agent" | "user" | "tool", message: string, time_in_call_seconds: number }
 
 Summary {
   overview: string
@@ -99,6 +99,7 @@ FastAPI builds the Realtime instructions from bounded, pinned repo or comparison
 The browser ends a call by submitting `{outcome: "completed" | "interrupted", transcript: TranscriptTurn[], summary: Summary | null}` to `POST /reviews/{id}/end`.
 
 - For an explicit end, the browser stops the microphone and requests the summary through the `submit_review_summary` tool, waits within a bounded deadline, closes the audio connection and submits.
+- `tool` turns are the browser's short past-tense labels for the reviewer's tool calls, such as "Read src/app.ts", kept in order with the spoken turns. They count toward the transcript limits and come back unchanged in results. Anything that treats the transcript as speech skips them.
 - A missing summary yields `summary_status: "unavailable"` and keeps any valid transcript.
 - A drop before submission leaves the server-recorded references, and the review becomes interrupted when its deadline passes.
 - Results are terminal after the first accepted finalisation. Transcript and summary are browser-submitted call data without provider attestation.

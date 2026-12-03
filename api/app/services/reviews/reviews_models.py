@@ -99,9 +99,11 @@ class Review(BaseModel):
 
 
 class TranscriptTurn(BaseModel):
+    """A spoken turn, or a short label for a reviewer tool call (`tool`), in call order."""
+
     model_config = ConfigDict(extra="forbid")
 
-    role: Literal["agent", "user"]
+    role: Literal["agent", "user", "tool"]
     message: ResultText
     time_in_call_seconds: float = Field(ge=0, le=7500, allow_inf_nan=False)
 

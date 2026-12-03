@@ -349,7 +349,10 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     assert busy.status_code == 429 and error_code(busy) == "capacity_exceeded"
     payload = {
         "outcome": "completed",
-        "transcript": [{"role": "user", "message": "Show the config.", "time_in_call_seconds": 2}],
+        "transcript": [
+            {"role": "user", "message": "Show the config.", "time_in_call_seconds": 2},
+            {"role": "tool", "message": "Read config.py", "time_in_call_seconds": 3},
+        ],
         "summary": {
             "overview": "Covered config.",
             "topics": [],
@@ -364,7 +367,7 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     results = client.get(f"/reviews/{rid}/results").json()["data"]
     assert results["state"] == "completed"
     assert results["summary_status"] == "available" and results["final"]
-    assert len(results["transcript"]) == 1
+    assert [turn["role"] for turn in results["transcript"]] == ["user", "tool"]
     assert error_code(client.post(f"/reviews/{rid}/connected", headers=ORIGIN)) == "review_ended"
     assert client.post(f"/reviews/{another}/start", headers=ORIGIN).status_code == 200
 
