@@ -3,7 +3,7 @@ import "server-only";
 import type { Voice } from "@/lib/types/settings";
 import { apiFetch } from "@/services/api/api";
 
-// The signed-in user's settings (api/app/routes/user_settings/AGENTS.md).
+// The signed-in user's settings (api/app/routes/user/AGENTS.md).
 // Nothing is cached: a saved change must show the next time Settings opens.
 
 // The voices the reviewer can speak with, in display order.
