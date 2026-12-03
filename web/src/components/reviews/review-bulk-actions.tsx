@@ -1,6 +1,6 @@
 "use client";
 
-import { TrashIcon } from "@heroicons/react/24/outline";
+import { ChevronDownIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useActionState, useState } from "react";
 import { toast } from "sonner";
 
@@ -12,14 +12,16 @@ import { AlertDialogFooter } from "@/components/ui/alert-dialog/alert-dialog-foo
 import { AlertDialogHeader } from "@/components/ui/alert-dialog/alert-dialog-header";
 import { AlertDialogTitle } from "@/components/ui/alert-dialog/alert-dialog-title";
 import { Button } from "@/components/ui/button/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { DropdownMenu } from "@/components/ui/dropdown-menu/dropdown-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu/dropdown-menu-item";
+import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu/dropdown-menu-separator";
+import { DropdownMenuTrigger } from "@/components/ui/dropdown-menu/dropdown-menu-trigger";
 import { plural } from "@/lib/utils/plural";
 
-// The bar above the reviews list for acting on several at once: a checkbox
-// that selects every review on the page (or clears them), how many are
-// selected, and Delete, which asks for confirmation and then deletes them
-// together. The toasts say how many went and, if some couldn't (during a
-// call, say), why.
+// The reviews list's Actions menu, always there: select every review on the
+// page, clear the selection, or delete the selected reviews (each needs a
+// selection). Delete asks for confirmation; toasts then say how many were
+// deleted and, if some couldn't be (during a call, say), why.
 const ReviewBulkActions = ({
     reviewIds,
     selected,
@@ -50,30 +52,40 @@ const ReviewBulkActions = ({
         null,
     );
     const count = selected.length;
-    const all = count > 0 && count === reviewIds.length;
 
     return (
-        <div className="flex min-h-9 items-center gap-3 px-4">
-            <Checkbox
-                aria-label="Select every review on this page"
-                isSelected={all}
-                isIndeterminate={count > 0 && !all}
-                onChange={() => onSelectedChange(all ? [] : reviewIds)}
-            />
-            <p role="status" className="text-sm text-muted-foreground">
-                {count > 0 ? `${count} selected` : "Select all"}
-            </p>
-            {count > 0 && (
-                <Button
-                    variant="destructive"
-                    size="sm"
-                    className="ms-auto"
-                    onPress={() => setIsDeleting(true)}
-                >
-                    <TrashIcon aria-hidden="true" />
-                    Delete
+        <>
+            <DropdownMenuTrigger>
+                <Button variant="outline">
+                    Actions
+                    <ChevronDownIcon aria-hidden="true" />
                 </Button>
-            )}
+                <DropdownMenu placement="bottom end" className="w-auto">
+                    <DropdownMenuItem
+                        isDisabled={count === reviewIds.length}
+                        onAction={() => onSelectedChange(reviewIds)}
+                    >
+                        Select all on this page
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                        isDisabled={count === 0}
+                        onAction={() => onSelectedChange([])}
+                    >
+                        Clear selection
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        variant="destructive"
+                        isDisabled={count === 0}
+                        onAction={() => setIsDeleting(true)}
+                    >
+                        <TrashIcon aria-hidden="true" />
+                        {count > 0
+                            ? `Delete ${plural(count, "review")}`
+                            : "Delete selected"}
+                    </DropdownMenuItem>
+                </DropdownMenu>
+            </DropdownMenuTrigger>
             <AlertDialogContent
                 isOpen={isDeleting}
                 onOpenChange={setIsDeleting}
@@ -110,7 +122,7 @@ const ReviewBulkActions = ({
                     </AlertDialogFooter>
                 </form>
             </AlertDialogContent>
-        </div>
+        </>
     );
 };
 
