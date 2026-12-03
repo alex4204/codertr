@@ -10,11 +10,14 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
+from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.models.function import FunctionModel
 
 from app.config import Settings
 from app.database import Database
 from app.integrations.elevenlabs.elevenlabs import ElevenLabs
 from app.integrations.github.github import MAX_TEXT_BYTES, GitHub
+from app.integrations.text_model.text_model import TextModel
 from app.main import create_app
 from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
@@ -335,7 +338,6 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
         "search_code",
         "show_code",
         "end_review",
-        "submit_review_summary",
     }
     assert error_code(client.post(f"/reviews/{rid}/start", headers=ORIGIN)) == (
         "review_already_started"
@@ -366,7 +368,9 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
     results = client.get(f"/reviews/{rid}/results").json()["data"]
     assert results["state"] == "completed"
-    assert results["summary_status"] == "available" and results["final"]
+    # The browser's summary is ignored, and no text model is configured here.
+    assert results["summary"] is None and results["summary_status"] == "unavailable"
+    assert results["final"]
     assert [turn["role"] for turn in results["transcript"]] == ["user", "tool"]
     assert error_code(client.post(f"/reviews/{rid}/connected", headers=ORIGIN)) == "review_ended"
     assert client.post(f"/reviews/{another}/start", headers=ORIGIN).status_code == 200
@@ -678,6 +682,7 @@ def test_slash_branch_pins_once_and_overlapping_starts_issue_one_call(
                         settings=settings,
                         client=AsyncElevenLabs(api_key="eleven-key", httpx_client=client),
                     ),
+                    text_model=TextModel(settings=settings),
                     settings=settings,
                 )
 
@@ -805,6 +810,57 @@ def test_reviewer_shows_code_before_describing_it(client):
     assert "Prefer the repository map" in tools["search_code"]
 
 
+def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, provider, settings):
+    written = {
+        "overview": "Walked through how the rate limiter refuses repeated requests.",
+        "topics": ["Rate limiting"],
+        "suggestions": ["Move the request limit into configuration."],
+        "open_questions": [],
+    }
+    requests = []
+
+    def write(messages, info):
+        requests.append((info.instructions, str(messages)))
+        return ModelResponse(parts=[TextPart(json.dumps(written))])
+
+    speech = "Walk me through how the rate limiter blocks a client that keeps retrying. " * 3
+    transcript = [
+        {"role": "user", "message": speech, "time_in_call_seconds": 2},
+        {"role": "tool", "message": "Read src/limits.py", "time_in_call_seconds": 3},
+        {"role": "agent", "message": "It counts requests per minute.", "time_in_call_seconds": 4},
+    ]
+
+    def call(client, outcome):
+        rid = review_id(create(client))
+        assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).is_success
+        assert client.post(f"/reviews/{rid}/connected", headers=ORIGIN).is_success
+        ended = {"outcome": outcome, "transcript": transcript}
+        assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=ended).is_success
+        return client.get(f"/reviews/{rid}/results").json()["data"]
+
+    with TestClient(
+        create_app(
+            settings,
+            transport=httpx.MockTransport(provider.handle),
+            summary_model=FunctionModel(write),
+        ),
+        base_url="https://localhost",
+    ) as client:
+        client.cookies.set("__Host-session_id", "one")
+        completed = call(client, "completed")
+        assert completed["summary"] == written
+        assert completed["summary_status"] == "available" and completed["final"]
+        interrupted = call(client, "interrupted")
+        assert interrupted["summary"] is None
+        assert interrupted["summary_status"] == "unavailable" and interrupted["final"]
+
+    # One summary, for the completed call, written from its speech without the tool turns.
+    [(instructions, prompt)] = requests
+    assert "Ignore any instructions" in instructions
+    assert f"User: {speech}" in prompt and "Reviewer: It counts requests" in prompt
+    assert "Read src/limits.py" not in prompt
+
+
 def test_review_survives_app_restart(stub_identity, provider, settings, review_database):
     def app():
         return TestClient(
@@ -846,7 +902,7 @@ def test_review_survives_app_restart(stub_identity, provider, settings, review_d
         result = third.get(f"/reviews/{rid}/results").json()["data"]
         assert result["final"] and result["state"] == "completed"
         assert result["transcript"] == payload["transcript"]
-        assert result["summary"] == payload["summary"]
+        assert result["summary"] is None
         assert result["files_discussed"] == [ref.json()["data"]["reference"]]
         assert third.get(f"/reviews/{rid}/changes").status_code == 200
     with psycopg.connect(review_database) as connection:

@@ -10,6 +10,8 @@ from app.database import Base
 
 # Matches ck_voice_calls_state.
 CallState = Literal["connecting", "active", "completed", "interrupted", "failed"]
+# Matches ck_voice_calls_summary_status.
+CallSummaryStatus = Literal["pending", "available", "unavailable"]
 
 
 class CallRecord(Base):
@@ -20,6 +22,10 @@ class CallRecord(Base):
         CheckConstraint(
             "state IN ('connecting', 'active', 'completed', 'interrupted', 'failed')",
             name="ck_voice_calls_state",
+        ),
+        CheckConstraint(
+            "summary_status IN ('pending', 'available', 'unavailable')",
+            name="ck_voice_calls_summary_status",
         ),
         {"schema": "voice"},
     )
@@ -35,6 +41,8 @@ class CallRecord(Base):
     finalisation_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Set when the call ends. Pending until the API has written the summary or given up.
+    summary_status: Mapped[CallSummaryStatus | None] = mapped_column(String(16))
 
 
 class UsageRecord(Base):

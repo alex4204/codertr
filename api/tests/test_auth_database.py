@@ -293,8 +293,12 @@ def test_rename_rotates_browser_session_and_logout_all(browser, provider):
         assert result.status_code == 200
         new = result.json()["data"]
         assert new["user"] == {"id": old["user"]["id"], "github_login": "renamed"}
+        # Replace, not add: the test client keeps a cookie set without a domain beside the
+        # server's own.
+        other.cookies.delete(SESSION_COOKIE)
         other.cookies.set(SESSION_COOKIE, previous_cookie)
         assert other.get("/auth/session").status_code == 401
+        other.cookies.delete(SESSION_COOKIE)
         other.cookies.set(SESSION_COOKIE, other_token)
         assert other.get("/auth/session").status_code == 200
         assert first.post("/auth/logout-all", headers=HEADERS).status_code == 200

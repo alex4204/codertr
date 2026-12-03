@@ -13,6 +13,7 @@ from app.integrations.elevenlabs.elevenlabs import (
     RealtimeCredential,
     request_failed,
 )
+from app.integrations.text_model.text_model import TextModel
 from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 from app.services.code.code import CodeService
 from app.services.code.code_models import RepositoryOverview
@@ -28,6 +29,7 @@ from app.services.reviews.reviews_models import (
     SummaryStatus,
     TranscriptTurn,
 )
+from app.services.summaries.summary_prompt import deserves_summary
 from app.services.user_settings.user_settings import UserSettingsService
 from app.services.voice.voice_prompt import voice_instructions, voice_tools
 from app.utils.errors import AppError
@@ -64,6 +66,7 @@ class VoiceService:
         code_service: CodeService,
         user_settings: UserSettingsService,
         elevenlabs: ElevenLabs,
+        text_model: TextModel,
         settings: Settings,
     ) -> None:
         self._transaction = transaction
@@ -71,6 +74,7 @@ class VoiceService:
         self._code_service = code_service
         self._user_settings = user_settings
         self._elevenlabs = elevenlabs
+        self._text_model = text_model
         self.settings = settings
 
     @property
@@ -120,7 +124,10 @@ class VoiceService:
         return await self._review_service.get_review(review_id, owner)
 
     async def end_call(self, review_id: UUID, owner: UUID, result: EndReview) -> Review:
-        """Store the call's outcome. Ending a finished review again returns it unchanged."""
+        """Store the call's outcome. Ending a finished review again returns it unchanged.
+
+        A completed call with enough speech is left with a pending summary, which
+        `SummaryService.write_summary` writes. The browser's `summary` is ignored."""
         async with self._transaction() as tx:
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             if review.state in FINISHED_STATES:
@@ -132,7 +139,8 @@ class VoiceService:
             call.ended_at = _now()
             await self._charge_actual_time(tx, call)
             call.transcript = [turn.model_dump(mode="json") for turn in result.transcript]
-            call.summary = result.summary.model_dump(mode="json") if result.summary else None
+            summarise = self._text_model.ready and deserves_summary(result)
+            call.summary_status = "pending" if summarise else "unavailable"
         return await self._review_service.get_review(review_id, owner)
 
     async def save_highlight(
@@ -165,7 +173,8 @@ class VoiceService:
         summary = Summary.model_validate(call.summary) if call and call.summary else None
         status: SummaryStatus = "pending"
         if finished:
-            status = "available" if summary else "unavailable"
+            # A call that ended without `end`, such as a closed tab, never gets a status.
+            status = (call.summary_status if call else None) or "unavailable"
         return ReviewResults(
             review_id=review_id,
             state=review.state,
@@ -173,7 +182,7 @@ class VoiceService:
             summary=summary,
             summary_status=status,
             files_discussed=[to_file_reference(record) for record in references],
-            final=finished,
+            final=finished and status != "pending",
         )
 
     async def _reserve_call_slot(

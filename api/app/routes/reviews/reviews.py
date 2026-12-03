@@ -1,11 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, BackgroundTasks, Query
 
 from app.dependencies import (
     CodeServiceDependency,
     ReviewServiceDependency,
+    SummaryServiceDependency,
     VoiceServiceDependency,
 )
 from app.integrations.elevenlabs.elevenlabs import REALTIME_WEBSOCKET_URL
@@ -119,11 +120,17 @@ async def connected(
 
 @router.post("/{review_id}/end")
 async def end(
-    voice: VoiceServiceDependency, review_id: UUID, body: EndReview, identity: CurrentIdentity
+    voice: VoiceServiceDependency,
+    summaries: SummaryServiceDependency,
+    background: BackgroundTasks,
+    review_id: UUID,
+    body: EndReview,
+    identity: CurrentIdentity,
 ) -> SuccessResponse[ReviewResponse]:
-    return SuccessResponse(
-        data=ReviewResponse(review=await voice.end_call(review_id, identity.user_id, body))
-    )
+    review = await voice.end_call(review_id, identity.user_id, body)
+    # Runs after the response is sent, and does nothing unless the summary is pending.
+    background.add_task(summaries.write_summary, review_id, identity.user_id)
+    return SuccessResponse(data=ReviewResponse(review=review))
 
 
 @router.get("/{review_id}/results")

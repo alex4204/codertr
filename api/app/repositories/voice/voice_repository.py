@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.reviews.reviews_map import ReviewRecord
 from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 
 
@@ -44,6 +45,15 @@ class VoiceRepository:
 
     def add_call(self, call: CallRecord) -> None:
         self._session.add(call)
+
+    async def list_pending_summaries(self) -> list[tuple[UUID, UUID]]:
+        """Reviews whose summary is still to be written, with their owners."""
+        rows = await self._session.execute(
+            select(CallRecord.review_id, ReviewRecord.user_id)
+            .join(ReviewRecord, ReviewRecord.id == CallRecord.review_id)
+            .where(CallRecord.summary_status == "pending")
+        )
+        return [(review_id, owner) for review_id, owner in rows]
 
     async def list_references(self, review_id: UUID) -> Sequence[FileReferenceRecord]:
         """Return the review's references in the order they were shown."""

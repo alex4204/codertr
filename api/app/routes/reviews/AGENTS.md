@@ -62,7 +62,7 @@ FileDiscussed { path: string, side: "head" | "before", commit_sha: string,
 | `DELETE /reviews/{id}`          |                                                    | `{review_id}`                                                                                          | Deletes the review with its call, transcript, summary and references. Not during a call. |
 | `POST /reviews/{id}/start`      |                                                    | `{review, realtime: {client_secret, expires_at, model, websocket_url, session}, max_duration_seconds}` | One start per review. Treat the client secret as a credential.                           |
 | `POST /reviews/{id}/connected`  |                                                    | `{review}`                                                                                             |                                                                                          |
-| `POST /reviews/{id}/end`        | `{outcome, transcript, summary}`                   | `{review}`                                                                                             | Finalise once. See the end request below.                                                |
+| `POST /reviews/{id}/end`        | `{outcome, transcript}`                            | `{review}`                                                                                             | Finalise once. See the end request below.                                                |
 | `GET /reviews/{id}/tree?path=`  | `path` optional (root by default)                  | `{entries: TreeEntry[], truncated}`                                                                    | Direct children of `path`. `truncated` also covers the app's folder cap.                 |
 | `GET /reviews/{id}/file?path=`  | `path` required, `side=head` (default) or `before` | `{file: File}`                                                                                         | Binary files return `binary_file`. `before` reads the merge base, old path.              |
 | `GET /reviews/{id}/search?q=`   | `q` required, 1–200 chars                          | `{matches: SearchMatch[]}`                                                                             | At most 20 matches. See the search caveat.                                               |
@@ -96,13 +96,18 @@ Reviews never expire. A review, with its call, transcript, summary and reference
 
 FastAPI builds the Realtime instructions from bounded, pinned repo or comparison metadata and a repository map read at the pinned head when `start` is called: the top-level listing, the `src`, `app` and `lib` folders, the changed files, and the start of the README and project manifest. Each part is best effort, and the map is skipped if GitHub takes over 6 seconds. The model reads anything else through tools. The start response carries `realtime.client_secret`, Unix-second `realtime.expires_at`, `realtime.model`, `realtime.websocket_url`, `realtime.session` and the call duration. `session` is the session the credential was minted with, in the provider's snake_case wire shape: `type`, `model`, `instructions`, `tools` (`[{type: "function", name, description, parameters}]` with JSON Schema parameters), `output_modalities`, `max_duration_seconds` and `audio` (`input.format`, `input.transcription`, `input.turn_detection`, `output.format`, `output.voice`). The browser client resends its session on connect, so build that from `realtime.session` unchanged; otherwise it replaces FastAPI's instructions and tools. ElevenLabs transcription takes only `language` (`"en"`), not a transcription model, so do not let the client add its OpenAI default model. `session.audio.output.voice` is the user's chosen voice from the [user settings contract](../user_settings/AGENTS.md). The provider credential expiry is separate from the review and call deadlines. Call `connected` only after the provider connects. Never retry start automatically.
 
-The browser ends a call by submitting `{outcome: "completed" | "interrupted", transcript: TranscriptTurn[], summary: Summary | null}` to `POST /reviews/{id}/end`.
+The browser ends a call by submitting `{outcome: "completed" | "interrupted", transcript: TranscriptTurn[]}` to `POST /reviews/{id}/end`.
 
-- For an explicit end, the browser stops the microphone and requests the summary through the `submit_review_summary` tool, waits within a bounded deadline, closes the audio connection and submits.
+- For an explicit end, the browser stops the microphone, closes the audio connection and submits straight away. A `summary` field is still accepted and ignored, so older browsers keep working.
 - `tool` turns are the browser's short past-tense labels for the reviewer's tool calls, such as "Read src/app.ts", kept in order with the spoken turns. They count toward the transcript limits and come back unchanged in results. Anything that treats the transcript as speech skips them.
-- A missing summary yields `summary_status: "unavailable"` and keeps any valid transcript.
+- The API writes the summary, after `end`, from the saved transcript. Only a `completed` call with at least one user turn and 200 characters of speech gets one; it is then `summary_status: "pending"` and `final` stays false until it settles as `available`, or `unavailable` after two failed attempts. Interrupted calls, short calls and calls that never reach `end` are `unavailable` at once. Poll `results` until `final`; a summary usually takes a few seconds.
+- The summary model sees only the spoken turns, the review's repository and target, and the code shown. It treats them as data. See [Summaries](#summaries).
 - A drop before submission leaves the server-recorded references, and the review becomes interrupted when its deadline passes.
-- Results are terminal after the first accepted finalisation. Transcript and summary are browser-submitted call data without provider attestation.
+- The call's outcome and transcript are terminal after the first accepted finalisation. They are browser-submitted call data without provider attestation.
+
+### Summaries
+
+`SummaryService` writes them with a text model through Pydantic AI, so the provider is configuration: `SUMMARY_MODEL` (`anthropic:claude-haiku-5-5` by default) and `SUMMARY_API_KEY`. Without a key, every summary is `unavailable`. Writing starts as a background task once `end` has responded. Summaries still pending when the API stops are written when it next starts.
 
 ## References
 
@@ -113,7 +118,7 @@ Comparisons use the same immutable revisions for the changes list and patches. A
 - 2,000 entries per folder, 100 changed files, 16,000 characters per patch.
 - 256 KiB of displayed file content, 1 MiB blob read ceiling.
 - Request bodies over 1 MiB return `payload_too_large` (413).
-- Finalisation allows 300 transcript turns and 100,000 total message characters, and `summary` may be null.
+- Finalisation allows 300 transcript turns and 100,000 total message characters.
 - References use one-based inclusive lines in the returned file. A before-side rename returns the old path.
 
 Search caveat: GitHub code search indexes default branches only and allows about 10 requests a minute. Results may not match the pinned SHA; that is acceptable for v1. Throttling returns `github_rate_limited` with `Retry-After`.
@@ -156,5 +161,5 @@ Function tools are declared in the Realtime session configuration. Browser handl
 - Tool errors come back as short sentences ("That file doesn't exist at this commit"), never thrown, so the agent can recover in speech.
 - Selection context (file, revision, bounded line range) is sent as a text conversation item without triggering a spoken response.
 - For change reviews the agent calls `list_changes` first, then uses diffs and surrounding pinned files. Repo mode keeps the original tool flow.
-- `end_review()` runs the same finalisation as the End button; `submit_review_summary` supplies the `Summary` while ending.
+- `end_review()` runs the same finalisation as the End button.
 - The prompt lives in `api/app/services/voice/`, explained in its [AGENTS.md](../../services/voice/AGENTS.md): read-only scope; show specific code with `show_code` as the reviewer starts talking about it, unprompted, and again when moving on (reading shows the user nothing), but answer general questions from the map without showing code; find files from the map and `list_files`, with `search_code` as a last resort; answer directly without narrating steps, naming tools or mentioning the instructions; summarise code instead of reading it aloud, say paths conversationally and keep answers short.
