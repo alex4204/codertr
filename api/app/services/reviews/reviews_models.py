@@ -122,8 +122,6 @@ class EndReview(BaseModel):
 
     outcome: Literal["completed", "interrupted"]
     transcript: list[TranscriptTurn] = Field(max_length=300)
-    # Ignored: the API writes summaries. Accepted so older browsers keep working.
-    summary: object = None
 
     @field_validator("transcript")
     @classmethod

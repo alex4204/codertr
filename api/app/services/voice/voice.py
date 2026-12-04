@@ -127,7 +127,7 @@ class VoiceService:
         """Store the call's outcome. Ending a finished review again returns it unchanged.
 
         A completed call with enough speech is left with a pending summary, which
-        `SummaryService.write_summary` writes. The browser's `summary` is ignored."""
+        `SummaryService.write_summary` writes."""
         async with self._transaction() as tx:
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             if review.state in FINISHED_STATES:

@@ -98,7 +98,7 @@ FastAPI builds the Realtime instructions from bounded, pinned repo or comparison
 
 The browser ends a call by submitting `{outcome: "completed" | "interrupted", transcript: TranscriptTurn[]}` to `POST /reviews/{id}/end`.
 
-- For an explicit end, the browser stops the microphone, closes the audio connection and submits straight away. A `summary` field is still accepted and ignored, so older browsers keep working.
+- For an explicit end, the browser stops the microphone, closes the audio connection and submits straight away.
 - `tool` turns are the browser's short past-tense labels for the reviewer's tool calls, such as "Read src/app.ts", kept in order with the spoken turns. They count toward the transcript limits and come back unchanged in results. Anything that treats the transcript as speech skips them.
 - The API writes the summary, after `end`, from the saved transcript. Only a `completed` call with at least one user turn and 200 characters of speech gets one; it is then `summary_status: "pending"` and `final` stays false until it settles as `available`, or `unavailable` after two failed attempts. Interrupted calls, short calls and calls that never reach `end` are `unavailable` at once. Poll `results` until `final`; a summary usually takes a few seconds.
 - The summary model sees only the spoken turns, the review's repository and target, and the code shown. It treats them as data. See [Summaries](#summaries).

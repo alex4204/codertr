@@ -355,12 +355,6 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
             {"role": "user", "message": "Show the config.", "time_in_call_seconds": 2},
             {"role": "tool", "message": "Read config.py", "time_in_call_seconds": 3},
         ],
-        "summary": {
-            "overview": "Covered config.",
-            "topics": [],
-            "suggestions": [],
-            "open_questions": [],
-        },
     }
     assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
     payload["outcome"] = "interrupted"
@@ -368,7 +362,7 @@ def test_repo_review_lifecycle_and_idempotent_results(client, provider):
     assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=payload).status_code == 200
     results = client.get(f"/reviews/{rid}/results").json()["data"]
     assert results["state"] == "completed"
-    # The browser's summary is ignored, and no LLM is configured here.
+    # No LLM is configured here.
     assert results["summary"] is None and results["summary_status"] == "unavailable"
     assert results["final"]
     assert [turn["role"] for turn in results["transcript"]] == ["user", "tool"]
@@ -749,7 +743,7 @@ def test_daily_voice_budget_outlives_deleted_reviews(
         first, second, third = (review_id(create(client)) for _ in range(3))
         assert client.post(f"/reviews/{first}/start", headers=ORIGIN).is_success
         assert client.post(f"/reviews/{first}/connected", headers=ORIGIN).is_success
-        ended = {"outcome": "completed", "transcript": [], "summary": None}
+        ended = {"outcome": "completed", "transcript": []}
         assert client.post(f"/reviews/{first}/end", headers=ORIGIN, json=ended).is_success
         assert client.delete(f"/reviews/{first}", headers=ORIGIN).is_success
         # The first call's unused time was refunded, so a second full-length call fits.
@@ -877,12 +871,6 @@ def test_review_survives_app_restart(stub_identity, provider, config, review_dat
         "transcript": [
             {"role": "user", "message": "Review this patch.", "time_in_call_seconds": 2}
         ],
-        "summary": {
-            "overview": "Covered the patch.",
-            "topics": [],
-            "suggestions": [],
-            "open_questions": [],
-        },
     }
     with app() as first:
         first.cookies.set("__Host-session_id", "one")
@@ -935,7 +923,7 @@ def test_owner_deletes_a_finished_review_with_its_call_data(client, review_datab
     live = client.delete(f"/reviews/{rid}", headers=ORIGIN)
     assert live.status_code == 409 and error_code(live) == "review_in_progress"
     assert client.post(f"/reviews/{rid}/connected", headers=ORIGIN).is_success
-    ended = {"outcome": "interrupted", "transcript": [], "summary": None}
+    ended = {"outcome": "interrupted", "transcript": []}
     assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=ended).is_success
 
     assert client.delete(f"/reviews/{rid}").status_code == 403
