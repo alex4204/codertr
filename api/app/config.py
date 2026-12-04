@@ -1,6 +1,6 @@
 from typing import Literal, Self
 
-from pydantic import BaseModel, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,7 +46,8 @@ class ElevenLabsConfig(BaseModel):
 class ReviewConfig(BaseModel):
     """Limits on voice reviews. REVIEW_*"""
 
-    max_duration_seconds: int = 600
+    # At most two hours, which the transcript's turn times are bounded by.
+    max_duration_seconds: int = Field(default=600, gt=0, le=7200)
     concurrent_calls: int = 5
     # Minutes all users together may talk per UTC day.
     daily_voice_minutes: int = 60

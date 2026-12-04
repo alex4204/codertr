@@ -17,6 +17,12 @@ ReviewState = Literal["ready", "connecting", "active", "completed", "interrupted
 ReviewMode = Literal["repo", "branch", "pull_request"]
 SummaryStatus = Literal["pending", "available", "unavailable"]
 FINISHED_STATES: frozenset[ReviewState] = frozenset({"completed", "interrupted", "failed"})
+# Bounds on a submitted transcript, well above what a call can produce.
+MAX_TRANSCRIPT_TURNS = 300
+MAX_TRANSCRIPT_CHARS = 100_000
+# The latest a turn can be, in seconds into the call: two hours plus a margin, above any call
+# length the API allows.
+MAX_TURN_SECONDS = 7500
 
 
 def reject_null_byte(value: str) -> str:
@@ -105,7 +111,7 @@ class TranscriptTurn(BaseModel):
 
     role: Literal["agent", "user", "tool"]
     message: ResultText
-    time_in_call_seconds: float = Field(ge=0, le=7500, allow_inf_nan=False)
+    time_in_call_seconds: float = Field(ge=0, le=MAX_TURN_SECONDS, allow_inf_nan=False)
 
 
 class Summary(BaseModel):
@@ -121,12 +127,12 @@ class EndReview(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     outcome: Literal["completed", "interrupted"]
-    transcript: list[TranscriptTurn] = Field(max_length=300)
+    transcript: list[TranscriptTurn] = Field(max_length=MAX_TRANSCRIPT_TURNS)
 
     @field_validator("transcript")
     @classmethod
     def bound_transcript(cls, transcript: list[TranscriptTurn]) -> list[TranscriptTurn]:
-        if sum(len(turn.message) for turn in transcript) > 100_000:
+        if sum(len(turn.message) for turn in transcript) > MAX_TRANSCRIPT_CHARS:
             raise ValueError("Transcript exceeds the character limit")
         return transcript
 

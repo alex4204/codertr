@@ -5,6 +5,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
+from app.repositories import locks
 from app.repositories.reviews.reviews_map import ReviewRecord
 from app.repositories.voice.voice_map import CallRecord
 
@@ -61,10 +62,10 @@ class ReviewRepository:
         return cast(ReviewWithCall, tuple(row)) if row else None
 
     async def lock_owner(self, owner: UUID) -> None:
-        """Serialise this owner's review creations until the transaction ends, so a count stays
-        exact. A transaction-level advisory lock in the (8081, n) namespace, keyed by owner."""
+        """Serialise this owner's review creations until the transaction ends, so their count
+        stays exact. Owners whose IDs hash alike share the lock, which only makes them wait."""
         await self._session.execute(
-            select(func.pg_advisory_xact_lock(8081, func.hashtext(str(owner))))
+            select(func.pg_advisory_xact_lock(locks.REVIEW_CREATION, func.hashtext(str(owner))))
         )
 
     async def count_owned(self, owner: UUID) -> int:

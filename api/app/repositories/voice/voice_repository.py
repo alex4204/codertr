@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories import locks
 from app.repositories.reviews.reviews_map import ReviewRecord
 from app.repositories.voice.voice_map import CallRecord, FileReferenceRecord, UsageRecord
 
@@ -14,11 +15,10 @@ class VoiceRepository:
         self._session = session
 
     async def lock_call_slots(self) -> None:
-        """Serialise call starts so concurrent calls never exceed the slot limit.
-
-        A transaction-level advisory lock in this app's (8080, n) namespace, so hold it only
-        around that database work, never while calling a provider."""
-        await self._session.execute(select(func.pg_advisory_xact_lock(8080, 2)))
+        """Serialise call starts until the transaction ends, so concurrent calls never exceed
+        the slot limit or the daily budget. Hold it only around database work, never while
+        calling a provider."""
+        await self._session.execute(select(func.pg_advisory_xact_lock(locks.CALL_SLOTS, 0)))
 
     async def count_reserved_call_slots(self) -> int:
         count = await self._session.scalar(
