@@ -39,7 +39,12 @@ class UserService:
         if default_voice not in VOICE_IDS:
             raise ValueError("ELEVENLABS_REALTIME_VOICE must be the ID of an offered voice")
         self._transaction = transaction
-        self.default_voice = default_voice
+        self._default_voice = default_voice
+
+    @property
+    def default_voice(self) -> str:
+        """The voice a user gets until they choose one."""
+        return self._default_voice
 
     async def get_settings(self, owner: UUID) -> UserSettings:
         async with self._transaction() as tx:
@@ -58,4 +63,4 @@ class UserService:
         record = await tx.user.find(owner)
         if record is not None and record.voice in VOICE_IDS:
             return record.voice
-        return self.default_voice
+        return self._default_voice
