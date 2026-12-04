@@ -8,6 +8,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    TypeAdapter,
     field_validator,
 )
 
@@ -112,6 +113,10 @@ class TranscriptTurn(BaseModel):
     role: Literal["agent", "user", "tool"]
     message: ResultText
     time_in_call_seconds: float = Field(ge=0, le=MAX_TURN_SECONDS, allow_inf_nan=False)
+
+
+# Reads a stored transcript back into turns.
+TRANSCRIPT = TypeAdapter(list[TranscriptTurn])
 
 
 class Summary(BaseModel):

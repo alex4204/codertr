@@ -4,9 +4,8 @@ from uuid import UUID
 
 from app.integrations.llm.llm import LLM
 from app.services.reviews.reviews import ReviewService
-from app.services.reviews.reviews_models import Summary
+from app.services.reviews.reviews_models import TRANSCRIPT, FileReference, Summary
 from app.services.summaries.summary_prompt import SUMMARY_INSTRUCTIONS, summary_prompt
-from app.services.voice.voice import TRANSCRIPT, to_file_reference
 from app.utils.errors import AppError
 from app.utils.transaction import TransactionFactory
 
@@ -63,7 +62,11 @@ class SummaryService:
                 return
             references = await tx.voice.list_references(review_id)
             transcript = TRANSCRIPT.validate_python(call.transcript)
-        prompt = summary_prompt(review, transcript, [to_file_reference(r) for r in references])
+        prompt = summary_prompt(
+            review,
+            transcript,
+            [FileReference.model_validate(r, from_attributes=True) for r in references],
+        )
         summary = await self._generate(review_id, prompt)
         async with self._transaction() as tx:
             # The review may have been deleted while the summary was written.

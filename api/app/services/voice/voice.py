@@ -4,7 +4,7 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from pydantic import SecretStr, TypeAdapter
+from pydantic import SecretStr
 
 from app.config import ReviewConfig
 from app.integrations.elevenlabs.elevenlabs import (
@@ -20,6 +20,7 @@ from app.services.code.code_models import RepositoryOverview
 from app.services.reviews.reviews import ReviewService
 from app.services.reviews.reviews_models import (
     FINISHED_STATES,
+    TRANSCRIPT,
     EndReview,
     FileReference,
     Highlight,
@@ -27,7 +28,6 @@ from app.services.reviews.reviews_models import (
     ReviewResults,
     Summary,
     SummaryStatus,
-    TranscriptTurn,
 )
 from app.services.summaries.summary_prompt import deserves_summary
 from app.services.user.user import UserService
@@ -40,7 +40,6 @@ CREDENTIAL_REQUEST_SECONDS = 10
 OVERVIEW_SECONDS = 6
 FINALISATION_GRACE = timedelta(seconds=30)
 MAX_HIGHLIGHTS = 100
-TRANSCRIPT = TypeAdapter(list[TranscriptTurn])
 
 
 def _now() -> datetime:
