@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 def create_app() -> FastAPI:
     """Build the app from the environment's config, or an unhealthy fallback if that fails."""
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    logging.getLogger("app").setLevel(logging.INFO)
     try:
         return _create_healthy_app(get_config())
     except ValidationError as exc:

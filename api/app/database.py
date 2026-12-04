@@ -39,8 +39,10 @@ def _asyncpg_url(database_url: SecretStr | None) -> URL | None:
 
 class Database:
     def __init__(self, database_url: SecretStr | None) -> None:
+        """Without a URL there is no engine, and every transaction raises StorageUnavailable."""
         url = _asyncpg_url(database_url)
         self.engine: AsyncEngine | None = None
+        self._sessions: async_sessionmaker[AsyncSession] | None = None
         if url is not None:
             self.engine = create_async_engine(
                 url,
@@ -49,14 +51,14 @@ class Database:
                 pool_timeout=5,
                 connect_args={"timeout": 5, "command_timeout": 10},
             )
-        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+            self._sessions = async_sessionmaker(self.engine, expire_on_commit=False)
 
     @asynccontextmanager
     async def transaction(self) -> AsyncGenerator[AsyncSession, None]:
-        if self.engine is None:
+        if self._sessions is None:
             raise StorageUnavailable()
         try:
-            async with self.sessions.begin() as session:
+            async with self._sessions.begin() as session:
                 yield session
         except (SQLAlchemyError, OSError, TimeoutError):
             raise StorageUnavailable() from None
