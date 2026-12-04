@@ -151,10 +151,6 @@ class AuthService:
             async with self._transaction() as tx:
                 await tx.auth.delete_session(token_hash(raw_token))
 
-    async def sign_out_everywhere(self, user_id: UUID) -> None:
-        async with self._transaction() as tx:
-            await tx.auth.delete_user_sessions(user_id)
-
     async def clean_up_expired(self) -> None:
         """Delete expired sessions, sign-in attempts and rate counts."""
         async with self._transaction() as tx:

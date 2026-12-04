@@ -31,7 +31,7 @@ uv run alembic upgrade head
 uv run python dev.py
 ```
 
-The launcher starts Uvicorn with reload at `http://127.0.0.1:8080`. Stop it with Ctrl+C. Swagger is at `/docs`. `GET /health` reports whether the app initialised successfully. The signed-in `GET /reviews/readiness` reports configuration availability. Neither endpoint probes providers. If `uv` is missing from PATH on this machine, use `py -3.13 -m uv`.
+The launcher starts Uvicorn with reload at `http://127.0.0.1:8080`. Stop it with Ctrl+C. Swagger is at `/docs`. `GET /health` reports whether the app initialised successfully. It does not probe providers. If `uv` is missing from PATH on this machine, use `py -3.13 -m uv`.
 
 ## Review flow
 

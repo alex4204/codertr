@@ -12,7 +12,6 @@ These endpoints are the contract with the web app. Change this file only when th
 | `POST /auth/github/callback` | `{state, code}` or `{state, error: "access_denied"}` | `{user: {id, github_login}, expires_at}` | Clears the temporary cookie and sets the session cookie on success |
 | `GET /auth/session`          | Session cookie                                       | `{user: {id, github_login}, expires_at}` |                                                                    |
 | `POST /auth/logout`          | Session cookie if present                            | `{logged_out: true}`                     | Clears the session cookie                                          |
-| `POST /auth/logout-all`      | Session cookie                                       | `{logged_out: true}`                     | Clears the session cookie                                          |
 
 All responses use the shared envelope. `id` is a local UUID, `github_login` is a string and `expires_at` is an ISO timestamp. GitHub account IDs and credentials stay server-side.
 

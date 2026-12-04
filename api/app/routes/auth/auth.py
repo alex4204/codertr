@@ -4,7 +4,6 @@ from fastapi import APIRouter, Request, Response
 
 from app.config import AuthConfig
 from app.dependencies import AuthServiceDependency, ConfigDependency
-from app.middleware.guards.auth import CurrentIdentity
 from app.routes.auth.auth_dto import (
     GitHubCallback,
     GitHubStartResponse,
@@ -116,17 +115,5 @@ async def logout(
     service: AuthServiceDependency, config: ConfigDependency, request: Request, response: Response
 ) -> SuccessResponse[LogoutResponse]:
     await service.sign_out(request.cookies.get(config.auth.session_cookie))
-    _clear_session(response, config.auth)
-    return SuccessResponse(data=LogoutResponse())
-
-
-@router.post("/logout-all", response_model=SuccessResponse[LogoutResponse])
-async def logout_all(
-    service: AuthServiceDependency,
-    config: ConfigDependency,
-    identity: CurrentIdentity,
-    response: Response,
-) -> SuccessResponse[LogoutResponse]:
-    await service.sign_out_everywhere(identity.user_id)
     _clear_session(response, config.auth)
     return SuccessResponse(data=LogoutResponse())

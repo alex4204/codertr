@@ -426,7 +426,7 @@ def test_owner_and_origin_guards_run_on_review_routes(client, provider):
     client.cookies.set("__Host-session_id", "one")
     assert client.post(f"/reviews/{rid}/start").status_code == 403
     client.cookies.clear()
-    response = client.get("/reviews/readiness")
+    response = client.get("/reviews")
     assert response.status_code == 401 and response.headers["cache-control"] == "no-store"
 
 

@@ -14,7 +14,7 @@ HEADERS = {"Origin": "http://localhost:3000", "X-Requested-With": "codertr-web"}
 
 
 @pytest.mark.parametrize(
-    "path", ["/reviews", "/reviews/readiness", f"/reviews/{uuid4()}", "/auth/session"]
+    "path", ["/reviews", "/me/settings", f"/reviews/{uuid4()}", "/auth/session"]
 )
 def test_business_routes_require_cookie_auth(path):
     with TestClient(build_app(Config(_env_file=None))) as client:

@@ -7,11 +7,6 @@ from app.integrations.github.github_models import File, SearchMatch
 from app.services.reviews.reviews_models import FileReference, Review
 
 
-class ReadinessResponse(BaseModel):
-    available: bool
-    code: str | None
-
-
 class ReviewResponse(BaseModel):
     review: Review
 

@@ -277,7 +277,7 @@ def test_claims_oauth_attempt_once_across_database_connections(config, provider)
     assert len(provider.exchanges) == 1
 
 
-def test_rename_rotates_browser_session_and_logout_all(browser, provider):
+def test_rename_rotates_browser_session_and_logout(browser, provider):
     with browser() as first, browser() as other:
         old = log_in(first)
         previous_cookie = first.cookies[SESSION_COOKIE]
@@ -301,8 +301,9 @@ def test_rename_rotates_browser_session_and_logout_all(browser, provider):
         other.cookies.delete(SESSION_COOKIE)
         other.cookies.set(SESSION_COOKIE, other_token)
         assert other.get("/auth/session").status_code == 200
-        assert first.post("/auth/logout-all", headers=HEADERS).status_code == 200
-        assert other.get("/auth/session").status_code == 401
+        assert first.post("/auth/logout", headers=HEADERS).status_code == 200
+        assert first.get("/auth/session").status_code == 401
+        assert other.get("/auth/session").status_code == 200
 
 
 def test_expiry_disabled_accounts_and_cleanup(browser, provider, config, postgres):

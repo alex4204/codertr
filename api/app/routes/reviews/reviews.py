@@ -16,7 +16,6 @@ from app.middleware.guards.auth import CurrentIdentity
 from app.routes.reviews.reviews_dto import (
     DeletedResponse,
     FileResponse,
-    ReadinessResponse,
     RealtimeConnection,
     ReferenceResponse,
     ReviewResponse,
@@ -36,16 +35,6 @@ router = APIRouter(
     tags=["reviews"],
     responses={status: {"model": ErrorResponse} for status in (404, 409, 413, 429, 502, 503)},
 )
-
-
-@router.get("/readiness")
-async def readiness(voice: VoiceServiceDependency) -> SuccessResponse[ReadinessResponse]:
-    available = voice.available
-    return SuccessResponse(
-        data=ReadinessResponse(
-            available=available, code=None if available else "integration_unavailable"
-        )
-    )
 
 
 @router.post("", status_code=201)

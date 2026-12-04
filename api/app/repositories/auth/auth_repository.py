@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
@@ -79,9 +79,6 @@ class AuthRepository:
 
     async def delete_session(self, token_hash: str) -> None:
         await self._session.execute(delete(Session).where(Session.token_hash == token_hash))
-
-    async def delete_user_sessions(self, user_id: UUID) -> None:
-        await self._session.execute(delete(Session).where(Session.user_id == user_id))
 
     async def delete_expired(self) -> None:
         """Delete expired sessions, sign-in attempts and rate-limit windows."""

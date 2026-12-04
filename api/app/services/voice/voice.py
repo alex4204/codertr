@@ -77,10 +77,6 @@ class VoiceService:
         self._llm = llm
         self._config = config
 
-    @property
-    def available(self) -> bool:
-        return self._elevenlabs.ready
-
     async def start_call(
         self, review_id: UUID, owner: UUID, *, token: SecretStr
     ) -> tuple[Review, RealtimeCredential]:
