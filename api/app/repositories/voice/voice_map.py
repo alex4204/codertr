@@ -43,6 +43,8 @@ class CallRecord(Base):
     summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # Set when the call ends. Pending until the API has written the summary or given up.
     summary_status: Mapped[CallSummaryStatus | None] = mapped_column(String(16))
+    # While in the future, a worker is writing the pending summary and others leave it alone.
+    summary_claimed_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class UsageRecord(Base):

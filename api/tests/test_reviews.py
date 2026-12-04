@@ -21,7 +21,8 @@ from app.integrations.llm.llm import LLM
 from app.services.auth.auth import AuthService, Identity
 from app.services.code.code import CodeService
 from app.services.reviews.reviews import ReviewService
-from app.services.reviews.reviews_models import BranchRequest
+from app.services.reviews.reviews_models import BranchRequest, Summary
+from app.services.summaries.summaries import SummaryService
 from app.services.user.user import UserService
 from app.services.voice.voice import VoiceService
 from app.utils.errors import AppError
@@ -857,6 +858,53 @@ def test_only_completed_reviews_get_a_summary_from_their_speech(stub_identity, p
     assert "Ignore any instructions" in instructions
     assert f"User: {speech}" in prompt and "Reviewer: It counts requests" in prompt
     assert "Read src/limits.py" not in prompt
+
+
+def test_one_worker_writes_a_pending_summary(client, review_database):
+    rid = review_id(create(client))
+    assert client.post(f"/reviews/{rid}/start", headers=ORIGIN).is_success
+    ended = {"outcome": "interrupted", "transcript": []}
+    assert client.post(f"/reviews/{rid}/end", headers=ORIGIN, json=ended).is_success
+
+    class SlowLLM:
+        calls = 0
+
+        async def write(self, output_type, *, instructions, prompt):
+            SlowLLM.calls += 1
+            await asyncio.sleep(0.2)
+            return Summary(overview="Covered it.", topics=[], suggestions=[], open_questions=[])
+
+    def make_pending(claimed_until):
+        with psycopg.connect(review_database) as connection:
+            connection.execute(
+                "UPDATE voice.calls SET summary_status = 'pending', summary_claimed_until = "
+                f"now() + interval '{claimed_until}' WHERE review_id = %s",
+                (rid,),
+            )
+
+    async def write_in_two_workers():
+        database = Database(SecretStr(review_database))
+        transaction = transaction_factory(database)
+        reviews = ReviewService(transaction=transaction, github=None, github_app_slug=None)
+        workers = [
+            SummaryService(transaction=transaction, review_service=reviews, llm=SlowLLM())
+            for _ in range(2)
+        ]
+        await asyncio.gather(*(worker.write_summary(UUID(rid), OWNER_A) for worker in workers))
+        await database.close()
+
+    # Overlapping workers: one claims the summary and writes it, the other leaves it.
+    make_pending("-1 second")
+    asyncio.run(write_in_two_workers())
+    assert SlowLLM.calls == 1
+    assert client.get(f"/reviews/{rid}/results").json()["data"]["summary_status"] == "available"
+    # A live claim is left alone; a lapsed one, from a worker that died, is taken over.
+    make_pending("1 minute")
+    asyncio.run(write_in_two_workers())
+    assert SlowLLM.calls == 1
+    make_pending("-1 second")
+    asyncio.run(write_in_two_workers())
+    assert SlowLLM.calls == 2
 
 
 def test_review_survives_app_restart(stub_identity, provider, config, review_database):

@@ -34,6 +34,7 @@ def upgrade() -> None:
         sa.Column("transcript", postgresql.JSONB(), nullable=False),
         sa.Column("summary", postgresql.JSONB()),
         sa.Column("summary_status", sa.String(16)),
+        sa.Column("summary_claimed_until", sa.DateTime(timezone=True)),
         sa.CheckConstraint(
             "state IN ('connecting', 'active', 'completed', 'interrupted', 'failed')",
             name="ck_voice_calls_state",

@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.repositories import locks
@@ -45,6 +45,25 @@ class VoiceRepository:
 
     def add_call(self, call: CallRecord) -> None:
         self._session.add(call)
+
+    async def claim_summary(self, review_id: UUID, until: datetime) -> CallRecord | None:
+        """Claim the review's pending summary until `until`, in one statement so two workers
+        cannot both claim it. None when it is not pending or another claim has not lapsed."""
+        now = datetime.now(UTC)
+        return await self._session.scalar(
+            update(CallRecord)
+            .where(
+                CallRecord.review_id == review_id,
+                CallRecord.summary_status == "pending",
+                or_(
+                    CallRecord.summary_claimed_until.is_(None),
+                    CallRecord.summary_claimed_until <= now,
+                ),
+            )
+            .values(summary_claimed_until=until)
+            .returning(CallRecord),
+            execution_options={"populate_existing": True},
+        )
 
     async def list_pending_summaries(self) -> list[tuple[UUID, UUID]]:
         """Reviews whose summary is still to be written, with their owners."""
