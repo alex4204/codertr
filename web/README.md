@@ -188,7 +188,7 @@ pnpm start
 ```
 
 - Serve it over HTTPS, and set `APP_ORIGIN` to the public origin and `API_BASE_URL` to an address only this server can reach.
-- Add a Content-Security-Policy before going public. Pages show untrusted code, pull request titles and transcripts, so it limits what injected script could do if escaping ever failed. It needs a fresh nonce on every request, set in `proxy.ts`. The policy is drafted in [`AGENTS-CONTEXT-SHARE.md`](../AGENTS-CONTEXT-SHARE.md).
+- Every page is served with a Content-Security-Policy and a fresh nonce, set in `proxy.ts` from [`content-security-policy.ts`](src/lib/utils/security/content-security-policy.ts). Pages show untrusted code, pull request titles and transcripts, so it limits what injected script could do if escaping ever failed. The call's WebSocket may only reach `wss://api.elevenlabs.io`; if the API's `realtime.websocket_url` points elsewhere, add that host to `connect-src`.
 - The API must see this server as its only trusted proxy (`TRUSTED_PROXY_IPS`), so visitors' IPs can't be forged.
 
 ## Project layout
@@ -198,7 +198,7 @@ src/app/(site)/          Pages with the site shell: landing, review list, new re
 src/app/(auth)/          Sign-in, and the sign-in and sign-out actions
 src/app/api/             Route handlers the browser calls: review reads and writes, picker, voices
 src/app/auth/github/     GitHub's callback
-src/proxy.ts             Sends visitors without a session cookie to sign-in
+src/proxy.ts             Sends visitors without a session cookie to sign-in; sets each page's CSP
 src/components/          Feature components (reviews, room, viewer, settings) and shadcn primitives in ui/
 src/hooks/               The call, viewer, results polling, microphone check and select search
 src/lib/types/           Types, with Zod schemas first

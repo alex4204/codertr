@@ -1,10 +1,12 @@
 import { cn } from "cn";
 import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
+import { headers } from "next/headers";
 
 import { AppRouterProvider } from "@/components/providers/app-router-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { nonceHeader } from "@/lib/utils/security/content-security-policy";
 
 import "./globals.css";
 
@@ -24,7 +26,9 @@ const metadata: Metadata = {
         "Hands-free code review by voice for public GitHub repositories, branches and pull requests.",
 };
 
-const RootLayout = ({ children }: LayoutProps<"/">) => (
+// Reads the proxy's nonce for next-themes' inline script. Reading a header
+// also renders every page per request, which the nonce needs.
+const RootLayout = async ({ children }: LayoutProps<"/">) => (
     <html
         lang="en"
         suppressHydrationWarning
@@ -36,7 +40,9 @@ const RootLayout = ({ children }: LayoutProps<"/">) => (
     >
         <body>
             <AppRouterProvider>
-                <ThemeProvider>
+                <ThemeProvider
+                    nonce={(await headers()).get(nonceHeader) ?? undefined}
+                >
                     {children}
                     <Toaster />
                 </ThemeProvider>

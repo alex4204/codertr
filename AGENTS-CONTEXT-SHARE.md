@@ -36,7 +36,7 @@ The repository is open source under MIT and is not hosted. Whoever runs it suppl
 
 ## Next work
 
-1. **Both: run end to end.** Review one private repository with the GitHub App really installed, one branch and one pull request, each with a live call. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions. Sign in with two GitHub accounts and check each sees only its own reviews. Record what breaks here.
+1. **Both: run end to end.** Review one private repository with the GitHub App really installed, one branch and one pull request, each with a live call. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions. Sign in with two GitHub accounts and check each sees only its own reviews. Watch the browser console throughout for requests the web's Content-Security-Policy blocks, including the voice previews and the code viewer, and add only the host it names. Record what breaks here.
 2. **Web: clean up the frontend.** Restyle the stock shadcn components and tidy the code against `web/CODING-STANDARDS.md`.
 3. **Both: generate the web's API types from OpenAPI** instead of copying the Pydantic models by hand (see known issues). Do it with the frontend cleanup.
 4. **API: expose the resolved branch names** as `head_ref` and `base_ref` next to the pinned SHAs, in the review contract. The web then shows them on the list, room and results.
@@ -62,17 +62,6 @@ The web app needs these API changes. Move each into the relevant contract when i
 
 - **The reviewer still stops after a tool.** In the latest four-minute call it stopped four times, leaving the user to prompt it: after "Let me find where the Command K menu is implemented", after "There is a command-k folder. Let me look inside", partway through "The component starts by grouping…", and after "Let me show you the actual rendering part". The API's prompt now says, for every tool, to keep going until the answer is complete. The web now nudges the reviewer: if no reply starts 5 seconds after the last tool result, with no lookups running and the user not speaking, it sends `response.create` once. If the previous reply was never reported done (the SDK holds its request until `response.done` and has no way to release it), it sends `response.cancel` instead, which closes that reply and lets the held request go. Saved transcripts now include tool turns. Still to do:
   - Try a live call in development and record here which `[review call] no reply … after <tool>'s result` warning appears ("asking for one" or "cancelling that reply"), and whether the nudge got the reviewer talking again, so the API side can tell whether the prompt change was enough.
-- **Content-Security-Policy.** Pages show untrusted repository code, pull request titles and transcripts, so add a CSP: the project isn't hosted, but production-ready code needs one. It limits what injected script could load or contact if escaping ever fails. Set it per request in `src/proxy.ts` with a fresh nonce, following the Next.js CSP guide, so Next.js's own inline scripts carry the nonce. Roughly:
-  - `default-src 'self'`
-  - `script-src 'self' 'nonce-<n>' 'strict-dynamic'`, plus `'unsafe-eval'` in development only, which React needs there
-  - `style-src 'self' 'unsafe-inline'`, unless every inline style can carry the nonce
-  - `img-src 'self' data: blob:`
-  - `media-src 'self' https://storage.googleapis.com`, for the voice previews
-  - `connect-src 'self' wss://api.elevenlabs.io`, for the call WebSocket, whose URL comes from `realtime.websocket_url`
-  - `font-src 'self'`
-  - `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'` and `object-src 'none'`
-
-  Check a full call, the voice previews, the code viewer and sign-in with it enforced, and watch the browser console for blocked requests. Add any host it reports, rather than loosening the whole policy. The API needs no CSP of its own, since browsers only reach it through the Next.js server.
 
 ## Building the review room
 

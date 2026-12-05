@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { signInWithGithubAction, signOutAction } from "@/app/(auth)/actions";
 import { GET as githubCallback } from "@/app/auth/github/callback/route";
 import { describeSignInError } from "@/lib/utils/auth/sign-in-errors";
+import { contentSecurityPolicy } from "@/lib/utils/security/content-security-policy";
 import { verifySession } from "@/services/auth/session";
 import proxy from "@/proxy";
 
@@ -246,5 +247,40 @@ describe("proxy", () => {
         expect(response.headers.get("location")).toBe(
             "http://localhost:3000/login",
         );
+    });
+
+    test("renders pages under a policy with a fresh nonce", () => {
+        const policy = (response: Response) =>
+            response.headers.get("Content-Security-Policy") ?? "";
+        const first = proxy(request("/reviews", "session_id=abc"));
+        const second = proxy(request("/reviews", "session_id=abc"));
+        // NextResponse.next() hands the rewritten request headers to Next.js
+        // as x-middleware-request-* headers on the response.
+        const nonce = first.headers.get("x-middleware-request-x-nonce");
+
+        expect(nonce).toBeTruthy();
+        expect(policy(first)).toContain(`'nonce-${nonce}' 'strict-dynamic'`);
+        expect(
+            first.headers.get("x-middleware-request-content-security-policy"),
+        ).toBe(policy(first));
+        expect(policy(second)).not.toBe(policy(first));
+        expect(policy(first)).toContain("frame-ancestors 'none'");
+    });
+
+    test("leaves API answers without a policy", () => {
+        expect(
+            proxy(request("/api/reviews")).headers.get(
+                "Content-Security-Policy",
+            ),
+        ).toBeNull();
+    });
+});
+
+describe("contentSecurityPolicy", () => {
+    test("allows eval only in development", () => {
+        expect(contentSecurityPolicy("n", true)).toContain(
+            "script-src 'self' 'nonce-n' 'strict-dynamic' 'unsafe-eval';",
+        );
+        expect(contentSecurityPolicy("n", false)).not.toContain("unsafe-eval");
     });
 });

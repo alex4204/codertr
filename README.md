@@ -136,7 +136,7 @@ Nothing here is deployed, but nothing assumes it won't be. Before putting it on 
 - Serve both halves over HTTPS, which switches the cookies to their `__Host-` names.
 - Run Uvicorn with `--no-proxy-headers` and set `TRUSTED_PROXY_IPS` to the Next.js server, so only Next.js can report a visitor's IP.
 - Set `CORS_ORIGINS` and `APP_ORIGIN` to the real frontend origin, and register the matching callback URL on the GitHub App.
-- Add a Content-Security-Policy to the frontend. Pages show untrusted code and transcripts, so it's the second line of defence if escaping ever fails. The policy is drafted in [`AGENTS-CONTEXT-SHARE.md`](AGENTS-CONTEXT-SHARE.md).
+- Keep the frontend's Content-Security-Policy in step with what the pages load. Pages show untrusted code and transcripts, so it's the second line of defence if escaping ever fails. It allows the call's WebSocket only to `wss://api.elevenlabs.io`.
 - Decide who can use it. Any GitHub account can sign in, and every call spends ElevenLabs and Anthropic credit. The daily voice budget caps the total, but one person could use all of it.
 
 The [backend](api/README.md#running-it-for-real) and [frontend](web/README.md#running-it-for-real) READMEs have the commands.
