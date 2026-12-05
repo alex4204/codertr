@@ -46,7 +46,7 @@ async def _optional[T](read: Awaitable[T]) -> T | None:
 
 def _require_comparison(code: PinnedCode) -> Comparison:
     if code.comparison is None:
-        raise AppError("comparison_unavailable", "This review has no comparison", 409)
+        raise AppError("comparison_unavailable", "This review has no changes to show.", 409)
     return code.comparison
 
 
@@ -56,7 +56,9 @@ def _locate_file(code: PinnedCode, path: str, side: Side) -> tuple[Revision, str
     if side == "head":
         return code.target.head, path
     if code.target.merge_base is None:
-        raise AppError("comparison_unavailable", "This review has no before revision", 409)
+        raise AppError(
+            "comparison_unavailable", "This review has no earlier version to compare with.", 409
+        )
     changes = _require_comparison(code).files
     change = next((f.change for f in changes if f.change.path == path), None)
     return code.target.merge_base, (change.previous_path or path) if change else path
@@ -103,7 +105,7 @@ class CodeService:
         path_parts(path)
         diff = next((f for f in _require_comparison(code).files if f.change.path == path), None)
         if diff is None:
-            raise AppError("path_not_found", "File is not in the pinned comparison", 404)
+            raise AppError("path_not_found", "That file isn't one of the changed files.", 404)
         await self._ensure_repositories_still_readable(code, token=token)
         return diff
 
@@ -149,7 +151,7 @@ class CodeService:
         file = await self._github.file(revision, path, token=token)
         start, end = highlight.start_line, highlight.end_line
         if start > end or end > _line_count(file.content):
-            raise AppError("invalid_line_range", "Line range is outside the displayed file", 422)
+            raise AppError("invalid_line_range", "Those lines aren't in the file.", 422)
         anchor = f"#L{start}" if start == end else f"#L{start}-L{end}"
         return FileReference(
             path=file.path,

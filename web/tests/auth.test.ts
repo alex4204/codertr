@@ -197,7 +197,7 @@ describe("signOutAction", () => {
 describe("verifySession", () => {
     test("sends a missing or expired session to sign in", async () => {
         respondWith(
-            failed("unauthenticated", "Authentication is required", 401),
+            failed("unauthenticated", "Please sign in to continue.", 401),
         );
         await expect(verifySession()).rejects.toThrow("redirect:/login");
     });

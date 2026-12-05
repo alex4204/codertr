@@ -24,7 +24,7 @@ class BodyLimit:
                 return
             body.extend(message.get("body", b""))
             if len(body) > self._max_bytes:
-                response = error_response(413, "payload_too_large", "Request body exceeds 1 MiB")
+                response = error_response(413, "payload_too_large", "That request is too large.")
                 await response(scope, receive, send)
                 return
             more_body = message.get("more_body", False)

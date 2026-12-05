@@ -252,7 +252,7 @@ def config(review_database):
 def stub_identity(monkeypatch):
     async def authenticate(self, token):
         if token not in {"one", "two"}:
-            raise AppError("unauthenticated", "Authentication is required", 401)
+            raise AppError("unauthenticated", "Please sign in to continue.", 401)
         return Identity(
             OWNER_A if token == "one" else OWNER_B,
             token,

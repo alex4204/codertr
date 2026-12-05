@@ -23,7 +23,11 @@ class StorageUnavailable(AppError):
     """The database is unconfigured or unreachable."""
 
     def __init__(self) -> None:
-        super().__init__("storage_unavailable", "Storage is temporarily unavailable", 503)
+        super().__init__(
+            "storage_unavailable",
+            "Something went wrong on our side. Please try again in a moment.",
+            503,
+        )
 
 
 def _asyncpg_url(database_url: SecretStr | None) -> URL | None:

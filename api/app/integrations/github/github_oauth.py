@@ -35,7 +35,7 @@ class GitHubOAuth:
         callback = self._config.oauth_callback_url
         secret = self._config.oauth_client_secret
         if not client_id or not callback or not secret:
-            raise AppError("auth_unavailable", "GitHub sign-in is not configured", 503)
+            raise AppError("auth_unavailable", "GitHub sign-in isn't set up on this server.", 503)
         return client_id, callback, secret
 
     def authorization_url(self, state: str, verifier: str) -> str:
@@ -71,7 +71,7 @@ class GitHubOAuth:
             return GitHubUserToken.model_validate_json(response.content)
         except (httpx.HTTPError, ValueError):
             raise AppError(
-                "github_oauth_failed", "GitHub could not complete sign-in", 502
+                "github_oauth_failed", "GitHub sign-in didn't finish. Please try again.", 502
             ) from None
 
     async def user(self, token: SecretStr) -> GitHubUser:
@@ -89,5 +89,5 @@ class GitHubOAuth:
             return GitHubUser.model_validate_json(response.content)
         except (httpx.HTTPError, ValueError):
             raise AppError(
-                "github_oauth_failed", "GitHub could not identify the user", 502
+                "github_oauth_failed", "GitHub sign-in didn't finish. Please try again.", 502
             ) from None

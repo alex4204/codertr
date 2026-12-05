@@ -13,5 +13,7 @@ router = APIRouter(prefix="/health", tags=["health"])
 def health(request: Request) -> SuccessResponse[HealthResponse]:
     """Report whether the application initialised successfully."""
     if not request.app.state.healthy:
-        raise AppError("app_unhealthy", "Application is unhealthy", 503)
+        raise AppError(
+            "app_unhealthy", "The API couldn't start. Check its configuration and logs.", 503
+        )
     return SuccessResponse(data=HealthResponse())

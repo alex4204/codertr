@@ -38,7 +38,7 @@ class RealtimeCredential(BaseModel):
 
 def request_failed() -> AppError:
     # Provider details stay out of the message, which reaches the browser.
-    return AppError("connection_failed", "Could not start the voice review", 502)
+    return AppError("connection_failed", "The voice call couldn't be started.", 502)
 
 
 class ElevenLabs:
@@ -63,7 +63,9 @@ class ElevenLabs:
         voice: str,
     ) -> RealtimeCredential:
         if not self.ready:
-            raise AppError("integration_unavailable", "ElevenLabs Realtime is not configured", 503)
+            raise AppError(
+                "integration_unavailable", "Voice calls aren't set up on this server.", 503
+            )
         session = OpenAiSessionConfigInput(
             type="realtime",
             model=self._config.realtime_model,

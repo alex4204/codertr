@@ -139,7 +139,7 @@ class ReviewService:
                 pinned = await self._resolve_on_github(request, token=token)
         except TimeoutError:
             raise AppError(
-                "github_unavailable", "GitHub target resolution timed out", 502
+                "github_unavailable", "GitHub took too long to respond. Please try again.", 502
             ) from None
         target = ReviewTarget(
             mode=request.mode,
@@ -202,7 +202,9 @@ class ReviewService:
             record, call = await self._find(tx, review_id, owner, lock=True)
             state, _ = call_progress(call)
             if state in {"connecting", "active"}:
-                raise AppError("review_in_progress", "End the call before deleting the review", 409)
+                raise AppError(
+                    "review_in_progress", "End the call before deleting this review.", 409
+                )
             await tx.reviews.delete(record)
 
     async def _check_review_limit(self, tx: Transaction, owner: UUID) -> None:
@@ -218,7 +220,7 @@ class ReviewService:
     ) -> ReviewWithCall:
         found = await tx.reviews.find_owned(review_id, owner, lock=lock)
         if found is None:
-            raise AppError("review_not_found", "Review not found", 404)
+            raise AppError("review_not_found", "Review not found.", 404)
         return found
 
     async def _resolve_on_github(self, request: CreateReview, *, token: SecretStr) -> PinnedTarget:

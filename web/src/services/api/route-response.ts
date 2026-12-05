@@ -35,6 +35,10 @@ const refused = (code: string, message: string, status: number) =>
 const notFoundResponse = () => refused("not_found", "Not found.", 404);
 
 const untrustedResponse = () =>
-    refused("untrusted_request", "Request origin is not allowed.", 403);
+    refused(
+        "untrusted_request",
+        "This request was blocked because it didn't come from the app.",
+        403,
+    );
 
 export { notFoundResponse, toRouteResponse, untrustedResponse };

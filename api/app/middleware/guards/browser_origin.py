@@ -14,9 +14,21 @@ async def require_browser_origin(request: Request, config: ConfigDependency) -> 
         # A custom header requires CORS preflight for browser cross-origin requests.
         or request.headers.get("x-requested-with") != "codertr-web"
     ):
-        raise AppError("untrusted_request", "Request origin is not allowed", 403)
+        raise AppError(
+            "untrusted_request",
+            "This request was blocked because it didn't come from the app.",
+            403,
+        )
     content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if content_type and content_type != "application/json":
-        raise AppError("unsupported_content_type", "Use an application/json request", 415)
+        raise AppError(
+            "unsupported_content_type",
+            "This request was sent in a format the app doesn't accept.",
+            415,
+        )
     if not content_type and await request.body():
-        raise AppError("unsupported_content_type", "Use an application/json request", 415)
+        raise AppError(
+            "unsupported_content_type",
+            "This request was sent in a format the app doesn't accept.",
+            415,
+        )

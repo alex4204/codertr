@@ -255,7 +255,7 @@ describe("deleteReviewAction", () => {
     });
 
     test("treats a review that is already gone as deleted", async () => {
-        respondWith(failed("review_not_found", "Review not found", 404));
+        respondWith(failed("review_not_found", "Review not found.", 404));
         await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
             deleted: true,
         });
@@ -292,7 +292,7 @@ describe("deleteReviewsAction", () => {
         const fetch = vi.fn((url: URL) =>
             Promise.resolve(
                 url.pathname.endsWith(thirdId)
-                    ? failed("review_not_found", "Review not found", 404)
+                    ? failed("review_not_found", "Review not found.", 404)
                     : envelope({ review_id: "x" }),
             ),
         );

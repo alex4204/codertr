@@ -10,7 +10,8 @@ test("a used-up daily budget can be started again later, by hand", () => {
     expect(
         startErrorMessage({
             code: "daily_budget_reached",
-            message: "Voice reviews are used up for today",
+            message:
+                "Voice reviews are used up for today. Try again after midnight UTC.",
             retryAfter: 3600,
         }),
     ).toBe(

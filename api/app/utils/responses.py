@@ -63,12 +63,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_validation_error(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        return error_response(422, "validation_error", "Request parameters or body are invalid")
+        return error_response(422, "validation_error", "Some of the details sent aren't valid.")
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         logger.error("Unhandled request error", exc_info=exc)
-        response = error_response(500, "internal_error", "Internal server error")
+        response = error_response(
+            500, "internal_error", "Something went wrong on our side. Please try again."
+        )
         # This handler runs outside the middleware, including NoStore.
         response.headers["Cache-Control"] = "no-store"
         return response

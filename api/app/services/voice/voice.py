@@ -47,7 +47,7 @@ def _now() -> datetime:
 
 
 def _already_ended() -> AppError:
-    return AppError("review_ended", "Review has already ended", 409)
+    return AppError("review_ended", "This review has already ended.", 409)
 
 
 def to_file_reference(record: FileReferenceRecord) -> FileReference:
@@ -112,9 +112,7 @@ class VoiceService:
                 raise _already_ended()
             call = await self._require_call(tx, review)
             if call.connect_until <= _now():
-                raise AppError(
-                    "connection_window_closed", "The call was not connected in time", 409
-                )
+                raise AppError("connection_window_closed", "The call didn't connect in time.", 409)
             call.state = "active"
         return await self._review_service.get_review(review_id, owner)
 
@@ -151,7 +149,9 @@ class VoiceService:
             if review.state in FINISHED_STATES:
                 raise _already_ended()
             if len(saved) >= MAX_HIGHLIGHTS:
-                raise AppError("highlight_limit_reached", "Review highlight limit reached", 409)
+                raise AppError(
+                    "highlight_limit_reached", "This review can't highlight any more code.", 409
+                )
             tx.voice.add_reference(
                 FileReferenceRecord(
                     review_id=review_id, position=len(saved), **reference.model_dump()
@@ -190,14 +190,21 @@ class VoiceService:
             await tx.voice.lock_call_slots()
             review = await self._review_service.find_review(tx, review_id, owner, lock=True)
             if review.state != "ready":
-                raise AppError("review_already_started", "Review cannot be started again", 409)
+                raise AppError(
+                    "review_already_started",
+                    "This review's call has already been used. Each review has one call.",
+                    409,
+                )
             if not self._elevenlabs.ready:
                 raise AppError(
-                    "integration_unavailable", "ElevenLabs Realtime is not configured", 503
+                    "integration_unavailable", "Voice calls aren't set up on this server.", 503
                 )
             if await tx.voice.count_reserved_call_slots() >= self._config.concurrent_calls:
                 raise AppError(
-                    "capacity_exceeded", "All review call slots are in use", 429, retry_after=60
+                    "capacity_exceeded",
+                    "All voice calls are in use right now. Please try again in a minute.",
+                    429,
+                    retry_after=60,
                 )
             started_at = _now()
             await self._check_daily_budget(tx, started_at)
@@ -233,7 +240,7 @@ class VoiceService:
             tomorrow = today + timedelta(days=1)
             raise AppError(
                 "daily_budget_reached",
-                "Voice reviews are used up for today",
+                "Voice reviews are used up for today. Try again after midnight UTC.",
                 429,
                 retry_after=math.ceil((tomorrow - now).total_seconds()),
             )
@@ -291,7 +298,7 @@ class VoiceService:
     async def _require_call(self, tx: Transaction, review: Review) -> CallRecord:
         call = await tx.voice.find_call(review.id)
         if call is None:
-            raise AppError("review_not_started", "Review has not started", 409)
+            raise AppError("review_not_started", "This review's call hasn't started yet.", 409)
         return call
 
     def _set_call_deadlines(self, call: CallRecord, connect_by: datetime) -> None:

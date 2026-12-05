@@ -33,11 +33,11 @@ def token_hash(value: str) -> str:
 
 
 def _invalid_attempt() -> AppError:
-    return AppError("invalid_oauth_attempt", "GitHub sign-in is invalid or expired", 400)
+    return AppError("invalid_oauth_attempt", "This sign-in has expired. Please sign in again.", 400)
 
 
 def unauthenticated() -> AppError:
-    return AppError("unauthenticated", "Authentication is required", 401)
+    return AppError("unauthenticated", "Please sign in to continue.", 401)
 
 
 def _decrypt(cipher: Fernet, ciphertext: bytes, error: AppError) -> str:
@@ -101,7 +101,7 @@ class AuthService:
         if attempt is None:
             raise _invalid_attempt()
         if code is None:
-            raise AppError("github_oauth_denied", "GitHub sign-in was cancelled", 400)
+            raise AppError("github_oauth_denied", "GitHub sign-in was cancelled.", 400)
         verifier = _decrypt(cipher, attempt.pkce_verifier, _invalid_attempt())
         requested_at = datetime.now(UTC)
         github_token = await self._oauth.exchange(code, verifier)
@@ -112,7 +112,9 @@ class AuthService:
             requested_at + timedelta(seconds=github_token.expires_in),
         )
         if expires_at <= now:
-            raise AppError("github_oauth_failed", "GitHub returned an expired credential", 502)
+            raise AppError(
+                "github_oauth_failed", "GitHub sign-in didn't finish. Please try again.", 502
+            )
         raw_token = secrets.token_urlsafe(32)
         async with self._transaction() as tx:
             user = await tx.auth.upsert_github_user(profile.id, profile.login)
@@ -166,10 +168,13 @@ class AuthService:
             )
         if count > SIGN_IN_START_LIMIT:
             raise AppError(
-                "rate_limited", "Too many sign-in requests; try again later", 429, retry_after=60
+                "rate_limited",
+                "Too many sign-in attempts. Please wait a minute and try again.",
+                429,
+                retry_after=60,
             )
 
     def _require_cipher(self) -> Fernet:
         if self._cipher is None:
-            raise AppError("auth_unavailable", "GitHub sign-in is not configured", 503)
+            raise AppError("auth_unavailable", "GitHub sign-in isn't set up on this server.", 503)
         return self._cipher

@@ -77,7 +77,9 @@ def _full_name_valid(value: str) -> bool:
 def parse_github_url(value: str, *, pull: bool = False) -> tuple[str, int | None]:
     error = AppError(
         "invalid_pull_request_url" if pull else "invalid_repo_url",
-        "Use a GitHub pull request URL" if pull else "Use a GitHub repository root URL",
+        "Enter a GitHub pull request link, like https://github.com/owner/repo/pull/1."
+        if pull
+        else "Enter a GitHub repository link, like https://github.com/owner/repo.",
         422,
     )
     try:
@@ -122,7 +124,7 @@ def path_parts(path: str, *, root: bool = False) -> list[str]:
         or "\\" in path
         or any(ord(char) < 32 or ord(char) == 127 for char in path)
     ):
-        raise AppError("invalid_path", "Use a repository-relative path", 422)
+        raise AppError("invalid_path", "That isn't a valid path in this repository.", 422)
     return parts
 
 
@@ -204,14 +206,16 @@ class GitHub:
                 async for chunk in response.aiter_bytes():
                     if len(content) + len(chunk) > MAX_PROVIDER_BYTES:
                         raise AppError(
-                            "github_unavailable", "GitHub response exceeded the read limit", 502
+                            "github_unavailable", "This is too large to load from GitHub.", 502
                         )
                     content.extend(chunk)
             raw = bytes(content)
             result = model.model_validate_json(raw)
         except (httpx.HTTPError, ValidationError):
             raise AppError(
-                "github_unavailable", "GitHub could not return repository data", 502
+                "github_unavailable",
+                "GitHub isn't responding right now. Please try again in a moment.",
+                502,
             ) from None
         if cache:
             self._remember(path, raw)
@@ -275,24 +279,32 @@ class GitHub:
                 delay = int(reset) - int(time()) + 1
             raise AppError(
                 "github_rate_limited",
-                "GitHub is rate limiting requests",
+                "GitHub is limiting requests right now. Please wait and try again.",
                 429,
                 retry_after=max(1, delay),
             )
         if status == 401:
             raise AppError(
-                "github_reauthorization_required", "Sign in with GitHub again to continue", 401
+                "github_reauthorization_required", "Sign in with GitHub again to continue.", 401
             )
         if status in {404, 409, 422} and missing == "comparison_unavailable":
-            raise AppError(missing, "The selected revisions cannot be compared", 409)
+            raise AppError(missing, "GitHub can't compare these branches.", 409)
         if status == 404 and missing != "github_unavailable":
-            raise AppError(missing, "The requested GitHub resource was not found", 404)
+            raise AppError(
+                missing, "That branch, commit or pull request wasn't found on GitHub.", 404
+            )
         if not response.is_success:
-            raise AppError("github_unavailable", "GitHub could not return repository data", 502)
+            raise AppError(
+                "github_unavailable",
+                "GitHub isn't responding right now. Please try again in a moment.",
+                502,
+            )
 
     async def repository(self, full_name: str, *, token: SecretStr) -> GitRepository:
         """The repository, if the user can read it through the app."""
-        not_found = AppError("repo_not_found", "Repository not found", 404)
+        not_found = AppError(
+            "repo_not_found", "Repository not found, or you don't have access to it.", 404
+        )
         if not _full_name_valid(full_name):
             raise not_found
         repo = await self._get(
@@ -448,7 +460,9 @@ class GitHub:
             token=token,
             missing="pull_request_not_found",
         )
-        not_found = AppError("pull_request_not_found", "Pull request not found", 404)
+        not_found = AppError(
+            "pull_request_not_found", "Pull request not found, or you don't have access to it.", 404
+        )
         head_repo = pull.head.repo
         if not pull.base.repo or pull.base.repo.id != repo.id or not head_repo:
             raise not_found
@@ -564,7 +578,9 @@ class GitHub:
         for part in parts:
             entry = self._entry(tree, part)
             if entry.type != "tree":
-                raise AppError("path_not_found", "Folder not found at the pinned commit", 404)
+                raise AppError(
+                    "path_not_found", "That folder isn't in this version of the repository.", 404
+                )
             tree = await self._tree(name, entry.sha, token=token)
         return tree
 
@@ -574,8 +590,8 @@ class GitHub:
             if entry.path == part:
                 return entry
         if tree.truncated:
-            raise AppError("tree_incomplete", "GitHub returned an incomplete folder listing", 502)
-        raise AppError("path_not_found", "Path not found at the pinned commit", 404)
+            raise AppError("tree_incomplete", "GitHub only returned part of this folder.", 502)
+        raise AppError("path_not_found", "That path isn't in this version of the repository.", 404)
 
     async def tree(self, revision: Revision, path: str, *, token: SecretStr) -> TreeListing:
         tree = await self._folder(revision, path_parts(path, root=True), token=token)
@@ -599,9 +615,11 @@ class GitHub:
         tree = await self._folder(revision, parts[:-1], token=token)
         entry = self._entry(tree, parts[-1])
         if entry.type != "blob" or entry.mode not in {"100644", "100755"}:
-            raise AppError("path_not_found", "Text file not found at the pinned commit", 404)
+            raise AppError(
+                "path_not_found", "That file isn't in this version of the repository.", 404
+            )
         if entry.size is not None and entry.size > MAX_BLOB_BYTES:
-            raise AppError("file_too_large", "File exceeds the repository read limit", 422)
+            raise AppError("file_too_large", "This file is too large to show.", 422)
         data = await self._get(
             f"/repos/{revision.repo_full_name}/git/blobs/{entry.sha}",
             GitBlob,
@@ -614,9 +632,11 @@ class GitHub:
                 raise ValueError("Binary file")
             text = raw.decode("utf-8")
         except ValueError:
-            raise AppError("binary_file", "Only UTF-8 text files can be shown", 422) from None
+            raise AppError(
+                "binary_file", "This file isn't text, so it can't be shown.", 422
+            ) from None
         if len(raw) > MAX_BLOB_BYTES:
-            raise AppError("file_too_large", "File exceeds the repository read limit", 422)
+            raise AppError("file_too_large", "This file is too large to show.", 422)
         truncated = len(raw) > MAX_TEXT_BYTES
         if truncated:
             text = raw[:MAX_TEXT_BYTES].decode("utf-8", errors="ignore").rpartition("\n")[0]

@@ -52,7 +52,7 @@ class UserService:
 
     async def update_settings(self, owner: UUID, update: UpdateSettings) -> UserSettings:
         if update.voice not in VOICE_IDS:
-            raise AppError("invalid_voice", "Choose one of the offered voices", 422)
+            raise AppError("invalid_voice", "Choose one of the voices on offer.", 422)
         async with self._transaction() as tx:
             await tx.user.save_voice(owner, update.voice, datetime.now(UTC))
         return UserSettings(voice=update.voice)
