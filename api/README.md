@@ -267,4 +267,4 @@ tests/                   pytest, against real PostgreSQL
 dev.py                   Local launcher with reload and logging
 ```
 
-The contracts the frontend is built against live beside their routes: [sign-in](app/routes/auth/AGENTS.md), [the repository picker](app/routes/github/AGENTS.md), [reviews and the reviewer's tools](app/routes/reviews/AGENTS.md) and [user settings](app/routes/user/AGENTS.md). The rules the code follows are in [`CODING-STANDARDS.md`](CODING-STANDARDS.md), with this API's specifics in [`PROJECT-CONTEXT.md`](PROJECT-CONTEXT.md).
+The contracts the frontend is built against live beside their routes: [sign-in](app/routes/auth/AGENTS.md), [the repository picker](app/routes/github/AGENTS.md), [reviews and the reviewer's tools](app/routes/reviews/AGENTS.md) and [user settings](app/routes/user/AGENTS.md). The rules the code follows, and this API's specifics, are in [`AGENTS.md`](AGENTS.md).

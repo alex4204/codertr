@@ -135,7 +135,7 @@ The viewer has a file tree, the changed files for a branch or pull request, tabs
 
 - **Accessible components only.** The full shadcn `aria-vega` collection, built on React Aria, is checked in. ESLint flags raw links, buttons and form fields outside the component folder.
 - **Themes.** Light and dark through `next-themes`, applied before hydration so there's no flash. The choice is kept in `localStorage`, and first visits follow the system setting.
-- **Conventions.** Named exports at the end of each file, arrow functions, types and helpers outside components, and Zod schemas over hand-written checks. The full list is in [`CODING-STANDARDS.md`](CODING-STANDARDS.md), with this app's specifics in [`PROJECT-CONTEXT.md`](PROJECT-CONTEXT.md).
+- **Conventions.** Named exports at the end of each file, arrow functions, types and helpers outside components, and Zod schemas over hand-written checks. The full list, and this app's specifics, are in [`AGENTS.md`](AGENTS.md).
 
 ## Running locally
 

@@ -167,7 +167,7 @@ The full flow works locally: sign in, create a review, talk it through and read 
 AI coding agents, mainly Claude Code, were used extensively throughout development. The architecture, the technical decisions and the review of every change are Alex's. The repository includes what keeps that workflow consistent:
 
 - [`AGENTS.md`](AGENTS.md): the rules every change follows, read first by any agent.
-- `CODING-STANDARDS.md` and `PROJECT-CONTEXT.md` in [`api/`](api/) and [`web/`](web/): each project's reusable rules and its specifics.
+- [`api/AGENTS.md`](api/AGENTS.md) and [`web/AGENTS.md`](web/AGENTS.md): each project's coding standards and its specifics.
 - The contract `AGENTS.md` files beside the routes: the API is specified once, and both halves are built against it.
 - [`AGENTS-CONTEXT-SHARE.md`](AGENTS-CONTEXT-SHARE.md): the current state and the handoffs between agents working on the backend and the frontend.
 

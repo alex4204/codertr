@@ -37,7 +37,7 @@ The repository is open source under MIT and is not hosted. Whoever runs it suppl
 ## Next work
 
 1. **Both: run end to end.** Review one private repository with the GitHub App really installed, one branch and one pull request, each with a live call. Verify tool calls, viewer sync, finalisation, transcript and summary links at the pinned revisions. Sign in with two GitHub accounts and check each sees only its own reviews. Watch the browser console throughout for requests the web's Content-Security-Policy blocks, including the voice previews and the code viewer, and add only the host it names. Record what breaks here.
-2. **Web: clean up the frontend.** Restyle the stock shadcn components and tidy the code against `web/CODING-STANDARDS.md`.
+2. **Web: clean up the frontend.** Restyle the stock shadcn components and tidy the code against the coding standards in `web/AGENTS.md`.
 3. **Both: generate the web's API types from OpenAPI** instead of copying the Pydantic models by hand (see known issues). Do it with the frontend cleanup.
 4. **API: expose the resolved branch names** as `head_ref` and `base_ref` next to the pinned SHAs, in the review contract. The web then shows them on the list, room and results.
 5. **API: log outside `dev.py`.** The `app.*` loggers are configured only by the launcher, so under a plain `uvicorn` run their info lines disappear and only warnings and errors show. Ship a log config file that the production command in `api/README.md` passes with `--log-config`, or configure the `app` logger at startup without touching Uvicorn's own loggers. Update the README's production command.

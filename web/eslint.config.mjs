@@ -62,7 +62,7 @@ const codeStyleSyntax = [
 
 // Outside src/components/ui/, interactive controls come from the component
 // library, which owns their focus, hover, disabled and keyboard behaviour
-// (see CODING-STANDARDS.md, UI and styling). A hidden form input is plain
+// (see AGENTS.md, UI and styling). A hidden form input is plain
 // data, so it is allowed. A real one-off gets an eslint-disable-next-line
 // comment saying why. Other HTML is fine; repeated styled markup should
 // become a component, which review catches rather than lint.
