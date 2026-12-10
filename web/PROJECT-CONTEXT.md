@@ -1,10 +1,10 @@
 # Project context
 
-What's specific to this project: the Next.js frontend of CodeRTR, a hands-free code review tool for public GitHub repositories, branches and pull requests. These rules add to [`CODING-STANDARDS.md`](./CODING-STANDARDS.md), which applies everywhere. Repository-wide rules (the API envelope, scope, British English, the shared context file) are in the root [`../AGENTS.md`](../AGENTS.md).
+What's specific to this project: the Next.js frontend of CodeRTR, a hands-free code review tool for GitHub repositories, branches and pull requests: any public one, and private ones the user can read through the GitHub App. These rules add to [`CODING-STANDARDS.md`](./CODING-STANDARDS.md), which applies everywhere. Repository-wide rules (the API envelope, scope, British English, the shared context file) are in the root [`../AGENTS.md`](../AGENTS.md).
 
 ## Product and boundaries
 
-- A proof of concept: choose a public repo, branch or pull request, talk it through with a voice reviewer that reads the code and shows the lines it means, then see a summary. Read-only: it never writes to GitHub. Keep changes focused on that flow. See the [review API contract](../api/app/routes/reviews/AGENTS.md).
+- A proof of concept: choose a repo, branch or pull request, talk it through with a voice reviewer that reads the code and shows the lines it means, then see a summary. Read-only: it never writes to GitHub. Keep changes focused on that flow. See the [review API contract](../api/app/routes/reviews/AGENTS.md).
 - **FastAPI owns business logic** and every external integration (GitHub, ElevenLabs). Next.js owns the browser experience. Never duplicate an API rule in the frontend (URL and branch rules, limits, ownership, the review lifecycle); call the API and show what it says.
 - The browser never calls FastAPI directly. Next.js server code calls it and forwards the visitor's session cookie.
 
@@ -85,7 +85,7 @@ These add to the layout in the coding standards.
 - The SDK sends its own session.update on connect, so the agent and session config are built from `realtime.session` in the `start` response (FastAPI's instructions, tools, audio formats, turn detection and voice): `lib/utils/realtime/review-session.ts`. The prompt and tool definitions stay in the API.
 - `hooks/use-review-call.ts` wires the call to React; its steps (following the session, connecting in time, asking for the reviewer's greeting once connected, nudging a reviewer that stalls after a tool result, letting it finish its sentence, ending on page close) are in `lib/utils/realtime/review-call.ts`. Start only on the user's press, never retried. End lets the reviewer finish its sentence (up to 15 seconds), closes, then posts `end` with the transcript, tool turns included, and opens the results. The API writes the summary from the transcript, so the results page shows it as pending until `final`.
 - Tool handlers (`lib/utils/realtime/review-tools.ts`) validate the model's arguments with Zod, read through the shared cache, and answer in short sentences; they never throw. `show_code` opens the diff when it shows the lines, otherwise the file, and records the reference until the review's limit.
-- `/reviews/[id]/results` renders the server's results, then `hooks/use-review-results.ts` checks again every three seconds until `final`. Ended reviews open there instead of the room. Selections reach the reviewer as system notes without asking for a reply. The automatic layout follows the reviewer: code focus for 45 seconds after a code tool, side by side while code is open, call focus otherwise; a chosen layout is remembered in localStorage.
+- `/reviews/[id]/results` renders the server's results, then `hooks/use-review-results.ts` checks again every three seconds until `final`. Ended reviews open there instead of the room. Selections reach the reviewer as system notes without asking for a reply. The room is side by side for now (`roomLayout` in `lib/utils/reviews/room-layouts.ts`). The automatic layout is built but not offered yet: code focus for 45 seconds after a code tool, side by side while code is open, call focus otherwise.
 
 ## Look
 
