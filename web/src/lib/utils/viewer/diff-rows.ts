@@ -35,8 +35,19 @@ const diffSelection = (rows: DiffRow[]) => {
 const rowMarked = (row: DiffRow, lines?: ViewerLines) =>
     lines !== undefined && inRange(rowLine(row, lines.side), lines.range);
 
-// The code-block line variant for a row.
-const rowVariant = (row: DiffRow) =>
-    row.kind === "added" || row.kind === "removed" ? row.kind : "default";
+// The code-block line variant for a row: the reviewer's highlight, then the
+// user's selection, then what kind of row it is.
+const rowVariant = (
+    row: DiffRow,
+    highlight?: ViewerLines,
+    selection?: ViewerLines,
+) =>
+    rowMarked(row, highlight)
+        ? "highlighted"
+        : rowMarked(row, selection)
+          ? "selected"
+          : row.kind === "context"
+            ? "default"
+            : row.kind;
 
-export { diffSelection, rowLine, rowMarked, rowVariant };
+export { diffSelection, rowLine, rowVariant };

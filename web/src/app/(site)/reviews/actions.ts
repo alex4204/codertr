@@ -6,7 +6,6 @@ import { redirect } from "next/navigation";
 import {
     createReviewFormSchema,
     deleteReviewsFormSchema,
-    reviewParamsSchema,
 } from "@/lib/types/reviews";
 import { formatValidationErrors } from "@/lib/utils/validation-errors";
 import { createReview, deleteReview } from "@/services/reviews/reviews";
@@ -46,34 +45,7 @@ const createReviewAction = async (
     redirect(`/reviews/${result.data.review.id}`);
 };
 
-// That the review was deleted, or why it couldn't be, or null before trying.
-type DeleteReviewState =
-    | { deleted: true; message?: undefined }
-    | { deleted?: undefined; message: string }
-    | null;
-
-// Delete the review and refresh the list. One already gone counts as
-// deleted. The menu then says so and goes to the list (a server redirect
-// would leave it no chance to). FastAPI refuses during a call
-// (`review_in_progress`), and its message says so.
-const deleteReviewAction = async (
-    _previous: DeleteReviewState,
-    formData: FormData,
-): Promise<DeleteReviewState> => {
-    const params = reviewParamsSchema.safeParse({
-        id: formData.get("review_id"),
-    });
-    if (!params.success) return { message: "That review doesn't exist." };
-
-    const result = await deleteReview(params.data.id);
-    if (!result.success && result.error.code !== "review_not_found")
-        return { message: result.error.message };
-
-    revalidatePath("/reviews");
-    return { deleted: true };
-};
-
-// How many selected reviews were deleted, how many weren't, and the first
+// How many of the reviews were deleted, how many weren't, and the first
 // reason one wasn't; null before trying.
 type DeleteReviewsState = {
     deleted: number;
@@ -81,10 +53,10 @@ type DeleteReviewsState = {
     message?: string;
 } | null;
 
-// Delete the selected reviews and refresh the list. Each is deleted on its
-// own until the API has a bulk endpoint (see AGENTS-CONTEXT-SHARE.md), so
-// some can fail (during a call, say) while the rest go. One already gone
-// counts as deleted.
+// Delete one review (from its menu) or several (selected on the list), and
+// refresh the list. The API has no bulk endpoint, so each is deleted on its
+// own, and some can fail (during a call, say) while the rest go. One already
+// gone counts as deleted.
 const deleteReviewsAction = async (
     _previous: DeleteReviewsState,
     formData: FormData,
@@ -115,9 +87,7 @@ const deleteReviewsAction = async (
 
 export {
     createReviewAction,
-    deleteReviewAction,
     deleteReviewsAction,
     type CreateReviewState,
-    type DeleteReviewState,
     type DeleteReviewsState,
 };

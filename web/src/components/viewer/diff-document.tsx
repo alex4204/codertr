@@ -17,7 +17,6 @@ import type {
 import {
     diffSelection,
     rowLine,
-    rowMarked,
     rowVariant,
 } from "@/lib/utils/viewer/diff-rows";
 import { revealLine, selectedRange } from "@/lib/utils/viewer/selection";
@@ -91,19 +90,7 @@ const DiffDocument = ({
                             data-row={index + 1}
                             data-head-line={rowLine(row, "head")}
                             data-before-line={rowLine(row, "before")}
-                            variant={
-                                rowMarked(row, highlight) ||
-                                rowMarked(row, selection)
-                                    ? "highlighted"
-                                    : rowVariant(row)
-                            }
-                            className={
-                                row.kind === "hunk"
-                                    ? "bg-muted/50 text-muted-foreground"
-                                    : rowMarked(row, highlight)
-                                      ? "bg-primary/10"
-                                      : undefined
-                            }
+                            variant={rowVariant(row, highlight, selection)}
                         >
                             {row.kind !== "hunk" && (
                                 <>

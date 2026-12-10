@@ -1,19 +1,12 @@
 // The nearest ancestor of `element` that scrolls vertically, below the page
 // itself; null when there's none.
-const scrollParent = (element: HTMLElement) => {
-    for (
-        let node = element.parentElement;
-        node && node !== document.body;
-        node = node.parentElement
-    ) {
-        const { overflowY } = getComputedStyle(node);
-        if (
-            ["auto", "scroll"].includes(overflowY) &&
-            node.scrollHeight > node.clientHeight
-        )
-            return node;
-    }
-    return null;
+const scrollParent = (element: HTMLElement): HTMLElement | null => {
+    const node = element.parentElement;
+    if (!node || node === document.body) return null;
+    const scrolls =
+        ["auto", "scroll"].includes(getComputedStyle(node).overflowY) &&
+        node.scrollHeight > node.clientHeight;
+    return scrolls ? node : scrollParent(node);
 };
 
 // Scrolls `element` into view within its own scroll area only, smoothly

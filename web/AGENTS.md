@@ -138,7 +138,7 @@ Prettier decides. Do not hand-format or fight it.
 
 ## Project context
 
-What's specific to this project: the Next.js frontend of CodeRTR, a hands-free code review tool for GitHub repositories, branches and pull requests: any public one, and private ones the user can read through the GitHub App. These rules add to the coding standards above. Repository-wide rules (the API envelope, scope, British English, the shared context file) are in the root [`../AGENTS.md`](../AGENTS.md).
+What's specific to this project: the Next.js frontend of CodeRTR, a hands-free code review tool for GitHub repositories, branches and pull requests: any public one, and private ones the user can read through the GitHub App. These rules add to the coding standards above. Repository-wide rules (the API envelope, scope, British English) are in the root [`../AGENTS.md`](../AGENTS.md).
 
 ### Product and boundaries
 
@@ -200,7 +200,7 @@ These add to the layout in the coding standards.
 
 ### Reviews
 
-- Reviews belong to the signed-in user; FastAPI checks ownership on every call, so the frontend sends nothing but the session cookie. Each create request makes a new review, so the submit button is disabled while one is pending. Reviews are kept until their owner deletes them: `ReviewMenu` (the ⋯ menu on the room and results pages) confirms, calls `deleteReviewAction`, toasts "Review deleted" and returns to the list; FastAPI refuses during a call. A user keeps at most `max_reviews` (30). The list reads `?page=` and `?per_page=` (10, 20 or 30; `reviewListParamsSchema`), shows how many are used with the New review button (disabled when full), offers page sizes and links once there are more than 10, and sends a page past the end to the last page. `/reviews/new` shows a notice instead of the form when full, and a `review_limit_reached` failure toasts with a "Your reviews" button.
+- Reviews belong to the signed-in user; FastAPI checks ownership on every call, so the frontend sends nothing but the session cookie. Each create request makes a new review, so the submit button is disabled while one is pending. Reviews are kept until their owner deletes them, one from `ReviewMenu` (the ⋯ menu on the room and results pages, which then returns to the list) or several from the list's Actions menu. Both confirm in `DeleteReviewsDialog`, which calls `deleteReviewsAction` and toasts how many went; FastAPI refuses during a call. A user keeps at most `max_reviews` (30). The list reads `?page=` and `?per_page=` (10, 20 or 30; `reviewListParamsSchema`), shows how many are used with the New review button (disabled when full), offers page sizes and links once there are more than 10, and sends a page past the end to the last page. `/reviews/new` shows a notice instead of the form when full, and a `review_limit_reached` failure toasts with a "Your reviews" button.
 - Three modes, one form: whole repo (`repo_url`), branch (`repo_url`, `head_branch`, optional `base_branch`) and pull request (`pull_request_url`). The API pins every revision at creation and owns all URL and branch rules.
 - The form takes its target from "My repositories" (a repository dropdown, from the [repository picker contract](../api/app/routes/github/AGENTS.md)) or "Any public repository" (a pasted link). The page lists the user's repositories on the server. A pasted link is checked once typing pauses through `src/app/api/github/resolve/route.ts`; the web never parses GitHub links. Either way, `RepositoryTargetFields` then shows the same fields for the chosen repository: its branches and open pull requests load in the browser through `src/app/api/github/repos/[owner]/[repo]/[list]/route.ts`, read once each with `use()` from `githubChoices()`. In a pull request review a pull request link is used as it is (labelled when closed or merged). Show `install_url` when a repository is missing, and `PrivateCodeNotice` for a private repository.
 - Branch and pull request dropdowns hold the first 100. When that was `truncated`, `useSelectSearch` sends the typed text as `?query=` after a pause and shows the API's ranked matches; the chosen option always stays listed so the dropdown can show it.
@@ -231,9 +231,8 @@ Theme tokens are in `src/app/globals.css` (neutral base colour, CSS variables, p
 
 ### Components
 
-- The complete shadcn `aria-vega` collection is checked in, including unused components; keep that inventory. Adapt generated updates to these conventions (named exports, arrow functions, file layout, Heroicons) instead of overwriting local files. shadcn has no Heroicons option, so replace generated icon imports by hand.
+- Only the shadcn `aria-vega` components (and parts of them) that the app uses are checked in; delete one when its last use goes. Add another with the shadcn CLI when a feature needs it, and adapt generated files and updates to these conventions (named exports, arrow functions, file layout, Heroicons) instead of overwriting local files. shadcn has no Heroicons option, so replace generated icon imports by hand.
 - Import `cn` from the `cn` package.
-- Keep `hooks/use-mobile.ts`: the sidebar uses it. It must use a subscribed media-query snapshot, not state set inside an effect.
 - `Button` and `LinkButton` own their cursor behaviour (pointer when enabled, default when disabled, including React Aria disabled states).
 - Which component to use (see UI and styling in the coding standards; `pnpm lint` flags raw links, buttons and form fields outside `ui/`):
 
@@ -249,11 +248,11 @@ Theme tokens are in `src/app/globals.css` (neutral base colour, CSS variables, p
     | A confirmation                                        | `AlertDialog`                                                                                                                                                                                       |
     | The result of an operation (saved, deleted, failed)   | A toast: `toast.success`, `toast.error`, `toast.warning`, `toast.info` from `sonner`, coloured by the theme's status tokens. Keep `Alert` for a page's own state, such as a list that couldn't load |
     | A panel of content, an empty state, a message         | `Card`, `Empty`, `Alert`                                                                                                                                                                            |
-    | A form field                                          | `Field` with `FieldLabel`, `Input`, `Textarea`, `Select`                                                                                                                                            |
+    | A form field                                          | `Field` with `FieldLabel`, `Input`, `Select`                                                                                                                                                        |
 
     The skip link is `SkipLink` (`ui/skip-link.tsx`). The landing preview (`review-preview.tsx`) is an illustration, so it may draw its mock code panel with plain HTML.
 
-- Dropdowns use the React Aria `Select` (`ui/select/`), whose popover is styled like the rest of the app; `NativeSelect` opens the operating system's own list, which can't be styled. Long lists use `SearchableSelectField`, which adds a search box that filters as you type. A choice between a few options that should stand out uses `RadioGroup` with `RadioCard`.
+- Dropdowns use the React Aria `Select` (`ui/select/`), whose popover is styled like the rest of the app, never a native `<select>`, whose list can't be styled. Long lists use `SearchableSelectField`, which adds a search box that filters as you type. A choice between a few options that should stand out uses `RadioGroup` with `RadioCard`.
 
 ### Tests
 

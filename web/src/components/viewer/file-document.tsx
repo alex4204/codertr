@@ -72,15 +72,11 @@ const FileDocument = ({
                             key={index}
                             data-line={index + 1}
                             variant={
-                                inRange(index + 1, highlight) ||
-                                inRange(index + 1, selection)
-                                    ? "highlighted"
-                                    : "default"
-                            }
-                            className={
                                 inRange(index + 1, highlight)
-                                    ? "bg-primary/10"
-                                    : undefined
+                                    ? "highlighted"
+                                    : inRange(index + 1, selection)
+                                      ? "selected"
+                                      : "default"
                             }
                         >
                             <CodeTokens tokens={tokens} />

@@ -27,13 +27,12 @@ const useSelectSearch = <T extends { truncated: boolean }>(
 
     useEffect(() => {
         if (!isEnabled || !settled) return;
-        let isCurrent = true;
+        const superseded = new AbortController();
         void search(settled).then((result) => {
-            if (isCurrent) setAnswer({ query: settled, result });
+            if (!superseded.signal.aborted)
+                setAnswer({ query: settled, result });
         });
-        return () => {
-            isCurrent = false;
-        };
+        return () => superseded.abort();
     }, [isEnabled, settled, search]);
 
     const isSearching = isEnabled && trimmed !== "";

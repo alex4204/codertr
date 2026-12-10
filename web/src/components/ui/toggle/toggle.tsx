@@ -22,4 +22,4 @@ const Toggle = ({
     />
 );
 
-export { Toggle, toggleVariants };
+export { Toggle };

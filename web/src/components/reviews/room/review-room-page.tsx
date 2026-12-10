@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "cn";
 import { useMemo } from "react";
 
 import { ReviewHeader } from "@/components/reviews/review-header";
@@ -16,7 +15,6 @@ import type { Review } from "@/lib/types/reviews";
 import { reviewClient } from "@/lib/utils/reviews/review-client";
 import { reviewModes } from "@/lib/utils/reviews/review-modes";
 import { reviewReads } from "@/lib/utils/reviews/review-reads";
-import { resolveLayout, roomLayout } from "@/lib/utils/reviews/room-layouts";
 import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 
 // The review room, laid out like a video call: the review's header with the
@@ -25,9 +23,9 @@ import { viewerDocuments } from "@/lib/utils/viewer/viewer-documents";
 // tiles (the same size), the code viewer and the live captions, which always
 // show so the layout doesn't shift. It owns the viewer state, the review's
 // reads and the call, so the viewer and the reviewer's tools share them.
-// Rooms are side by side for now (roomLayout): the tiles' column takes the
-// viewer's height, with the captions filling it under the tiles. Code focus
-// and call focus (tiles small above the code, or no code) remain supported.
+// On large screens the tiles' column sits beside the viewer and takes its
+// height, with the captions filling it under the tiles; smaller screens
+// stack them.
 const ReviewRoomPage = ({
     review,
     githubLogin,
@@ -42,13 +40,6 @@ const ReviewRoomPage = ({
     const call = useReviewCall({ review, reads, client, viewer });
 
     const live = call.state.phase === "live";
-    const layout = resolveLayout(roomLayout, {
-        live,
-        codeActive: call.state.codeActive,
-        hasOpenCode: viewer.state.documents.length > 0,
-    });
-
-    const side = layout === "side";
 
     return (
         <>
@@ -80,58 +71,26 @@ const ReviewRoomPage = ({
                 }
             />
             <section aria-label="Review room" className="space-y-6">
-                <div
-                    className={cn(
-                        // Columns are minmax(0, …) so a long line of code
-                        // scrolls inside the viewer instead of widening it.
-                        "grid grid-cols-[minmax(0,1fr)] gap-4",
-                        side &&
-                            "lg:h-[78dvh] lg:min-h-112 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]",
-                        side && "lg:grid-rows-[auto_minmax(0,1fr)]",
-                    )}
-                >
-                    <div
-                        className={cn(
-                            "grid content-start gap-3",
-                            layout === "call" && "sm:grid-cols-2",
-                            layout === "code" && "grid-cols-2 lg:w-96",
-                            side && "grid-cols-2 lg:grid-cols-1",
-                        )}
-                    >
+                {/* Columns are minmax(0, …) so a long line of code scrolls
+                    inside the viewer instead of widening it. */}
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:h-[78dvh] lg:min-h-112 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]">
+                    <div className="grid grid-cols-2 content-start gap-3 lg:grid-cols-1">
                         <VoiceOrb
                             name="Reviewer"
                             live={live}
                             speaking={call.state.reviewerSpeaking}
                             getLevel={call.reviewerLevel}
-                            className={cn(layout === "code" && "p-3")}
-                            orbClassName={cn(
-                                layout === "code" && "size-12",
-                                side && "size-24 lg:size-28",
-                                layout === "call" && "size-40 sm:size-56",
-                            )}
+                            orbClassName="size-24 lg:size-28"
                         />
                         <UserTile
                             githubLogin={githubLogin}
                             live={live}
                             muted={call.state.muted}
                             getLevel={call.userLevel}
-                            className={cn(layout === "code" && "p-3")}
-                            avatarClassName={cn(
-                                layout === "code" && "size-10",
-                                side && "size-20 lg:size-24",
-                                layout === "call" && "size-32 sm:size-44",
-                            )}
+                            avatarClassName="size-20 lg:size-24"
                         />
                     </div>
-                    <div
-                        className={cn(
-                            "h-[78dvh] min-h-112 min-w-0",
-                            layout === "call" && "hidden",
-                            side && "lg:h-auto lg:min-h-0",
-                            side &&
-                                "lg:col-start-2 lg:row-span-2 lg:row-start-1",
-                        )}
-                    >
+                    <div className="h-[78dvh] min-h-112 min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:h-auto lg:min-h-0">
                         <ReviewViewer
                             mode={review.target.mode}
                             viewer={viewer}
@@ -142,11 +101,7 @@ const ReviewRoomPage = ({
                         title="Captions"
                         size="sm"
                         turns={call.state.captions}
-                        className={cn(
-                            "h-56",
-                            side &&
-                                "lg:col-start-1 lg:row-start-2 lg:h-auto lg:min-h-0",
-                        )}
+                        className="h-56 lg:col-start-1 lg:row-start-2 lg:h-auto lg:min-h-0"
                     />
                 </div>
             </section>

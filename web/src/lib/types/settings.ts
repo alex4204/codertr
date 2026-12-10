@@ -33,7 +33,6 @@ type Voice = z.infer<typeof voiceSchema>;
 type VoiceSettings = z.infer<typeof voiceSettingsSchema>;
 
 export {
-    voiceSchema,
     voiceSettingsSchema,
     saveVoiceFormSchema,
     type Voice,

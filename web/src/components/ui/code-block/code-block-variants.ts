@@ -25,10 +25,15 @@ const codeBlockLineVariants = cva(
         variants: {
             variant: {
                 default: "",
-                added: "bg-emerald-500/10 after:text-emerald-600 after:content-['+'] dark:after:text-emerald-400",
+                added: "bg-success/10 after:text-success after:content-['+']",
                 removed:
                     "bg-destructive/10 after:text-destructive after:content-['−']",
-                highlighted: "bg-muted",
+                // A diff's hunk header, between its runs of lines.
+                hunk: "bg-muted/50 text-muted-foreground",
+                // Lines the user selected.
+                selected: "bg-muted",
+                // Lines someone pointed out, such as the reviewer.
+                highlighted: "bg-primary/10",
             },
         },
         defaultVariants: {

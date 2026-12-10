@@ -225,7 +225,6 @@ const useReviewCall = ({
         () => () => {
             const live = call.current;
             live.ending = true;
-            clearTimeout(live.codeTimer);
             live.session?.close();
             void live.audio?.close();
         },

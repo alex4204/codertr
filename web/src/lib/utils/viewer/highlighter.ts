@@ -1,6 +1,7 @@
 import type { HighlighterCore } from "shiki/core";
 
 import type { CodeToken } from "@/lib/types/viewer";
+import { fileName } from "@/lib/utils/file-path";
 
 // Shiki's lean core, created on first use, with the JavaScript regex engine
 // (no WebAssembly download) and both themes. Languages load one at a time the
@@ -38,7 +39,7 @@ const languageByFileName: Record<string, string> = {
 
 // A path's extension without the dot, or null when the name has none.
 const extensionOf = (path: string) => {
-    const name = path.split("/").at(-1) ?? "";
+    const name = fileName(path);
     return name.includes(".") ? (name.split(".").at(-1) ?? null) : null;
 };
 
@@ -46,7 +47,7 @@ const extensionOf = (path: string) => {
 // (`ts`, `py`), which Shiki accepts as a language name for most files.
 const languageFor = (path: string, extension: string | null) =>
     extension?.toLowerCase() ??
-    languageByFileName[path.split("/").at(-1)?.toLowerCase() ?? ""];
+    languageByFileName[fileName(path).toLowerCase()];
 
 // Highlights `code` line by line. Unknown languages, and any failure to load
 // one, come back as plain lines, so a file always shows.

@@ -5,6 +5,7 @@ import { use } from "react";
 import { ListButton } from "@/components/ui/list-button";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
 import type { ViewerDocuments } from "@/lib/types/viewer";
+import { fileName } from "@/lib/utils/file-path";
 
 // The files a branch or pull request changes, each opening its diff.
 // Suspends while the list loads.
@@ -43,7 +44,7 @@ const ChangesList = ({
                             onPress={() => onOpenDiff(change.path)}
                         >
                             <span className="w-full truncate font-medium">
-                                {change.path.split("/").at(-1)}
+                                {fileName(change.path)}
                             </span>
                             <span className="w-full truncate text-xs text-muted-foreground">
                                 {change.previous_path

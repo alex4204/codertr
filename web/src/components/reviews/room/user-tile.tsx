@@ -8,34 +8,26 @@ import {
     useSpring,
 } from "framer-motion";
 
+import { GithubAvatar } from "@/components/auth/github-avatar";
 import { CallTile } from "@/components/reviews/call-tile";
-import { Avatar } from "@/components/ui/avatar/avatar";
-import { AvatarFallback } from "@/components/ui/avatar/avatar-fallback";
-import { AvatarImage } from "@/components/ui/avatar/avatar-image";
 import { Badge } from "@/components/ui/badge/badge";
-import {
-    githubAvatarUrl,
-    loginInitials,
-} from "@/lib/utils/github/github-avatar";
 
 // The user's tile in the call, the same size and look as the reviewer's
 // beside it: their GitHub avatar (or initials, "You" when the session
 // couldn't be read), a ring that brightens with their microphone level while
 // they speak, and their name with a muted badge in the corner. The ring only
-// fades, so it doesn't move. The room sizes the tile and the avatar.
+// fades, so it doesn't move. The room sizes the avatar.
 const UserTile = ({
     githubLogin,
     live,
     muted,
     getLevel,
-    className,
     avatarClassName,
 }: {
     githubLogin?: string;
     live: boolean;
     muted: boolean;
     getLevel: () => number;
-    className?: string;
     avatarClassName?: string;
 }) => {
     const target = useMotionValue(0);
@@ -47,7 +39,6 @@ const UserTile = ({
 
     return (
         <CallTile
-            className={className}
             label={
                 <>
                     {githubLogin ?? "You"}
@@ -66,17 +57,12 @@ const UserTile = ({
                     className="absolute -inset-1.5 rounded-full border-4 border-primary"
                     style={{ opacity: level }}
                 />
-                <Avatar className={avatarClassName}>
-                    {githubLogin && (
-                        <AvatarImage
-                            src={githubAvatarUrl(githubLogin, 160)}
-                            alt=""
-                        />
-                    )}
-                    <AvatarFallback className="text-lg">
-                        {loginInitials(githubLogin ?? "You")}
-                    </AvatarFallback>
-                </Avatar>
+                <GithubAvatar
+                    login={githubLogin}
+                    imageSize={160}
+                    className={avatarClassName}
+                    fallbackClassName="text-lg"
+                />
             </div>
         </CallTile>
     );

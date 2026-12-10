@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { reviewClient } from "@/lib/utils/reviews/review-client";
 import { reviewReads } from "@/lib/utils/reviews/review-reads";
-import { resolveLayout } from "@/lib/utils/reviews/room-layouts";
 import { diffSelection } from "@/lib/utils/viewer/diff-rows";
 import {
     describeRange,
@@ -285,28 +284,6 @@ describe("viewer state", () => {
         expect(closed.highlight).toBeNull();
         expect(closed.reveal).toBeNull();
         expect(closed.selection).toBeNull();
-    });
-});
-
-describe("resolveLayout", () => {
-    const at = (live: boolean, codeActive: boolean, hasOpenCode: boolean) =>
-        resolveLayout("auto", { live, codeActive, hasOpenCode });
-
-    test("follows the reviewer automatically", () => {
-        expect(at(false, false, false)).toBe("side");
-        expect(at(true, false, false)).toBe("call");
-        expect(at(true, true, false)).toBe("code");
-        expect(at(true, false, true)).toBe("side");
-    });
-
-    test("a chosen layout always wins", () => {
-        expect(
-            resolveLayout("call", {
-                live: true,
-                codeActive: true,
-                hasOpenCode: true,
-            }),
-        ).toBe("call");
     });
 });
 

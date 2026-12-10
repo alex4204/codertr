@@ -22,9 +22,9 @@ type GithubStart = z.infer<typeof githubStartSchema>;
 type GithubCallback = z.infer<typeof githubCallbackSchema>;
 
 export {
-    githubCallbackSchema,
-    githubStartSchema,
     sessionSchema,
+    githubStartSchema,
+    githubCallbackSchema,
     type GithubCallback,
     type GithubStart,
     type Session,

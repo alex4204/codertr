@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 
 import {
     createReviewAction,
-    deleteReviewAction,
     deleteReviewsAction,
 } from "@/app/(site)/reviews/actions";
 import { createReviewFormSchema, type Review } from "@/lib/types/reviews";
@@ -240,45 +239,6 @@ describe("review results", () => {
     });
 });
 
-describe("deleteReviewAction", () => {
-    const deleteForm = () => form({ review_id: reviewId });
-
-    test("deletes the review and refreshes the list", async () => {
-        const fetch = respondWith(envelope({ review_id: reviewId }));
-        await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
-            deleted: true,
-        });
-        const [url, init] = lastRequest(fetch);
-        expect(url.pathname).toBe(`/reviews/${reviewId}`);
-        expect(init.method).toBe("DELETE");
-        expect(revalidatePath).toHaveBeenCalledWith("/reviews");
-    });
-
-    test("treats a review that is already gone as deleted", async () => {
-        respondWith(failed("review_not_found", "Review not found.", 404));
-        await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
-            deleted: true,
-        });
-    });
-
-    test("stays put with the reason during a call", async () => {
-        respondWith(
-            failed("review_in_progress", "End the call before deleting", 409),
-        );
-        await expect(deleteReviewAction(null, deleteForm())).resolves.toEqual({
-            message: "End the call before deleting",
-        });
-    });
-
-    test("never calls the API without a valid review id", async () => {
-        const fetch = respondWith(envelope({}));
-        await expect(
-            deleteReviewAction(null, form({ review_id: "nope" })),
-        ).resolves.toEqual({ message: "That review doesn't exist." });
-        expect(fetch).not.toHaveBeenCalled();
-    });
-});
-
 describe("deleteReviewsAction", () => {
     const otherId = "1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d";
     const thirdId = "9a8b7c6d-5e4f-4a3b-9c1d-0e9f8a7b6c5d";
@@ -326,6 +286,16 @@ describe("deleteReviewsAction", () => {
             failed: 1,
             message: "End the call before deleting",
         });
+    });
+
+    test("deletes a single review with DELETE", async () => {
+        const fetch = respondWith(envelope({ review_id: reviewId }));
+        await expect(
+            deleteReviewsAction(null, idsForm([reviewId])),
+        ).resolves.toEqual({ deleted: 1, failed: 0, message: undefined });
+        const [url, init] = lastRequest(fetch);
+        expect(url.pathname).toBe(`/reviews/${reviewId}`);
+        expect(init.method).toBe("DELETE");
     });
 
     test("never calls the API without valid, distinct ids", async () => {

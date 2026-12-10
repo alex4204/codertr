@@ -14,13 +14,10 @@
         "format:check": "prettier --check ."
     },
     "dependencies": {
-        "@base-ui/react": "^1.9.0",
         "@heroicons/react": "^2.2.0",
         "@openai/agents-realtime": "^0.22.0",
-        "@shadcn/react": "^0.3.1",
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.2",
-        "embla-carousel-react": "^8.6.0",
         "framer-motion": "^14.11.1",
         "howler": "^2.2.4",
         "next": "16.4.5",
@@ -28,8 +25,6 @@
         "react": "19.3.0",
         "react-aria-components": "^1.22.1",
         "react-dom": "19.3.0",
-        "react-resizable-panels": "^4.20.0",
-        "recharts": "3.8.0",
         "server-only": "^0.0.1",
         "shiki": "^4.6.0",
         "sonner": "^2.0.8",

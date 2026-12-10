@@ -54,13 +54,6 @@ const reviewToolNameSchema = z.enum([
     "end_review",
 ]);
 
-const codeToolNameSchema = reviewToolNameSchema.extract([
-    "read_file",
-    "show_code",
-    "list_changes",
-    "read_diff",
-]);
-
 // The tools' arguments come from the model and are validated like any other
 // outside input. Lines are one-based and inclusive.
 const listFilesArgsSchema = z.object({ path: z.string().optional() });
@@ -122,17 +115,11 @@ const callPhaseSchema = z.enum([
 // request the SDK holds until then.
 const replyNudgeSchema = z.enum(["none", "request", "release"]);
 
-// The room's layouts: automatic (following the reviewer), the participants
-// beside the code, the code with the participants small, or the call alone.
-const roomLayoutSchema = z.enum(["auto", "side", "code", "call"]);
-
 // Inferred types
 
-type RealtimeFunction = z.infer<typeof realtimeFunctionSchema>;
 type RealtimeSessionSettings = z.infer<typeof realtimeSessionSchema>;
 type ReviewToolName = z.infer<typeof reviewToolNameSchema>;
 type CallPhase = z.infer<typeof callPhaseSchema>;
-type RoomLayout = z.infer<typeof roomLayoutSchema>;
 type ReplyNudge = z.infer<typeof replyNudgeSchema>;
 
 // The call's microphone and speaker (lib/utils/realtime/call-audio.ts).
@@ -164,8 +151,6 @@ type CallState = {
     // When the call must end (a Date.now() timestamp), once live.
     endsAt?: number;
     captions: CaptionLine[];
-    // The reviewer recently showed, read or listed code.
-    codeActive: boolean;
     reviewerSpeaking: boolean;
 };
 
@@ -180,11 +165,9 @@ type LiveCall = {
     transcript: TranscriptTurn[];
     // The reviewer's words so far in each reply, by item ID, as they arrive.
     streamed: Map<string, string>;
-    summaryArrived?: () => void;
     responding: boolean;
     ending: boolean;
     sentSelection?: string;
-    codeTimer?: ReturnType<typeof setTimeout>;
     // Tool calls in flight, by call ID, in the order they started.
     lookups: Map<string, { name: string; startedAt: number }>;
     // performance.now() of the last reply the provider started.
@@ -198,29 +181,23 @@ type LiveCall = {
 
 export {
     callPhaseSchema,
-    codeToolNameSchema,
+    replyNudgeSchema,
     listFilesArgsSchema,
     readDiffArgsSchema,
     readFileArgsSchema,
-    realtimeFunctionSchema,
-    replyNudgeSchema,
     realtimeSessionSchema,
     retryableStartErrorSchema,
     reviewToolNameSchema,
-    roomLayoutSchema,
     searchCodeArgsSchema,
     showCodeArgsSchema,
     transcriptDeltaSchema,
     type CallAudio,
-    type CallPhase,
     type CallState,
     type CaptionLine,
     type LiveCall,
-    type RealtimeFunction,
     type RealtimeSessionSettings,
     type ReplyNudge,
     type ReviewToolName,
-    type RoomLayout,
     type ToolDependencies,
     type ToolHandler,
 };

@@ -1,16 +1,9 @@
 "use client";
 
 import { ChevronDownIcon, TrashIcon } from "@heroicons/react/24/outline";
-import { useActionState, useState } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 
-import { deleteReviewsAction } from "@/app/(site)/reviews/actions";
-import { AlertDialogCancel } from "@/components/ui/alert-dialog/alert-dialog-cancel";
-import { AlertDialogContent } from "@/components/ui/alert-dialog/alert-dialog-content";
-import { AlertDialogDescription } from "@/components/ui/alert-dialog/alert-dialog-description";
-import { AlertDialogFooter } from "@/components/ui/alert-dialog/alert-dialog-footer";
-import { AlertDialogHeader } from "@/components/ui/alert-dialog/alert-dialog-header";
-import { AlertDialogTitle } from "@/components/ui/alert-dialog/alert-dialog-title";
+import { DeleteReviewsDialog } from "@/components/reviews/delete-reviews-dialog";
 import { Button } from "@/components/ui/button/button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu/dropdown-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu/dropdown-menu-item";
@@ -20,8 +13,7 @@ import { plural } from "@/lib/utils/plural";
 
 // The reviews list's Actions menu, always there: select every review on the
 // page, clear the selection, or delete the selected reviews (each needs a
-// selection). Delete asks for confirmation; toasts then say how many were
-// deleted and, if some couldn't be (during a call, say), why.
+// selection). Delete asks for confirmation, then clears the selection.
 const ReviewBulkActions = ({
     reviewIds,
     selected,
@@ -32,25 +24,6 @@ const ReviewBulkActions = ({
     onSelectedChange: (ids: string[]) => void;
 }) => {
     const [isDeleting, setIsDeleting] = useState(false);
-    const [, formAction, isPending] = useActionState(
-        async (...args: Parameters<typeof deleteReviewsAction>) => {
-            const result = await deleteReviewsAction(...args);
-            if (result?.deleted) {
-                toast.success(`Deleted ${plural(result.deleted, "review")}`);
-                onSelectedChange([]);
-                setIsDeleting(false);
-            }
-            if (result?.message)
-                toast.error(
-                    result.failed > 0
-                        ? `${plural(result.failed, "review")} couldn't be deleted`
-                        : "The reviews couldn't be deleted",
-                    { description: result.message },
-                );
-            return result;
-        },
-        null,
-    );
     const count = selected.length;
 
     return (
@@ -86,42 +59,12 @@ const ReviewBulkActions = ({
                     </DropdownMenuItem>
                 </DropdownMenu>
             </DropdownMenuTrigger>
-            <AlertDialogContent
+            <DeleteReviewsDialog
+                reviewIds={selected}
                 isOpen={isDeleting}
                 onOpenChange={setIsDeleting}
-            >
-                <form action={formAction} className="grid gap-6">
-                    {selected.map((id) => (
-                        <input
-                            key={id}
-                            type="hidden"
-                            name="review_id"
-                            value={id}
-                        />
-                    ))}
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            Delete {plural(count, "review")}?
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Their transcripts, summaries and the code they
-                            discussed are deleted for good.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <Button
-                            type="submit"
-                            variant="destructive"
-                            isPending={isPending}
-                        >
-                            {isPending
-                                ? "Deleting…"
-                                : `Delete ${plural(count, "review")}`}
-                        </Button>
-                    </AlertDialogFooter>
-                </form>
-            </AlertDialogContent>
+                onDeleted={() => onSelectedChange([])}
+            />
         </>
     );
 };

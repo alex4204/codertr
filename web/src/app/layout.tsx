@@ -23,7 +23,7 @@ const metadata: Metadata = {
         template: "%s | CodeRTR",
     },
     description:
-        "Hands-free code review by voice for public GitHub repositories, branches and pull requests.",
+        "Hands-free code review by voice for GitHub repositories, branches and pull requests.",
 };
 
 // Reads the proxy's nonce for next-themes' inline script. Reading a header

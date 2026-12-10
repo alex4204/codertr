@@ -283,21 +283,17 @@ const createReviewFormSchema = z.discriminatedUnion("mode", [
 type ReviewMode = z.infer<typeof reviewModeSchema>;
 type ReviewState = z.infer<typeof reviewStateSchema>;
 type Side = z.infer<typeof sideSchema>;
-type Repo = z.infer<typeof repoSchema>;
-type ReviewTarget = z.infer<typeof reviewTargetSchema>;
 type Review = z.infer<typeof reviewSchema>;
 type ReviewList = z.infer<typeof reviewListSchema>;
 type ReviewListView = z.infer<typeof reviewListViewSchema>;
 type ReviewPageSize = z.infer<typeof reviewPageSizeSchema>;
 type TranscriptTurn = z.infer<typeof transcriptTurnSchema>;
-type Summary = z.infer<typeof summarySchema>;
 type FileReference = z.infer<typeof fileReferenceSchema>;
 type ReviewResults = z.infer<typeof reviewResultsSchema>;
 type TreeEntry = z.infer<typeof treeEntrySchema>;
 type TreeListing = z.infer<typeof treeListingSchema>;
 type ReviewFile = z.infer<typeof reviewFileSchema>;
 type SearchMatch = z.infer<typeof searchMatchSchema>;
-type ChangedFile = z.infer<typeof changedFileSchema>;
 type Changes = z.infer<typeof changesSchema>;
 type FileDiff = z.infer<typeof fileDiffSchema>;
 type Highlight = z.infer<typeof highlightSchema>;
@@ -310,32 +306,22 @@ type ReviewClient = ReturnType<typeof reviewClient>;
 type ReviewReads = ReturnType<typeof reviewReads>;
 
 export {
-    reviewModeSchema,
-    reviewStateSchema,
-    finalReviewStateSchema,
-    sideSchema,
-    revisionSchema,
-    repoSchema,
-    reviewTargetSchema,
-    reviewSchema,
     reviewListSchema,
-    transcriptTurnSchema,
-    summarySchema,
-    fileReferenceSchema,
     reviewResultsSchema,
-    treeEntrySchema,
     treeListingSchema,
     reviewFileSchema,
     searchMatchSchema,
-    changedFileSchema,
     changesSchema,
     fileDiffSchema,
     highlightSchema,
     reviewStartSchema,
     reviewEndSchema,
+    reviewListViewSchema,
+    reviewModeSchema,
+    finalReviewStateSchema,
+    sideSchema,
     reviewParamsSchema,
     deleteReviewsFormSchema,
-    reviewListViewSchema,
     reviewPageSizeSchema,
     reviewListParamsSchema,
     reviewReadEndpointSchema,
@@ -344,21 +330,17 @@ export {
     type ReviewMode,
     type ReviewState,
     type Side,
-    type Repo,
-    type ReviewTarget,
     type Review,
     type ReviewList,
     type ReviewListView,
     type ReviewPageSize,
     type TranscriptTurn,
-    type Summary,
     type FileReference,
     type ReviewResults,
     type TreeEntry,
     type TreeListing,
     type ReviewFile,
     type SearchMatch,
-    type ChangedFile,
     type Changes,
     type FileDiff,
     type Highlight,

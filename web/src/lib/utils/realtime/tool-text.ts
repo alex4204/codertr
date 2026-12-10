@@ -112,6 +112,5 @@ export {
     formatFileLines,
     formatSearch,
     formatTree,
-    maxReadLines,
     toolError,
 };

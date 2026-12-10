@@ -26,8 +26,4 @@ const failedMicrophoneStatusSchema = microphoneStatusSchema.extract([
 
 type MicrophoneStatus = z.infer<typeof microphoneStatusSchema>;
 
-export {
-    microphoneStatusSchema,
-    failedMicrophoneStatusSchema,
-    type MicrophoneStatus,
-};
+export { failedMicrophoneStatusSchema, type MicrophoneStatus };

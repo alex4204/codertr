@@ -37,6 +37,7 @@ const openMicrophoneTest = async ({
         }
     })();
     const samples = new Uint8Array(analyser.fftSize);
+    // The next frame's handle, replaced every frame, so close can cancel it.
     let frame = 0;
     const measure = () => {
         onLevel(loudness(analyser, samples));

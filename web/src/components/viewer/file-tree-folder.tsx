@@ -12,6 +12,7 @@ import { ListButton } from "@/components/ui/list-button";
 import { DocumentLoading } from "@/components/viewer/document-loading";
 import { ViewerNotice } from "@/components/viewer/viewer-notice";
 import type { ViewerDocuments } from "@/lib/types/viewer";
+import { fileName } from "@/lib/utils/file-path";
 import { revealListItem } from "@/lib/utils/scroll-into-area";
 import { compareTreeEntries } from "@/lib/utils/viewer/tree-order";
 
@@ -82,7 +83,7 @@ const FileTreeFolder = ({
                                 />
                             )}
                             <span className="truncate">
-                                {entry.path.split("/").at(-1)}
+                                {fileName(entry.path)}
                             </span>
                         </ListButton>
                         {isOpen && (

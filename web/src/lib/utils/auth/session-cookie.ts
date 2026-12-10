@@ -10,4 +10,4 @@ const oauthCookieNames = ["__Host-github_oauth", "github_oauth"];
 // Everything FastAPI is sent from the visitor's cookie jar, and nothing else.
 const forwardedCookieNames = [...sessionCookieNames, ...oauthCookieNames];
 
-export { forwardedCookieNames, oauthCookieNames, sessionCookieNames };
+export { forwardedCookieNames, sessionCookieNames };

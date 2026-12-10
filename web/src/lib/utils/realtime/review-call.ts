@@ -1,7 +1,6 @@
 import type { RealtimeSession } from "@openai/agents-realtime";
 
 import {
-    codeToolNameSchema,
     type CallAudio,
     type CallState,
     type LiveCall,
@@ -18,10 +17,6 @@ import { wait } from "@/lib/utils/wait";
 
 // The steps of one review call that don't depend on React, used by
 // hooks/use-review-call.ts.
-
-// How long the room counts the reviewer as working with code after a code
-// tool, for the automatic layout.
-const codeFocusMs = 45_000;
 
 // How long after a tool's result the reviewer should have started replying
 // before the room nudges it.
@@ -45,7 +40,6 @@ const initialCallState: CallState = {
     phase: "ready",
     muted: false,
     captions: [],
-    codeActive: false,
     reviewerSpeaking: false,
 };
 
@@ -184,13 +178,6 @@ const followSession = (
                 name,
                 startedAt: performance.now(),
             });
-            if (!codeToolNameSchema.safeParse(name).success) return;
-            update({ codeActive: true });
-            clearTimeout(live.codeTimer);
-            live.codeTimer = setTimeout(
-                () => update({ codeActive: false }),
-                codeFocusMs,
-            );
         },
     );
     // The SDK sends the result and asks for a reply (response.create),
@@ -257,15 +244,19 @@ const connectInTime = (
 // Lets the reviewer finish its sentence before a completed call closes:
 // waits until no reply is in progress and its audio has played out, for a
 // bounded time.
-const letReplyFinish = async (live: LiveCall) => {
+const letReplyFinish = (live: LiveCall) => {
     const by = Date.now() + replyWaitMs;
-    let quietSince = Date.now();
-    while (Date.now() < by) {
+    // Checks every 100 ms, carrying when the reply last went quiet.
+    const check = async (quietSince: number): Promise<void> => {
+        const now = Date.now();
+        if (now >= by) return;
         const playing = (live.audio?.reviewerLevel() ?? 0) > quietLevel;
-        if (live.responding || playing) quietSince = Date.now();
-        else if (Date.now() - quietSince >= quietMs) return;
+        const busy = live.responding || playing;
+        if (!busy && now - quietSince >= quietMs) return;
         await wait(100);
-    }
+        return check(busy ? now : quietSince);
+    };
+    return check(Date.now());
 };
 
 // The end request for a page closing mid-call, sent with keepalive: the

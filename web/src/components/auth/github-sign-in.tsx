@@ -36,8 +36,8 @@ const GithubSignIn = ({ error }: { error?: string }) => {
                     </h1>
                 </CardTitle>
                 <CardDescription>
-                    CodeRTR only reads public repositories. It never changes
-                    anything on GitHub.
+                    CodeRTR reads public repositories, and private ones you let
+                    its GitHub App read. It never changes anything on GitHub.
                 </CardDescription>
             </CardHeader>
             <CardContent>

@@ -52,8 +52,8 @@ const ReviewListPage = ({
                         <h2>No reviews yet</h2>
                     </EmptyTitle>
                     <EmptyDescription>
-                        Pick a public GitHub repository, branch or pull request
-                        and talk it through.
+                        Pick a GitHub repository, branch or pull request and
+                        talk it through.
                     </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
