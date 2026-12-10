@@ -1,6 +1,6 @@
 # API agent instructions
 
-Before any change in this project, including code, configuration, tests, scripts or documentation, read this file, the repository's [AGENTS.md](../AGENTS.md), which applies across the repository, and [AGENTS-CONTEXT-SHARE.md](../AGENTS-CONTEXT-SHARE.md) for current cross-project state. Current user instructions and the root guidelines take precedence.
+Before any change in this project, including code, configuration, tests, scripts or documentation, read this file and the repository's [AGENTS.md](../AGENTS.md), which applies across the repository. Current user instructions and the root guidelines take precedence.
 
 This file has two parts: the coding standards, which are reusable Python and FastAPI rules, and the project context, which is this API's architecture, contracts and runtime decisions. Follow the verification requirements in the coding standards before finishing. Add deeper `AGENTS.md` files only when a directory needs distinct rules.
 
@@ -124,5 +124,5 @@ FastAPI owns access control, business logic and provider integrations for CodeRT
 ### Plans and handoffs
 
 - [GitHub sign-in contract](app/routes/auth/AGENTS.md): authoritative endpoints, browser callback, cookies and CSRF handling.
-- [API README](README.md) covers runtime commands and provider setup. The [review API contract](app/routes/reviews/AGENTS.md) defines the reviews API, the [user settings contract](app/routes/user/AGENTS.md) defines voices and settings, the [reviewer prompt notes](app/services/voice/AGENTS.md) explain how the voice reviewer is instructed, and the [shared context](../AGENTS-CONTEXT-SHARE.md) tracks remaining work.
-- Update this section when API decisions change and automatically update root shared context after meaningful work. Preserve other agents' contributions; distinguish implemented behavior, user-reported acceptance and unverified live integrations.
+- [API README](README.md) covers runtime commands and provider setup. The [review API contract](app/routes/reviews/AGENTS.md) defines the reviews API, the [user settings contract](app/routes/user/AGENTS.md) defines voices and settings, the [reviewer prompt notes](app/services/voice/AGENTS.md) explain how the voice reviewer is instructed.
+- Update this section when API decisions change. Preserve other agents' contributions; distinguish implemented behavior, user-reported acceptance and unverified live integrations.

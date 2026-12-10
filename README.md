@@ -169,7 +169,6 @@ AI coding agents, mainly Claude Code, were used extensively throughout developme
 - [`AGENTS.md`](AGENTS.md): the rules every change follows, read first by any agent.
 - [`api/AGENTS.md`](api/AGENTS.md) and [`web/AGENTS.md`](web/AGENTS.md): each project's coding standards and its specifics.
 - The contract `AGENTS.md` files beside the routes: the API is specified once, and both halves are built against it.
-- [`AGENTS-CONTEXT-SHARE.md`](AGENTS-CONTEXT-SHARE.md): the current state and the handoffs between agents working on the backend and the frontend.
 
 ## Licence
 
