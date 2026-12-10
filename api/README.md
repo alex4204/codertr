@@ -235,7 +235,7 @@ The tests run against real PostgreSQL, not a mock or SQLite. Set `TEST_DATABASE_
 - the reviewer's instructions and map, and which calls get a summary;
 - restarts: sessions and reviews surviving a new app instance.
 
-GitHub Actions runs these checks on every push that touches `api/`.
+There is no CI; run these before every commit.
 
 ## Running it for real
 

@@ -4,7 +4,7 @@ The current state of CodeRTR, shared between the API and web agents. Keep it to 
 
 CodeRTR is a hands-free review tool for GitHub repositories, branches and pull requests: any public repository, and private ones the user can read through the GitHub App. FastAPI owns auth, access control, GitHub reads and review storage. Next.js owns the browser experience, including audio and the review tools.
 
-The repository is open source under MIT and is not hosted. Whoever runs it supplies their own GitHub App, ElevenLabs key and Anthropic key. There is no deployment pipeline, and CI covers only the API's checks, both by choice. The code must still be production ready: nothing may assume it will never be deployed.
+The repository is open source under MIT and is not hosted. Whoever runs it supplies their own GitHub App, ElevenLabs key and Anthropic key. There is no CI or deployment pipeline, by choice: run each project's checks locally. The code must still be production ready: nothing may assume it will never be deployed.
 
 ## Catching up
 
@@ -88,5 +88,5 @@ If the tab never calls `end`, the review reads as `interrupted` about 30 seconds
 - Commit finished work with a message that says what changed and why. That replaces dated change notes here.
 - Edit this file only when status, next work, a known issue or the local setup changes. Replace outdated text instead of adding to it.
 - Change a contract `AGENTS.md` in the same commit as the code that changes the contract.
-- Keep verification results in commit messages or CI, not here.
+- Keep verification results in commit messages, not here.
 - Never record secrets, private configuration or transcripts.

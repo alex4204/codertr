@@ -8,15 +8,15 @@ CodeRTR is a proof of concept, built to be run locally rather than hosted. It's 
 
 ## Stack
 
-| Area     | Choice                                                                                                         |
-| -------- | -------------------------------------------------------------------------------------------------------------- |
-| Backend  | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2 (async) with asyncpg, Alembic                                     |
-| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn components built on React Aria, Zod      |
-| Voice    | ElevenLabs Realtime, through `@openai/agents-realtime` in the browser                                          |
-| Writing  | Pydantic AI, with Claude Haiku by default, for the summary after each call                                     |
-| Code     | The GitHub REST API through a GitHub App, Shiki for highlighting                                               |
-| Data     | PostgreSQL 17                                                                                                  |
-| Tooling  | uv, Ruff, mypy (strict), pytest, pnpm, ESLint, Prettier, Vitest, Docker Compose, GitHub Actions for API checks |
+| Area     | Choice                                                                                                    |
+| -------- | --------------------------------------------------------------------------------------------------------- |
+| Backend  | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2 (async) with asyncpg, Alembic                                |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, shadcn components built on React Aria, Zod |
+| Voice    | ElevenLabs Realtime, through `@openai/agents-realtime` in the browser                                     |
+| Writing  | Pydantic AI, with Claude Haiku by default, for the summary after each call                                |
+| Code     | The GitHub REST API through a GitHub App, Shiki for highlighting                                          |
+| Data     | PostgreSQL 17                                                                                             |
+| Tooling  | uv, Ruff, mypy (strict), pytest, pnpm, ESLint, Prettier, Vitest, Docker Compose                           |
 
 ## How it works
 
